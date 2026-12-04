@@ -1,0 +1,1921 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bioinfo-Werkbank</title>
+<!-- Diese Datei wird von web/bauen.py erzeugt. Änderungen bitte in web/vorlage.html machen. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachliches Laborwerkzeug, ruhig, präzise, wie ein gutes Messgerät.
+   IDEA: eine Laborbank mit vier Stationen; die Sequenz ist das Werkstück.
+   PICTURE: die Ergebnisse selbst: ORF-Karte, gefärbtes Alignment, Stammbaum.
+   COLOUR and TYPE: Weiß, tiefes Tintenblau, Basenfarben A grün, C blau, G ocker, T rot; IBM Plex Sans + Mono.
+   LAYOUT: Kopfleiste mit Python-Status, Reiter, links Eingabe, rechts Ergebnis; unter 900px gestapelt. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1420);--panel:light-dark(#f3f5f8,#151e2c);--ink:light-dark(#0f1b2d,#e6ebf2);
+--mute:light-dark(#566275,#9aa6b8);--line:light-dark(#d9dee6,#2a3547);--acc:light-dark(#1747a6,#7fa6ff);
+--a:light-dark(#1f8a3b,#5fd07c);--c:light-dark(#1d5fd1,#79a8ff);--g:light-dark(#b07800,#f0b840);--t:light-dark(#c8262f,#ff6f76);
+--warn:light-dark(#fff4d6,#3a2f10);--err:light-dark(#fde5e6,#3d1518)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+code,pre,textarea,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:24px max(4vw,16px) 0}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;letter-spacing:-.01em}
+h1 span{color:var(--mute);font-weight:400}
+#status{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:8px}
+#status i{width:10px;height:10px;border-radius:50%;background:var(--g);display:inline-block}
+#status.ok i{background:var(--a)}#status.fehler i{background:var(--t)}
+nav{display:flex;gap:4px;padding:16px max(4vw,16px) 0;border-bottom:2px solid var(--ink);overflow-x:auto}
+nav a{flex:none;padding:10px 16px;min-height:44px;color:var(--ink);text-decoration:none;font-weight:600;border:2px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;margin-bottom:-2px}
+nav a[aria-current=page]{background:var(--bg);border-color:var(--ink);border-bottom:2px solid var(--bg)}
+nav a:focus-visible,button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{padding:24px max(4vw,16px) 48px;max-width:1400px}
+.station{display:none;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px}
+.station.an{display:grid}
+@media(max-width:900px){.station.an{grid-template-columns:minmax(0,1fr)}}
+.eingabe{display:flex;flex-direction:column;gap:12px}
+.eingabe p{margin:0;color:var(--mute);font-size:15px}
+label{font-weight:600;font-size:15px}
+textarea{width:100%;min-height:150px;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);resize:vertical}
+select,input[type=number]{font:inherit;font-size:16px;padding:8px;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.reihe{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border-radius:6px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.los{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.45;cursor:wait}
+button.klein{min-height:34px;padding:4px 10px;font-size:14px;border-width:1px}
+.beispiele{display:flex;flex-wrap:wrap;gap:6px}
+.beispiele button{min-height:36px;font-size:14px;font-weight:400;border-width:1px;padding:4px 10px}
+.datei{font-size:14px}
+.ergebnis{min-height:300px}
+.leer{border:2px dashed var(--line);border-radius:8px;padding:32px;color:var(--mute)}
+.kacheln{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px}
+.kachel{background:var(--panel);border-radius:8px;padding:12px 14px}
+.kachel b{display:block;font-size:clamp(22px,3vw,30px);line-height:1.1;font-variant-numeric:tabular-nums}
+.kachel span{font-size:13px;color:var(--mute)}
+h2{font-size:20px;margin:28px 0 8px}
+h2:first-child{margin-top:0}
+h3{font-size:16px;margin:18px 0 6px}
+.hinweis{background:var(--warn);padding:10px 14px;border-radius:6px;margin:0 0 12px;font-size:15px}
+.fehler{background:var(--err);padding:12px 14px;border-radius:6px}
+.balken{display:flex;height:28px;border-radius:4px;overflow:hidden;margin:6px 0}
+.balken div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden}
+.seqblock{position:relative;background:var(--panel);border-radius:6px;padding:10px 12px;margin:6px 0 12px}
+.seqblock pre{margin:0;font-size:13px;line-height:1.5;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.seqblock .kopf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:14px;font-weight:600}
+.bA{color:var(--a)}.bC{color:var(--c)}.bG{color:var(--g)}.bT{color:var(--t)}
+.stopp{background:var(--t);color:#fff}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.z,th.z{text-align:right;white-space:nowrap}
+tr.klick{cursor:pointer}tr.klick:hover,tr.gewaehlt{background:var(--panel)}
+.scroll{overflow-x:auto}
+.fig{position:relative;width:100%}
+.fig svg{display:block;width:100%}
+.aln{font-size:13px;line-height:1.35;background:var(--panel);padding:12px;border-radius:6px;overflow-x:auto;white-space:pre;margin:0}
+.aln .x{background:var(--g);color:#000}.aln .l{color:var(--mute)}.aln .p{color:var(--mute)}
+.fortschritt{height:10px;background:var(--panel);border-radius:5px;overflow:hidden;margin:8px 0}
+.fortschritt div{height:100%;background:var(--acc);width:0;transition:width .2s}
+@media(prefers-reduced-motion:reduce){.fortschritt div{transition:none}}
+.legende{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute)}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:32px}
+footer{padding:0 max(4vw,16px) 32px;color:var(--mute);font-size:14px;max-width:900px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <h1>Bioinfo-Werkbank <span>· deine Python-Werkzeuge im Browser</span></h1>
+  <div id="status" role="status"><i></i><span>Python wird geladen …</span></div>
+</header>
+<nav aria-label="Werkzeuge">
+  <a href="#sequenz" data-st="sequenz">Sequenz</a>
+  <a href="#orfs" data-st="orfs">ORF-Finder</a>
+  <a href="#vergleich" data-st="vergleich">Vergleichen</a>
+  <a href="#stammbaum" data-st="stammbaum">Stammbaum</a>
+</nav>
+<main>
+
+<section class="station" id="st-sequenz">
+  <div class="eingabe">
+    <p>DNA, RNA oder Protein einfügen. Gezeigt werden Länge, GC-Gehalt, Gegenstrang, mRNA, die drei Leseraster und die Kennzahlen des Proteins.</p>
+    <label for="seq-ein">Sequenz (roh oder FASTA)</label>
+    <textarea id="seq-ein" spellcheck="false" placeholder="&gt;Name&#10;ATGGTGCATCTG…"></textarea>
+    <input type="file" class="datei" data-ziel="seq-ein" accept=".fasta,.fa,.fna,.fas,.faa,.txt" aria-label="FASTA-Datei öffnen">
+    <div class="beispiele" data-ziel="seq-ein" data-namen="hbb,hbb_protein,ppcp1"></div>
+    <div class="reihe"><button class="los" data-los="sequenz" disabled>Auswerten</button></div>
+  </div>
+  <div class="ergebnis" id="seq-aus"><div class="leer">Noch keine Auswertung. Wähle ein Beispiel oder füge eine Sequenz ein und klicke „Auswerten“.</div></div>
+</section>
+
+<section class="station" id="st-orfs">
+  <div class="eingabe">
+    <p>Sucht offene Leseraster (Start- bis Stoppcodon) in allen 6 Leserastern: 3 auf dem Strang, 3 auf dem Gegenstrang.</p>
+    <label for="orf-ein">DNA-Sequenz</label>
+    <textarea id="orf-ein" spellcheck="false"></textarea>
+    <input type="file" class="datei" data-ziel="orf-ein" accept=".fasta,.fa,.fna,.fas,.txt" aria-label="FASTA-Datei öffnen">
+    <div class="beispiele" data-ziel="orf-ein" data-namen="ppcp1,hbb"></div>
+    <div class="reihe">
+      <label for="orf-min">Mindestlänge (AS)</label>
+      <input type="number" id="orf-min" value="100" min="10" max="2000" step="10" style="width:100px">
+    </div>
+    <label class="reihe" style="font-weight:400"><input type="checkbox" id="orf-alt" style="width:20px;height:20px"> auch GTG und TTG als Start (Bakterien)</label>
+    <div class="reihe"><button class="los" data-los="orfs" disabled>ORFs suchen</button></div>
+  </div>
+  <div class="ergebnis" id="orf-aus"><div class="leer">Noch keine Suche. Das Beispiel pPCP1 ist ein Plasmid von <i>Yersinia pestis</i> mit 10 bekannten Genen.</div></div>
+</section>
+
+<section class="station" id="st-vergleich">
+  <div class="eingabe">
+    <p>Aligniert zwei Sequenzen mit affiner Lückenstrafe (Gotoh). DNA: Match +2, Mismatch −3, Lücke 5 + 2 je Base (wie BLASTN). Protein: BLOSUM62, Lücke 11 + 1 (wie BLASTP).</p>
+    <label for="v1-ein">Sequenz 1 (Referenz)</label>
+    <textarea id="v1-ein" spellcheck="false" style="min-height:110px"></textarea>
+    <label for="v2-ein">Sequenz 2</label>
+    <textarea id="v2-ein" spellcheck="false" style="min-height:110px"></textarea>
+    <div class="beispiele" data-paar="1"></div>
+    <div class="reihe">
+      <label for="v-modus">Art</label>
+      <select id="v-modus"><option value="global">global (ganze Länge)</option><option value="lokal">lokal (bester Abschnitt)</option></select>
+    </div>
+    <div class="reihe"><button class="los" data-los="vergleich" disabled>Vergleichen</button></div>
+  </div>
+  <div class="ergebnis" id="v-aus"><div class="leer">Noch kein Vergleich. Probier „Sichelzellanämie“: normales und verändertes β-Globin-Gen.</div></div>
+</section>
+
+<section class="station" id="st-stammbaum">
+  <div class="eingabe">
+    <p>Mehrere DNA-Sequenzen im FASTA-Format. Jedes Paar wird aligniert, die Distanz nach Jukes-Cantor berechnet und daraus ein Baum gebaut.</p>
+    <label for="b-ein">Sequenzen (FASTA, mindestens 3)</label>
+    <textarea id="b-ein" spellcheck="false" style="min-height:200px"></textarea>
+    <input type="file" class="datei" data-ziel="b-ein" accept=".fasta,.fa,.fna,.fas,.txt" aria-label="FASTA-Datei öffnen">
+    <div class="beispiele" data-ziel="b-ein" data-namen="orchideen"></div>
+    <div class="reihe">
+      <label for="b-methode">Methode</label>
+      <select id="b-methode"><option value="nj">Neighbor-Joining</option><option value="upgma">UPGMA</option></select>
+    </div>
+    <div class="reihe">
+      <label for="b-aussen">Wurzel (Außengruppe)</label>
+      <select id="b-aussen"><option value="">erste Sequenz</option></select>
+    </div>
+    <div class="reihe"><button class="los" data-los="stammbaum" disabled>Baum berechnen</button></div>
+  </div>
+  <div class="ergebnis" id="b-aus"><div class="leer">Noch kein Baum. Das Beispiel sind 12 Frauenschuh-Orchideen (ITS-Region), wie in Teil 3.</div></div>
+</section>
+</main>
+<footer>
+  Gerechnet wird mit <code>werkzeuge.py</code> aus deinem Repository, im Browser ausgeführt mit Pyodide (Python als WebAssembly). Nichts wird an einen Server geschickt. Beim ersten Öffnen lädt der Browser Python und numpy (etwa 10 MB), danach geht es schneller.
+</footer>
+
+<script id="py-werkzeuge" type="text/plain">"""
+🧰 werkzeuge.py – alle Bioinformatik-Funktionen aus diesem Projekt an einem Ort.
+
+Dieses Modul führt beim Laden nichts aus, es stellt nur Funktionen bereit.
+Benutzt wird es von analyse.py (Ordner-Analyse) und kann auch direkt importiert werden:
+
+    from werkzeuge import lese_fasta, gc_gehalt, finde_orfs, needleman_wunsch
+"""
+
+import math
+import os
+
+# ======================================================================
+# Grundlagen (Teil 0)
+# ======================================================================
+
+FASTA_ENDUNGEN = (".fasta", ".fa", ".fna", ".fas", ".ffn", ".faa", ".txt")
+
+_basen = "TCAG"
+_aminosaeuren = "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"
+CODON_TABELLE = {}
+_nr = 0
+for _b1 in _basen:
+    for _b2 in _basen:
+        for _b3 in _basen:
+            CODON_TABELLE[_b1 + _b2 + _b3] = _aminosaeuren[_nr]   # DNA-Codons (T statt U)
+            _nr += 1
+
+KOMPLEMENT = {"A": "T", "T": "A", "G": "C", "C": "G", "N": "N"}
+
+
+def saeubern(sequenz):
+    """Großbuchstaben, keine Leerzeichen, U → T, alle anderen Zeichen (IUPAC-Codes wie R, Y, ...) → N."""
+    sequenz = "".join(sequenz.split()).upper().replace("U", "T")
+    return "".join(b if b in "ACGT" else "N" for b in sequenz)
+
+
+def kurzer_name(kopfzeile):
+    """Erstes Wort der Kopfzeile. NCBI-Kopfzeilen wie 'gi|45478711|ref|NC_005816.1|' werden zu 'NC_005816.1'."""
+    wort = kopfzeile.split()[0] if kopfzeile.split() else "ohne_namen"
+    if "|" not in wort:
+        return wort
+    teile = [t for t in wort.split("|") if t]
+    datenbanken = {"gi", "ref", "gb", "emb", "dbj", "sp", "tr", "lcl", "pdb"}
+    rest = []
+    for nr, t in enumerate(teile):
+        if t in datenbanken:
+            continue
+        if nr > 0 and teile[nr - 1] == "gi":       # GI-Nummer überspringen
+            continue
+        rest.append(t)
+    return "".join(rest) if rest else wort
+
+
+import re as _re
+_ACCESSION = _re.compile(r"^[A-Z]{1,2}_?[0-9]{5,9}(\.[0-9]+)?(:\S+)?$")
+
+
+_ABKUERZUNGEN = {
+    "Severe acute respiratory syndrome coronavirus 2": "SARS-CoV-2",
+    "Severe acute respiratory syndrome-related coronavirus": "SARS-CoV",
+    "Severe acute respiratory syndrome coronavirus": "SARS-CoV",
+    "Middle East respiratory syndrome-related coronavirus": "MERS-CoV",
+    "Middle East respiratory syndrome coronavirus": "MERS-CoV",
+    "Human immunodeficiency virus 1": "HIV-1",
+}
+
+
+def beschriftung(kopfzeile, max_zeichen=45):
+    """Lesbarer Name aus der Kopfzeile.
+    NCBI-Kopfzeile '>NC_045512.2 Severe acute respiratory syndrome coronavirus 2 isolate Wuhan-Hu-1, complete genome'
+    → 'Severe acute respiratory syndrome… (NC_045512.2)'. Andere Kopfzeilen → erstes Wort."""
+    name = kurzer_name(kopfzeile)
+    teile = kopfzeile.split(maxsplit=1)
+    if not _ACCESSION.match(name) or len(teile) < 2:
+        return name
+    text = _re.sub(r"\[.*?\]", "", teile[1])                     # [Organismus]-Angaben am Ende weg
+    text = _re.sub(r"^(PREDICTED|UNVERIFIED|TPA):\s*", "", text)
+    text = text.split(",")[0]                                       # ", complete genome" usw. weg
+    text = _re.split(r" (isolate|strain|str\.|clone|chromosome|genomic sequence|complete) ", " " + text + " ")[0]
+    text = text.strip() or teile[1].strip()
+    for lang, kurz in _ABKUERZUNGEN.items():
+        text = text.replace(lang, kurz)
+    # "Homo sapiens hemoglobin subunit beta (HBB)" → "Homo sapiens HBB"
+    ohne_praefix = _re.sub(r"^(PREDICTED|UNVERIFIED|TPA):\s*", "", teile[1])
+    gen = _re.match(r"^([A-Z][a-z]+ [a-z]+)\b[^()]*\(([A-Za-z0-9-]+)\),? *(mRNA|gene|transcript)?", ohne_praefix)
+    if gen:
+        text = f"{gen.group(1)} {gen.group(2)}"
+    if len(text) > max_zeichen:
+        text = text[:max_zeichen - 1].rstrip() + "…"
+    return f"{text} ({name})"
+
+
+def lese_fasta(dateiname):
+    """Liest eine FASTA-Datei. Gibt Dictionary {Name: Sequenz} zurück (Name = erstes Wort der Kopfzeile)."""
+    sequenzen = {}
+    name = None
+    with open(dateiname) as f:
+        for zeile in f:
+            zeile = zeile.strip()
+            if zeile == "":
+                continue
+            if zeile.startswith(">"):
+                name = beschriftung(zeile[1:]) if zeile[1:].strip() else f"ohne_namen_{len(sequenzen) + 1}"
+                sequenzen[name] = []
+            elif name is not None:
+                sequenzen[name].append(zeile)        # Liste statt String: viel schneller bei großen Dateien
+    return {n: saeubern("".join(teile)) for n, teile in sequenzen.items()}
+
+
+def lese_ordner(ordner):
+    """Liest alle FASTA-Dateien eines Ordners. Gibt {Name: Sequenz} und {Name: Dateiname} zurück."""
+    alle = {}
+    herkunft = {}
+    for datei in sorted(os.listdir(ordner)):
+        if not datei.lower().endswith(FASTA_ENDUNGEN):
+            continue
+        for name, seq in lese_fasta(os.path.join(ordner, datei)).items():
+            eindeutig = name
+            zaehler = 2
+            while eindeutig in alle:                   # gleiche Namen in verschiedenen Dateien
+                eindeutig = f"{name}_{zaehler}"
+                zaehler += 1
+            alle[eindeutig] = seq
+            herkunft[eindeutig] = datei
+    return alle, herkunft
+
+
+def lade_von_ncbi(accessions, ordner):
+    """Lädt Nukleotidsequenzen per NCBI-Accession als FASTA in den Ordner (eine Datei pro Nummer).
+    Gibt Liste von (accession, fehlertext_oder_None) zurück. Braucht Internet (z. B. in Colab)."""
+    import time
+    import urllib.request
+    os.makedirs(ordner, exist_ok=True)
+    ergebnis = []
+    for acc in accessions:
+        url = ("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore"
+               f"&id={acc}&rettype=fasta&retmode=text")
+        try:
+            with urllib.request.urlopen(url, timeout=60) as antwort:
+                text = antwort.read().decode()
+            if not text.startswith(">"):
+                raise ValueError("Antwort ist keine FASTA-Datei")
+            with open(os.path.join(ordner, acc + ".fasta"), "w") as f:
+                f.write(text)
+            ergebnis.append((acc, None))
+        except Exception as fehler:
+            ergebnis.append((acc, str(fehler)))
+        time.sleep(0.4)                       # NCBI erlaubt ohne Anmeldung ca. 3 Anfragen pro Sekunde
+    return ergebnis
+
+
+def transkribiere(dna):
+    return dna.replace("T", "U")
+
+
+def reverse_complement(dna):
+    return "".join(KOMPLEMENT.get(b, "N") for b in reversed(dna))
+
+
+def gc_gehalt(dna):
+    """GC-Anteil in Prozent, bezogen auf alle eindeutigen Basen (N wird nicht mitgezählt)."""
+    bekannt = len(dna) - dna.count("N")
+    if bekannt == 0:
+        return 0.0
+    return (dna.count("G") + dna.count("C")) / bekannt * 100
+
+
+def uebersetze(dna, bis_stopp=True):
+    protein = []
+    for i in range(0, len(dna) - 2, 3):
+        aminosaeure = CODON_TABELLE.get(dna[i:i + 3], "X")
+        if aminosaeure == "*" and bis_stopp:
+            break
+        protein.append(aminosaeure)
+    return "".join(protein)
+
+
+def zusammensetzung(dna):
+    return {b: dna.count(b) for b in "ACGTN"}
+
+
+# ======================================================================
+# Alignment (Teil 1), speichersparend
+# ======================================================================
+# Statt einer Tabelle voller Zahlen wird nur die aktuelle und die vorige Zeile gespeichert.
+# Für den Traceback merkt sich jede Zelle nur, woher sie kam (1 Byte):
+#   0 = Ende (nur lokal), 1 = diagonal, 2 = oben (Lücke in s2), 3 = links (Lücke in s1)
+# Speicher: ca. Länge1 × Länge2 Bytes, z. B. 5.000 × 5.000 → 25 MB.
+
+def _traceback(s1, s2, richtung, i, j, lokal):
+    a1, a2 = [], []
+    while i > 0 or j > 0:
+        r = richtung[i][j]
+        if r == 1:
+            a1.append(s1[i - 1]); a2.append(s2[j - 1]); i -= 1; j -= 1
+        elif r == 2:
+            a1.append(s1[i - 1]); a2.append("-"); i -= 1
+        elif r == 3:
+            a1.append("-"); a2.append(s2[j - 1]); j -= 1
+        else:
+            break
+    return "".join(reversed(a1)), "".join(reversed(a2)), i, j
+
+
+def needleman_wunsch(s1, s2, match=1, mismatch=-1, gap=-2):
+    """Globales Alignment. Gibt dict mit score, a1, a2, start1, start2 zurück."""
+    n, m = len(s1), len(s2)
+    richtung = [bytearray(m + 1) for _ in range(n + 1)]
+    for j in range(1, m + 1):
+        richtung[0][j] = 3
+    vorher = [j * gap for j in range(m + 1)]
+    for i in range(1, n + 1):
+        aktuell = [i * gap] + [0] * m
+        richtung[i][0] = 2
+        r_zeile = richtung[i]
+        a = s1[i - 1]
+        for j in range(1, m + 1):
+            diag = vorher[j - 1] + (match if a == s2[j - 1] else mismatch)
+            oben = vorher[j] + gap
+            links = aktuell[j - 1] + gap
+            if diag >= oben and diag >= links:
+                aktuell[j] = diag; r_zeile[j] = 1
+            elif oben >= links:
+                aktuell[j] = oben; r_zeile[j] = 2
+            else:
+                aktuell[j] = links; r_zeile[j] = 3
+        vorher = aktuell
+    a1, a2, _, _ = _traceback(s1, s2, richtung, n, m, False)
+    return {"score": vorher[m], "a1": a1, "a2": a2, "start1": 1, "start2": 1}
+
+
+def smith_waterman(s1, s2, match=1, mismatch=-1, gap=-2):
+    """Lokales Alignment. Gibt dict mit score, a1, a2, start1, start2 (ab 1) zurück."""
+    n, m = len(s1), len(s2)
+    richtung = [bytearray(m + 1) for _ in range(n + 1)]
+    vorher = [0] * (m + 1)
+    bester, bi, bj = 0, 0, 0
+    for i in range(1, n + 1):
+        aktuell = [0] * (m + 1)
+        r_zeile = richtung[i]
+        a = s1[i - 1]
+        for j in range(1, m + 1):
+            diag = vorher[j - 1] + (match if a == s2[j - 1] else mismatch)
+            oben = vorher[j] + gap
+            links = aktuell[j - 1] + gap
+            wert = max(0, diag, oben, links)
+            if wert == 0:
+                continue                           # aktuell[j] = 0, Richtung 0 = Ende
+            aktuell[j] = wert
+            if wert == diag:
+                r_zeile[j] = 1
+            elif wert == oben:
+                r_zeile[j] = 2
+            else:
+                r_zeile[j] = 3
+            if wert > bester:
+                bester, bi, bj = wert, i, j
+        vorher = aktuell
+    a1, a2, i, j = _traceback(s1, s2, richtung, bi, bj, True)
+    return {"score": bester, "a1": a1, "a2": a2, "start1": i + 1, "start2": j + 1}
+
+
+# ----------------------------------------------------------------------
+# Schnelles Alignment mit affiner Lückenstrafe (Gotoh-Algorithmus, mit numpy)
+# ----------------------------------------------------------------------
+# Warum? Bei der einfachen (linearen) Strafe kostet jede Lückenposition gleich viel. Dann ist es
+# für den Algorithmus egal, ob er EINE Lücke von 3 Basen macht oder drei verstreute Lücken von je
+# 1 Base. Verstreute 1-Basen-Lücken sehen in einem Gen aber aus wie Leseraster-Verschiebungen
+# (Frameshifts), die es in Wirklichkeit gar nicht gibt.
+# Affine Strafe: Eine Lücke der Länge L kostet  OEFFNEN + L × VERLAENGERN.
+# Das Öffnen ist teuer, das Verlängern billig, also entstehen wenige, zusammenhängende Lücken,
+# so wie echte Insertionen/Deletionen meist aussehen.
+# Standardwerte = Voreinstellung von NCBI BLASTN: Match +2, Mismatch −3, Öffnen 5, Verlängern 2.
+#
+# freie_enden=True: Lücken ganz am Anfang oder Ende kosten nichts ("semiglobal"). Das passt nur
+# für SEHR ähnliche Sequenzen, von denen eine länger ist. Vorsicht: Bei entfernt verwandten
+# Sequenzen gewinnt dann oft eine winzige Überlappung von wenigen Basen. Die Ordner-Analyse
+# benutzt deshalb das normale globale Alignment (freie_enden=False).
+
+def ausrichten(s1, s2, modus="global", match=2, mismatch=-3, luecke_oeffnen=5, luecke_verlaengern=2,
+               freie_enden=False, matrix=None):
+    """Alignment mit affiner Lückenstrafe. modus = "global" oder "lokal".
+    matrix: optional eine Substitutionsmatrix (z. B. BLOSUM62 für Proteine) statt match/mismatch.
+    Gibt dict mit score, a1, a2, start1, start2 (ab 1) zurück, wie needleman_wunsch."""
+    import numpy as np
+    tabelle = None
+    if matrix is not None:                          # Punkte für jedes Buchstabenpaar nachschlagen
+        tabelle = np.full((128, 128), min(min(z.values()) for z in matrix.values()), dtype=float)
+        for x, zeile in matrix.items():
+            for y, wert in zeile.items():
+                tabelle[ord(x), ord(y)] = wert
+    lokal = modus == "lokal"
+    n, m = len(s1), len(s2)
+    o, e = float(luecke_oeffnen), float(luecke_verlaengern)
+    NEG = -1e18
+    b2 = np.frombuffer(s2.encode(), dtype=np.uint8)
+    k_e = np.arange(m + 1) * e                     # für die Lücken innerhalb einer Zeile
+
+    # Zeiger pro Zelle (1 Byte): Bit 0-1 woher H kommt (0 Ende, 1 diagonal, 2 von oben, 3 von links),
+    # Bit 2: Lücke von oben wird verlängert, Bit 3: Lücke von links wird verlängert
+    zeiger = np.zeros((n + 1, m + 1), dtype=np.uint8)
+    if lokal or freie_enden:
+        H = np.zeros(m + 1)
+    else:
+        H = -(o + k_e); H[0] = 0.0
+        zeiger[0, 2:] = 3 | 8
+        if m:
+            zeiger[0, 1] = 3
+    F = np.full(m + 1, NEG)
+    bester, bi, bj = 0.0, 0, 0
+    for i in range(1, n + 1):
+        # Lücke von oben (Base aus s1 gegen "-"): öffnen oder verlängern
+        F_oeffnen = H - o - e
+        F_verl = F - e
+        F_ext = F_verl > F_oeffnen
+        F = np.where(F_ext, F_verl, F_oeffnen)
+        # diagonal (Match / Mismatch)
+        diag = np.full(m + 1, NEG)
+        if tabelle is None:
+            diag[1:] = H[:-1] + np.where(b2 == ord(s1[i - 1]), match, mismatch)
+        else:
+            diag[1:] = H[:-1] + tabelle[ord(s1[i - 1]), b2]
+        Ht = np.maximum(diag, F)
+        quelle = np.where(diag >= F, 1, 2).astype(np.uint8)
+        if lokal:
+            null = Ht <= 0
+            Ht = np.where(null, 0.0, Ht); quelle[null] = 0
+        if lokal or freie_enden:
+            Ht[0] = 0.0; quelle[0] = 0
+        else:
+            Ht[0] = -(o + i * e); quelle[0] = 2
+        # Lücke von links (innerhalb der Zeile): E[j] = max über k<j von Ht[k] − o − (j−k)·e
+        Eg = np.full(m + 1, NEG)
+        Eg[1:] = np.maximum.accumulate(Ht[:-1] + k_e[:-1]) - o - k_e[1:]
+        E_ext = np.zeros(m + 1, dtype=bool)
+        E_ext[2:] = Eg[1:-1] - e > Ht[1:-1] - o - e
+        links = Eg > Ht
+        H = np.where(links, Eg, Ht)
+        quelle[links] = 3
+        zeiger[i] = quelle | (F_ext.astype(np.uint8) << 2) | (E_ext.astype(np.uint8) << 3)
+        if lokal:
+            j = int(np.argmax(H))
+            if H[j] > bester:
+                bester, bi, bj = float(H[j]), i, j
+        elif freie_enden and m > 0 and (i == 1 or H[m] > bester):
+            bester, bi, bj = float(H[m]), i, m      # bestes Ende in der letzten Spalte
+    if lokal:
+        i, j, score = bi, bj, bester
+    elif freie_enden and n > 0 and m > 0:
+        j_best = int(np.argmax(H))                  # bestes Ende in der letzten Zeile
+        if H[j_best] >= bester:
+            i, j, score = n, j_best, float(H[j_best])
+        else:
+            i, j, score = bi, bj, bester
+    elif freie_enden:
+        i, j, score = n, m, 0.0
+    else:
+        i, j, score = n, m, float(H[m])
+
+    a1, a2 = [], []
+    if freie_enden and not lokal:                  # überstehendes Ende ohne Strafe
+        for k in range(n, i, -1):
+            a1.append(s1[k - 1]); a2.append("-")
+        for k in range(m, j, -1):
+            a1.append("-"); a2.append(s2[k - 1])
+    zustand = 0                                    # 0 = H, 2 = Lücke von oben, 3 = Lücke von links
+    while i > 0 or j > 0:
+        z = int(zeiger[i, j])
+        if zustand == 0:
+            q = z & 3
+            if q == 0:                             # Anfang erreicht (lokal oder freie Enden)
+                break
+            if q == 1:
+                a1.append(s1[i - 1]); a2.append(s2[j - 1]); i -= 1; j -= 1
+                continue
+            zustand = q
+        if zustand == 2:
+            a1.append(s1[i - 1]); a2.append("-")
+            zustand = 2 if (z >> 2) & 1 else 0
+            i -= 1
+        else:
+            a1.append("-"); a2.append(s2[j - 1])
+            zustand = 3 if (z >> 3) & 1 else 0
+            j -= 1
+    if freie_enden and not lokal:                  # Anfang ohne Strafe
+        while i > 0:
+            a1.append(s1[i - 1]); a2.append("-"); i -= 1
+        while j > 0:
+            a1.append("-"); a2.append(s2[j - 1]); j -= 1
+    a1 = "".join(reversed(a1)); a2 = "".join(reversed(a2))
+    if score == int(score):
+        score = int(score)
+    return {"score": score, "a1": a1, "a2": a2, "start1": i + 1 if lokal else 1, "start2": j + 1 if lokal else 1}
+
+
+def alignment_statistik(a1, a2):
+    """Identität, Mismatches und Lücken im überlappenden Bereich.
+    Lücken ganz am Anfang/Ende zählen nicht: Dort ist eine Sequenz nur länger (z. B. längere mRNA-Enden)."""
+    spalten = [k for k in range(len(a1)) if a1[k] != "-" and a2[k] != "-"]
+    if spalten:
+        a1, a2 = a1[spalten[0]:spalten[-1] + 1], a2[spalten[0]:spalten[-1] + 1]
+    matches = mismatches = luecken = 0
+    for x, y in zip(a1, a2):
+        if x == "-" or y == "-":
+            luecken += 1
+        elif x == y:
+            matches += 1
+        else:
+            mismatches += 1
+    laenge = len(a1)
+    return {"laenge": laenge, "matches": matches, "mismatches": mismatches, "luecken": luecken,
+            "identitaet": matches / laenge * 100 if laenge else 0.0}
+
+
+def alignment_als_text(ergebnis, breite=60):
+    a1, a2 = ergebnis["a1"], ergebnis["a2"]
+    mitte = "".join("|" if x == y else (" " if "-" in (x, y) else ".") for x, y in zip(a1, a2))
+    zeilen = []
+    p1, p2 = ergebnis["start1"], ergebnis["start2"]
+    for k in range(0, len(a1), breite):
+        t1, t2 = a1[k:k + breite], a2[k:k + breite]
+        zeilen += [f"Seq1 {p1:>8}  {t1}", f"               {mitte[k:k + breite]}", f"Seq2 {p2:>8}  {t2}", ""]
+        p1 += len(t1) - t1.count("-")
+        p2 += len(t2) - t2.count("-")
+    return "\n".join(zeilen)
+
+
+# ======================================================================
+# Strang-Vergleich / Mutationen (aus straenge_vergleichen.py)
+# ======================================================================
+
+def mutationstyp(b1, b2):
+    if "N" in (b1, b2):
+        return "unklar"
+    return "Transition" if (b1 in "AG") == (b2 in "AG") else "Transversion"
+
+
+def mutationen(s1, s2):
+    """Für zwei gleich lange Sequenzen: Liste aller Unterschiede mit Wirkung im Leseraster 1."""
+    ergebnis = []
+    for i in range(min(len(s1), len(s2))):
+        if s1[i] == s2[i]:
+            continue
+        c = (i // 3) * 3
+        k1, k2 = s1[c:c + 3], s2[c:c + 3]
+        if len(k1) < 3:
+            wirkung, as1, as2 = "kein vollständiges Codon", "", ""
+        else:
+            as1, as2 = CODON_TABELLE.get(k1, "X"), CODON_TABELLE.get(k2, "X")
+            if as1 == as2:
+                wirkung = "stumm"
+            elif as2 == "*":
+                wirkung = "Nonsense"
+            elif as1 == "*":
+                wirkung = "Stopp verloren"
+            else:
+                wirkung = "Missense"
+        ergebnis.append({"position": i + 1, "von": s1[i], "zu": s2[i], "typ": mutationstyp(s1[i], s2[i]),
+                         "codon": f"{k1}->{k2}", "aminosaeure": f"{as1}->{as2}", "wirkung": wirkung})
+    return ergebnis
+
+
+# ======================================================================
+# ORF-Finder (Teil 2)
+# ======================================================================
+
+def _orfs_in_strang(seq, startcodons, stoppcodons, min_as):
+    orfs = []
+    for rahmen in range(3):
+        start = None
+        for i in range(rahmen, len(seq) - 2, 3):
+            codon = seq[i:i + 3]
+            if start is None:
+                if codon in startcodons:
+                    start = i
+            elif codon in stoppcodons:
+                if (i + 3 - start) // 3 - 1 >= min_as:
+                    orfs.append((rahmen, start, i + 3))
+                start = None
+    return orfs
+
+
+def finde_orfs(dna, startcodons=("ATG",), stoppcodons=("TAA", "TAG", "TGA"), min_as=100):
+    """Alle ORFs in 6 Leserastern. Positionen biologisch (ab 1, Ende eingeschlossen).
+    Auf dem Gegenstrang ist start > ende (wie bei NCBI 'complement')."""
+    startcodons, stoppcodons = set(startcodons), set(stoppcodons)
+    L = len(dna)
+    orfs = []
+    for rahmen, s, e in _orfs_in_strang(dna, startcodons, stoppcodons, min_as):
+        orfs.append({"strang": "+", "rahmen": rahmen + 1, "start": s + 1, "ende": e, "dna": dna[s:e]})
+    gegen = reverse_complement(dna)
+    for rahmen, s, e in _orfs_in_strang(gegen, startcodons, stoppcodons, min_as):
+        orfs.append({"strang": "-", "rahmen": rahmen + 1, "start": L - s, "ende": L - e + 1, "dna": gegen[s:e]})
+    for orf in orfs:
+        orf["protein"] = uebersetze(orf["dna"])
+    orfs.sort(key=lambda o: min(o["start"], o["ende"]))
+    return orfs
+
+
+# ======================================================================
+# Distanzen und Stammbaum (Teil 3)
+# ======================================================================
+
+def distanz_aus_alignment(a1, a2, korrektur="jukes-cantor"):
+    vergleichbar = verschieden = 0
+    for x, y in zip(a1, a2):
+        if x == "-" or y == "-" or x == "N" or y == "N":
+            continue
+        vergleichbar += 1
+        if x != y:
+            verschieden += 1
+    if vergleichbar == 0:
+        return float("inf")
+    p = verschieden / vergleichbar
+    if korrektur == "p":
+        return p
+    if p >= 0.75:
+        return float("inf")
+    return -0.75 * math.log(1 - 4 / 3 * p)
+
+
+def kmer_menge(dna, k):
+    return {dna[i:i + k] for i in range(len(dna) - k + 1) if "N" not in dna[i:i + k]}
+
+
+def kmer_distanz(menge1, menge2, k):
+    """Alignment-freie Distanz (Mash-Formel, Ondov et al. 2016): aus dem Anteil gemeinsamer k-mere
+    (Jaccard-Index J) wird die Mutationsrate geschätzt: d = -1/k · ln(2J / (1 + J)).
+    Schnell auch für lange Sequenzen, aber nur eine Näherung und unzuverlässig bei großen Distanzen (> ~0,25)."""
+    gemeinsam = len(menge1 & menge2)
+    vereinigung = len(menge1 | menge2)
+    if vereinigung == 0 or gemeinsam == 0:
+        return float("inf")
+    j = gemeinsam / vereinigung
+    return -1 / k * math.log(2 * j / (1 + j))
+
+
+def _blatt(name):
+    return {"name": name, "kinder": []}
+
+
+def upgma(namen, D):
+    gruppen = {n: {"knoten": _blatt(n), "groesse": 1, "hoehe": 0.0} for n in namen}
+    D = {a: dict(D[a]) for a in D}
+    zaehler = 0
+    while len(gruppen) > 1:
+        liste = list(gruppen)
+        a, b = min(((x, y) for i, x in enumerate(liste) for y in liste[i + 1:]), key=lambda p: D[p[0]][p[1]])
+        hoehe = D[a][b] / 2
+        A, B = gruppen.pop(a), gruppen.pop(b)
+        zaehler += 1
+        neu = f"#U{zaehler}"
+        knoten = {"name": None, "kinder": [(A["knoten"], hoehe - A["hoehe"]), (B["knoten"], hoehe - B["hoehe"])]}
+        D[neu] = {neu: 0.0}
+        for k in gruppen:
+            d = (D[a][k] * A["groesse"] + D[b][k] * B["groesse"]) / (A["groesse"] + B["groesse"])
+            D[neu][k] = D[k][neu] = d
+        gruppen[neu] = {"knoten": knoten, "groesse": A["groesse"] + B["groesse"], "hoehe": hoehe}
+    return list(gruppen.values())[0]["knoten"]
+
+
+def neighbor_joining(namen, D, aussengruppe=None):
+    """NJ-Baum. Mit Außengruppe (Liste von Namen) wird dort bewurzelt, sonst am ersten Namen."""
+    D = {a: dict(D[a]) for a in D}
+    aktiv = list(namen)
+    nachbarn = {n: [] for n in namen}
+    zaehler = 0
+    if len(aktiv) == 2:
+        a, b = aktiv
+        return {"name": None, "kinder": [(_blatt(a), D[a][b] / 2), (_blatt(b), D[a][b] / 2)]}
+    while len(aktiv) > 2:
+        n = len(aktiv)
+        r = {i: sum(D[i][k] for k in aktiv) for i in aktiv}
+        i, j = min(((x, y) for a, x in enumerate(aktiv) for y in aktiv[a + 1:]),
+                   key=lambda p: (n - 2) * D[p[0]][p[1]] - r[p[0]] - r[p[1]])
+        li = D[i][j] / 2 + (r[i] - r[j]) / (2 * (n - 2))
+        lj = D[i][j] - li
+        zaehler += 1
+        u = f"#N{zaehler}"
+        nachbarn[u] = [(i, li), (j, lj)]
+        nachbarn[i].append((u, li))
+        nachbarn[j].append((u, lj))
+        D[u] = {u: 0.0}
+        for k in aktiv:
+            if k not in (i, j):
+                D[u][k] = D[k][u] = (D[i][k] + D[j][k] - D[i][j]) / 2
+        aktiv = [k for k in aktiv if k not in (i, j)] + [u]
+    a, b = aktiv
+    nachbarn[a].append((b, D[a][b]))
+    nachbarn[b].append((a, D[a][b]))
+
+    def teilbaum(knoten, herkunft):
+        return {"name": knoten if knoten in namen else None,
+                "kinder": [(teilbaum(nb, knoten), l) for nb, l in nachbarn[knoten] if nb != herkunft]}
+
+    def blaetter_hinter(knoten, herkunft):
+        if knoten in namen:
+            return {knoten}
+        menge = set()
+        for nb, _ in nachbarn[knoten]:
+            if nb != herkunft:
+                menge |= blaetter_hinter(nb, knoten)
+        return menge
+
+    ziel = set(aussengruppe) if aussengruppe else {namen[0]}
+    for u in nachbarn:
+        for v, laenge in nachbarn[u]:
+            if blaetter_hinter(v, u) == ziel:
+                return {"name": None, "kinder": [(teilbaum(v, u), laenge / 2), (teilbaum(u, v), laenge / 2)]}
+    erstes = sorted(ziel)[0]
+    eltern, laenge = nachbarn[erstes][0]
+    return {"name": None, "kinder": [(_blatt(erstes), laenge / 2), (teilbaum(eltern, erstes), laenge / 2)]}
+
+
+def newick_name(name):
+    """Newick verbietet Leerzeichen und Zeichen wie , ( ) : ;"""
+    return _re.sub(r"[\s,;:()\[\]']+", "_", name).strip("_")
+
+
+def newick(knoten, laenge=None):
+    text = "(" + ",".join(newick(k, l) for k, l in knoten["kinder"]) + ")" if knoten["kinder"] else newick_name(knoten["name"])
+    return text + (f":{laenge:.5f}" if laenge is not None else "")
+
+
+def baum_als_text(knoten):
+    zeilen = []
+
+    def schreibe(k, praefix, laenge, letzter, wurzel):
+        name = k["name"] if k["name"] else "┐"
+        zeilen.append(name if wurzel else praefix + ("└── " if letzter else "├── ") + name + f"  ({laenge:.4f})")
+        neu = praefix + ("" if wurzel else ("    " if letzter else "│   "))
+        for nr, (kind, l) in enumerate(k["kinder"]):
+            schreibe(kind, neu, l, nr == len(k["kinder"]) - 1, False)
+
+    schreibe(knoten, "", None, True, True)
+    return "\n".join(zeilen)
+
+
+def blaetter(knoten):
+    if not knoten["kinder"]:
+        return [knoten["name"]]
+    return [b for kind, _ in knoten["kinder"] for b in blaetter(kind)]
+
+
+def zeichne_baum(knoten, titel, ax):
+    y_pos = {n: i for i, n in enumerate(blaetter(knoten))}
+
+    def zeichne(k, x):
+        if not k["kinder"]:
+            ax.text(x, y_pos[k["name"]], "  " + (k["name"] if "(" in k["name"] else k["name"].replace("_", " ")), va="center", fontsize=9)
+            return y_pos[k["name"]]
+        ys = []
+        for kind, l in k["kinder"]:
+            y = zeichne(kind, x + l)
+            ax.plot([x, x + l], [y, y], color="black", lw=1.2)
+            ys.append(y)
+        ax.plot([x, x], [min(ys), max(ys)], color="black", lw=1.2)
+        return sum(ys) / len(ys)
+
+    zeichne(knoten, 0.0)
+    ax.set_title(titel)
+    ax.set_yticks([])
+    ax.set_xlabel("Distanz (Substitutionen pro Position)")
+    for seite in ("left", "right", "top"):
+        ax.spines[seite].set_visible(False)
+    ax.set_xlim(0, ax.get_xlim()[1] * 1.6)
+
+
+# ======================================================================
+# Variantenanalyse (Teil 4): Mutationen gegenüber einer Referenz und ihre Wirkung
+# ======================================================================
+
+DREIBUCHSTABEN = {"A": "Ala", "R": "Arg", "N": "Asn", "D": "Asp", "C": "Cys", "Q": "Gln", "E": "Glu", "G": "Gly",
+                  "H": "His", "I": "Ile", "L": "Leu", "K": "Lys", "M": "Met", "F": "Phe", "P": "Pro", "S": "Ser",
+                  "T": "Thr", "W": "Trp", "Y": "Tyr", "V": "Val", "*": "Ter", "X": "Xaa"}
+
+
+def finde_cds(dna, min_as=30):
+    """Codierende Sequenz (CDS) automatisch finden: längster ORF auf dem + Strang (ATG bis Stopp).
+    Gibt (start, ende) biologisch (ab 1, inkl. Stoppcodon) zurück oder None."""
+    orfs = [o for o in finde_orfs(dna, ("ATG",), min_as=min_as) if o["strang"] == "+"]
+    if not orfs:
+        return None
+    bester = max(orfs, key=lambda o: len(o["dna"]))
+    return bester["start"], bester["ende"]
+
+
+def finde_varianten(a1, a2):
+    """Liest aus einem Alignment (a1 = Referenz, a2 = Variante) alle Unterschiede.
+    Lücken am Anfang/Ende zählen nicht (die Sequenzen sind dort nur unterschiedlich lang).
+    Positionen beziehen sich auf die Referenz (ab 1)."""
+    spalten = [k for k in range(len(a1)) if a1[k] != "-" and a2[k] != "-"]
+    if not spalten:
+        return []
+    erste, letzte = spalten[0], spalten[-1]
+    varianten = []
+    rpos = 0
+    k = 0
+    while k < len(a1):
+        r, v = a1[k], a2[k]
+        if r != "-":
+            rpos += 1
+        if k < erste or k > letzte:
+            k += 1
+            continue
+        if r != "-" and v != "-":
+            if r != v and "N" not in (r, v):
+                varianten.append({"art": "SNV", "start": rpos, "ende": rpos, "ref": r, "alt": v})
+            k += 1
+        elif v == "-":                                   # Deletion: Basen fehlen in der Variante
+            start, geloescht = rpos, r
+            while k + 1 < len(a1) and a2[k + 1] == "-" and a1[k + 1] != "-":
+                k += 1
+                rpos += 1
+                geloescht += a1[k]
+            varianten.append({"art": "Deletion", "start": start, "ende": rpos, "ref": geloescht, "alt": ""})
+            k += 1
+        else:                                            # Insertion: zusätzliche Basen in der Variante
+            eingefuegt = v
+            while k + 1 < len(a1) and a1[k + 1] == "-":
+                k += 1
+                eingefuegt += a2[k]
+            varianten.append({"art": "Insertion", "start": rpos, "ende": rpos + 1, "ref": "", "alt": eingefuegt})
+            k += 1
+    return varianten
+
+
+def normalisiere_indels(referenz, varianten):
+    """HGVS-Regel: Liegt eine Insertion/Deletion in einer Wiederholung (z. B. TTCTTT), ist ihre Position
+    mehrdeutig. Man gibt dann die am weitesten 3' (rechts) liegende Position an."""
+    for v in varianten:
+        if v["art"] == "Deletion":
+            a, b = v["start"], v["ende"]                     # ab 1, inklusive
+            while b < len(referenz) and referenz[b] == referenz[a - 1]:
+                a, b = a + 1, b + 1
+            v["start"], v["ende"], v["ref"] = a, b, referenz[a - 1:b]
+        elif v["art"] == "Insertion":
+            nach, ins = v["start"], v["alt"]                 # Insertion nach Position 'nach'
+            while nach < len(referenz) and referenz[nach] == ins[0]:
+                ins = ins[1:] + ins[0]
+                nach += 1
+            v["start"], v["ende"], v["alt"] = nach, nach + 1, ins
+    return varianten
+
+
+def _c_position(p, cds):
+    """Position in HGVS-c.-Schreibweise: c.1 = A des Startcodons, c.-5 = 5 Basen davor, c.*3 = 3 Basen nach dem Stopp."""
+    start, ende = cds
+    if p < start:
+        return f"-{start - p}"
+    if p > ende:
+        return f"*{p - ende}"
+    return str(p - start + 1)
+
+
+def wirkung_der_varianten(referenz, varianten, cds):
+    """Ergänzt jede Variante um c.-Notation, p.-Notation und Wirkung (stumm, Missense, Nonsense, Frameshift ...)."""
+    start, ende = cds
+    snv_im_codon = {}
+    for v in varianten:
+        if v["art"] == "SNV" and start <= v["start"] <= ende:
+            snv_im_codon.setdefault((v["start"] - start) // 3, []).append(v)
+
+    for v in varianten:
+        if v["art"] == "SNV":
+            v["c"] = f"c.{_c_position(v['start'], cds)}{v['ref']}>{v['alt']}"
+            if not (start <= v["start"] <= ende):
+                v["p"], v["wirkung"] = "", "außerhalb des Gens (nicht codierend)"
+                continue
+            nr = (v["start"] - start) // 3
+            codon_start = start - 1 + nr * 3
+            ref_codon = referenz[codon_start:codon_start + 3]
+            alt_codon = list(ref_codon)
+            for andere in snv_im_codon[nr]:              # alle SNVs im selben Codon gemeinsam anwenden
+                alt_codon[andere["start"] - 1 - codon_start] = andere["alt"]
+            alt_codon = "".join(alt_codon)
+            as_ref, as_alt = CODON_TABELLE.get(ref_codon, "X"), CODON_TABELLE.get(alt_codon, "X")
+            v["codon"] = f"{ref_codon}>{alt_codon}"
+            name = f"{DREIBUCHSTABEN[as_ref]}{nr + 1}"
+            if as_ref == as_alt:
+                v["p"], v["wirkung"] = f"p.{name}=", "stumm (gleiche Aminosäure)"
+            elif as_alt == "*":
+                v["p"], v["wirkung"] = f"p.{name}*", "Nonsense (vorzeitiges Stoppcodon)"
+            elif as_ref == "*":
+                v["p"], v["wirkung"] = f"p.{name}{DREIBUCHSTABEN[as_alt]}ext", "Stoppverlust (Protein wird verlängert)"
+            elif nr == 0:
+                v["p"], v["wirkung"] = "p.Met1?", "Startcodon verändert (Protein entsteht evtl. nicht)"
+            else:
+                v["p"], v["wirkung"] = f"p.{name}{DREIBUCHSTABEN[as_alt]}", "Missense (andere Aminosäure)"
+        else:
+            laenge = len(v["ref"]) + len(v["alt"])
+            if v["art"] == "Deletion":
+                a, b = _c_position(v["start"], cds), _c_position(v["ende"], cds)
+                v["c"] = f"c.{a}del" if v["start"] == v["ende"] else f"c.{a}_{b}del"
+                im_gen = v["start"] <= ende and v["ende"] >= start
+            else:
+                v["c"] = f"c.{_c_position(v['start'], cds)}_{_c_position(v['start'] + 1, cds)}ins{v['alt']}"
+                im_gen = start <= v["start"] < ende
+            v["p"] = ""
+            if not im_gen:
+                v["wirkung"] = "außerhalb des Gens (nicht codierend)"
+            elif laenge % 3 == 0:
+                art = "fehlen" if v["art"] == "Deletion" else "kommen hinzu"
+                v["wirkung"] = f"In-frame ({laenge // 3} Aminosäure(n) {art}, Leseraster bleibt)"
+            else:
+                v["wirkung"] = "Frameshift (Leserasterverschiebung, Protein ab hier verändert)"
+
+    # Zwei Lücken kurz hintereinander, die sich gegenseitig ausgleichen (z. B. −2 bp und +2 bp):
+    # Das Leseraster ist nur auf wenigen Basen verschoben. Bei verwandten Arten ist das meist
+    # ein Alignment-Artefakt (statt einiger Mismatches hat das Alignment zwei Lücken gesetzt).
+    indels = sorted((v for v in varianten if v["art"] != "SNV" and v["wirkung"].startswith("Frameshift")),
+                    key=lambda v: v["start"])
+    k = 0
+    while k < len(indels):
+        verschiebung, gruppe = 0, []
+        for w in indels[k:]:
+            if gruppe and w["start"] - gruppe[0]["start"] > 30:
+                break
+            verschiebung += len(w["alt"]) - len(w["ref"])
+            gruppe.append(w)
+            if verschiebung % 3 == 0:
+                break
+        if len(gruppe) > 1 and verschiebung % 3 == 0:
+            abstand = gruppe[-1]["start"] - gruppe[0]["start"]
+            for w in gruppe:
+                w["wirkung"] = (f"In-frame insgesamt (Frameshift nach {abstand} bp wieder ausgeglichen; "
+                                f"oft ein Alignment-Artefakt statt echter Lücken)")
+            k += len(gruppe)
+        else:
+            k += 1
+    return varianten
+
+
+# ======================================================================
+# Mutations-Rezepte: bekannte Mutation in HGVS-Schreibweise in eine Referenz einbauen
+# ======================================================================
+
+_HGVS_POS = r"([-*]?\d+)"
+_HGVS_TEIL = _re.compile(r"^" + _HGVS_POS + r"(?:_" + _HGVS_POS + r")?"
+                         r"(?:([ACGT])>([ACGT])|(delins)([ACGT]+)|(del)([ACGT]*)|(dup)([ACGT]*)|(ins)([ACGT]+))$")
+
+
+def _hgvs_index(text, cds):
+    """c.-Position (z. B. '20', '-5', '*3') → Index in der Sequenz (ab 0)."""
+    start, ende = cds
+    if text.startswith("-"):
+        return start - 1 - int(text[1:])
+    if text.startswith("*"):
+        return ende - 1 + int(text[1:])
+    return start - 1 + int(text) - 1
+
+
+def wende_hgvs_an(sequenz, cds, hgvs):
+    """Baut eine Mutation in HGVS-c.-Schreibweise ein, z. B. 'c.20A>T', 'c.1521_1523del', 'c.68_69delAG',
+    'c.5266dupC', 'c.27_28insG', 'c.[385A>G;532G>A]'. cds = (start, ende) ab 1 wie bei finde_cds.
+    Prüft die Referenzbasen und meldet einen Fehler, wenn sie nicht passen."""
+    text = hgvs.strip()
+    if not text.startswith("c."):
+        raise ValueError(f"{hgvs}: Mutation muss mit c. beginnen (Position im Gen)")
+    text = text[2:]
+    teile = text[1:-1].split(";") if text.startswith("[") else [text]
+    aenderungen = []
+    for teil in teile:
+        m = _HGVS_TEIL.match(teil.strip())
+        if not m:
+            raise ValueError(f"{hgvs}: '{teil}' verstehe ich nicht")
+        a = _hgvs_index(m.group(1), cds)
+        b = _hgvs_index(m.group(2), cds) if m.group(2) else a
+        if not (0 <= a <= b < len(sequenz)):
+            raise ValueError(f"{hgvs}: Position außerhalb der Sequenz")
+        if m.group(3):                                      # Austausch
+            if sequenz[a] != m.group(3):
+                raise ValueError(f"{hgvs}: an c.{m.group(1)} steht {sequenz[a]}, nicht {m.group(3)}")
+            aenderungen.append((a, a + 1, m.group(4)))
+        elif m.group(5):                                    # delins
+            aenderungen.append((a, b + 1, m.group(6)))
+        elif m.group(7):                                    # Deletion
+            if m.group(8) and sequenz[a:b + 1] != m.group(8):
+                raise ValueError(f"{hgvs}: dort steht {sequenz[a:b + 1]}, nicht {m.group(8)}")
+            if m.group(8) and not m.group(2) and len(m.group(8)) > 1:
+                b = a + len(m.group(8)) - 1
+            aenderungen.append((a, b + 1, ""))
+        elif m.group(9):                                    # Duplikation: Abschnitt direkt dahinter noch einmal
+            if m.group(10) and sequenz[a:b + 1] != m.group(10):
+                raise ValueError(f"{hgvs}: dort steht {sequenz[a:b + 1]}, nicht {m.group(10)}")
+            aenderungen.append((b + 1, b + 1, sequenz[a:b + 1]))
+        else:                                               # Insertion zwischen zwei Nachbarbasen
+            if b != a + 1:
+                raise ValueError(f"{hgvs}: Insertion braucht zwei benachbarte Positionen, z. B. c.27_28insG")
+            aenderungen.append((b, b, m.group(12)))
+    neu = sequenz
+    for a, b, ersatz in sorted(aenderungen, reverse=True):  # von hinten, damit die Positionen stimmen
+        neu = neu[:a] + ersatz + neu[b:]
+    return neu
+
+
+_P_TEIL = _re.compile(r"^([A-Z][a-z]{2})(\d+)(?:([A-Z][a-z]{2}|Ter|\*)(fs.*)?|(del)|(fs.*))$")
+
+
+def pruefe_protein_aenderung(referenz, cds, neu, erwartet):
+    """Prüft, ob die eingebaute Mutation die erwartete Proteinänderung macht (z. B. 'p.Glu7Val',
+    'p.Phe508del', 'p.Gln40Ter', 'p.Glu23ValfsTer17', 'p.[Arg176Gly;Gly235Ser]'). Gibt eine Liste
+    von Fehlertexten zurück (leer = alles passt)."""
+    drei_zu_eins = {v: k for k, v in DREIBUCHSTABEN.items()}
+    drei_zu_eins.update({"Ter": "*", "*": "*"})
+    start, ende = cds
+    prot_ref = uebersetze(referenz[start - 1:], bis_stopp=False)
+    prot_neu = uebersetze(neu[start - 1:], bis_stopp=False)
+    text = erwartet.strip()
+    if not text.startswith("p."):
+        return [f"{erwartet}: muss mit p. beginnen"]
+    text = text[2:].strip("()")
+    teile = text[1:-1].split(";") if text.startswith("[") else [text]
+    fehler = []
+    for teil in teile:
+        m = _P_TEIL.match(teil.strip())
+        if not m:
+            fehler.append(f"{erwartet}: '{teil}' verstehe ich nicht")
+            continue
+        aa, nr = drei_zu_eins.get(m.group(1)), int(m.group(2))
+        if nr > len(prot_ref) or prot_ref[nr - 1] != aa:
+            ist = prot_ref[nr - 1] if nr <= len(prot_ref) else "?"
+            fehler.append(f"{erwartet}: Referenz hat an Position {nr} {DREIBUCHSTABEN.get(ist, ist)}, "
+                          f"nicht {m.group(1)}")
+            continue
+        if m.group(5):                                       # Deletion einer Aminosäure
+            ref_bis_stopp = uebersetze(referenz[start - 1:])
+            if uebersetze(neu[start - 1:]) != ref_bis_stopp[:nr - 1] + ref_bis_stopp[nr:]:
+                fehler.append(f"{erwartet}: Aminosäure {nr} fehlt nicht wie erwartet")
+        elif m.group(4) or m.group(6):                       # Frameshift
+            if (len(neu) - len(referenz)) % 3 == 0 or prot_neu[:nr - 1] != prot_ref[:nr - 1]:
+                fehler.append(f"{erwartet}: kein Frameshift ab Position {nr}")
+        else:
+            soll = drei_zu_eins.get(m.group(3))
+            if nr > len(prot_neu) or prot_neu[nr - 1] != soll:
+                ist = prot_neu[nr - 1] if nr <= len(prot_neu) else "?"
+                fehler.append(f"{erwartet}: neu steht an Position {nr} {DREIBUCHSTABEN.get(ist, ist)}, "
+                              f"nicht {m.group(3)}")
+    return fehler
+
+
+def lese_varianten_rezept(dateiname):
+    """Liest varianten.txt: Zeilen 'Name  c.…  [p.…]  # Kommentar' und eine Zeile 'BASIS: Accession'.
+    Gibt (basis, [(name, c, p_oder_None, kommentar)]) zurück."""
+    basis, rezepte = None, []
+    with open(dateiname) as f:
+        for zeile in f:
+            inhalt, _, kommentar = zeile.partition("#")
+            inhalt = inhalt.strip()
+            if not inhalt:
+                continue
+            if inhalt.upper().startswith("BASIS:"):
+                basis = inhalt.split(":", 1)[1].strip()
+                continue
+            teile = inhalt.split()
+            if len(teile) < 2:
+                raise ValueError(f"varianten.txt: Zeile '{inhalt}' braucht Name und c.-Mutation")
+            p = next((t for t in teile[2:] if t.startswith("p.")), None)
+            rezepte.append((teile[0], teile[1], p, kommentar.strip()))
+    return basis, rezepte
+
+
+def variante_auf_referenz_position(a1, a2, ref_position):
+    """Welche Position (ab 1) in der Variante entspricht der Referenzposition? None, wenn dort eine Lücke ist."""
+    rpos = vpos = 0
+    for r, v in zip(a1, a2):
+        if r != "-":
+            rpos += 1
+        if v != "-":
+            vpos += 1
+        if rpos == ref_position and r != "-":
+            return vpos if v != "-" else None
+    return None
+
+
+def vergleiche_proteine(p_ref, p_var):
+    if p_ref == p_var:
+        return "identisch"
+    if len(p_ref) == len(p_var):
+        unterschiede = [i for i in range(len(p_ref)) if p_ref[i] != p_var[i]]
+        return f"{len(unterschiede)} Aminosäure(n) verschieden, gleiche Länge ({len(p_ref)} AS)"
+    i = 0
+    while i < min(len(p_ref), len(p_var)) and p_ref[i] == p_var[i]:
+        i += 1
+    return f"Länge {len(p_ref)} → {len(p_var)} AS, erste Abweichung an Aminosäure {i + 1}"
+
+
+# ======================================================================
+# Proteine vergleichen
+# ======================================================================
+# BLOSUM62: Punkte für jedes Aminosäurepaar, abgeleitet aus echten, verwandten Proteinen
+# (Henikoff & Henikoff 1992). Positiv = der Austausch kommt in der Natur oft vor (ähnliche
+# Aminosäuren, z. B. I↔V +3), negativ = selten (z. B. W↔G −2). Standard bei BLASTP.
+# B = D oder N, Z = E oder Q, X = unbekannt, * = Stopp.
+_BLOSUM62_TEXT = """
+      A  R  N  D  C  Q  E  G  H  I  L  K  M  F  P  S  T  W  Y  V  B  Z  X  *
+  A   4 -1 -2 -2  0 -1 -1  0 -2 -1 -1 -1 -1 -2 -1  1  0 -3 -2  0 -2 -1  0 -4
+  R  -1  5  0 -2 -3  1  0 -2  0 -3 -2  2 -1 -3 -2 -1 -1 -3 -2 -3 -1  0 -1 -4
+  N  -2  0  6  1 -3  0  0  0  1 -3 -3  0 -2 -3 -2  1  0 -4 -2 -3  3  0 -1 -4
+  D  -2 -2  1  6 -3  0  2 -1 -1 -3 -4 -1 -3 -3 -1  0 -1 -4 -3 -3  4  1 -1 -4
+  C   0 -3 -3 -3  9 -3 -4 -3 -3 -1 -1 -3 -1 -2 -3 -1 -1 -2 -2 -1 -3 -3 -2 -4
+  Q  -1  1  0  0 -3  5  2 -2  0 -3 -2  1  0 -3 -1  0 -1 -2 -1 -2  0  3 -1 -4
+  E  -1  0  0  2 -4  2  5 -2  0 -3 -3  1 -2 -3 -1  0 -1 -3 -2 -2  1  4 -1 -4
+  G   0 -2  0 -1 -3 -2 -2  6 -2 -4 -4 -2 -3 -3 -2  0 -2 -2 -3 -3 -1 -2 -1 -4
+  H  -2  0  1 -1 -3  0  0 -2  8 -3 -3 -1 -2 -1 -2 -1 -2 -2  2 -3  0  0 -1 -4
+  I  -1 -3 -3 -3 -1 -3 -3 -4 -3  4  2 -3  1  0 -3 -2 -1 -3 -1  3 -3 -3 -1 -4
+  L  -1 -2 -3 -4 -1 -2 -3 -4 -3  2  4 -2  2  0 -3 -2 -1 -2 -1  1 -4 -3 -1 -4
+  K  -1  2  0 -1 -3  1  1 -2 -1 -3 -2  5 -1 -3 -1  0 -1 -3 -2 -2  0  1 -1 -4
+  M  -1 -1 -2 -3 -1  0 -2 -3 -2  1  2 -1  5  0 -2 -1 -1 -1 -1  1 -3 -1 -1 -4
+  F  -2 -3 -3 -3 -2 -3 -3 -3 -1  0  0 -3  0  6 -4 -2 -2  1  3 -1 -3 -3 -1 -4
+  P  -1 -2 -2 -1 -3 -1 -1 -2 -2 -3 -3 -1 -2 -4  7 -1 -1 -4 -3 -2 -2 -1 -2 -4
+  S   1 -1  1  0 -1  0  0  0 -1 -2 -2  0 -1 -2 -1  4  1 -3 -2 -2  0  0  0 -4
+  T   0 -1  0 -1 -1 -1 -1 -2 -2 -1 -1 -1 -1 -2 -1  1  5 -2 -2  0 -1 -1  0 -4
+  W  -3 -3 -4 -4 -2 -2 -3 -2 -2 -3 -2 -3 -1  1 -4 -3 -2 11  2 -3 -4 -3 -2 -4
+  Y  -2 -2 -2 -3 -2 -1 -2 -3  2 -1 -1 -2 -1  3 -3 -2 -2  2  7 -1 -3 -2 -1 -4
+  V   0 -3 -3 -3 -1 -2 -2 -3 -3  3  1 -2  1 -1 -2 -2  0 -3 -1  4 -3 -2 -1 -4
+  B  -2 -1  3  4 -3  0  1 -1  0 -3 -4  0 -3 -3 -2  0 -1 -4 -3 -3  4  1 -1 -4
+  Z  -1  0  0  1 -3  3  4 -2  0 -3 -3  1 -1 -3 -1  0 -1 -3 -2 -2  1  4 -1 -4
+  X   0 -1 -1 -1 -2 -1 -1 -1 -1 -1 -1 -1 -1 -1 -2  0  0 -2 -1 -1 -1 -1 -1 -4
+  *  -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 -4  1
+"""
+
+
+def _lese_matrix(text):
+    zeilen = [z.split() for z in text.strip().split("\n")]
+    kopf = zeilen[0]
+    return {z[0]: {b: (int(w) if w.lstrip("-").isdigit() else float(w)) for b, w in zip(kopf, z[1:])}
+            for z in zeilen[1:]}
+
+
+BLOSUM62 = _lese_matrix(_BLOSUM62_TEXT)
+
+# Vereinfachte Lehrbuch-Einteilung der Aminosäuren nach ihrer Seitenkette
+EIGENSCHAFT = {}
+for _gruppe, _buchstaben in [("unpolar", "GAVLIMFWP"), ("polar", "STCYNQ"), ("basisch (+)", "KRH"),
+                             ("sauer (−)", "DE")]:
+    for _b in _buchstaben:
+        EIGENSCHAFT[_b] = _gruppe
+
+
+def ist_protein(seq):
+    """True, wenn die Sequenz eher Aminosäuren als Basen enthält."""
+    if not seq:
+        return False
+    basen = sum(seq.count(b) for b in "ACGTUN")
+    return basen < 0.9 * len(seq)
+
+
+def protein_aus_dna(dna, min_as=30):
+    """Protein des Gens in einer DNA/mRNA: längster ORF ab ATG auf dem + Strang.
+    Gibt (protein, (start, ende)) oder (None, None) zurück."""
+    cds = finde_cds(dna, min_as=min_as)
+    if not cds:
+        return None, None
+    return uebersetze(dna[cds[0] - 1:cds[1]]), cds
+
+
+def ausrichten_protein(p1, p2, modus="global", luecke_oeffnen=11, luecke_verlaengern=1):
+    """Protein-Alignment mit BLOSUM62 und affinen Lücken (Standardwerte von NCBI BLASTP)."""
+    p1, p2 = p1.upper().rstrip("*"), p2.upper().rstrip("*")
+    return ausrichten(p1, p2, modus, luecke_oeffnen=luecke_oeffnen, luecke_verlaengern=luecke_verlaengern,
+                      matrix=BLOSUM62)
+
+
+def protein_statistik(a1, a2):
+    """Identität (gleiche Aminosäure) und Ähnlichkeit (BLOSUM62 > 0, also ähnliche Aminosäure)
+    im überlappenden Bereich."""
+    spalten = [k for k in range(len(a1)) if a1[k] != "-" and a2[k] != "-"]
+    if not spalten:
+        return {"laenge": 0, "gleich": 0, "aehnlich": 0, "luecken": 0, "identitaet": 0.0, "aehnlichkeit": 0.0}
+    a1, a2 = a1[spalten[0]:spalten[-1] + 1], a2[spalten[0]:spalten[-1] + 1]
+    gleich = aehnlich = luecken = 0
+    for x, y in zip(a1, a2):
+        if x == "-" or y == "-":
+            luecken += 1
+        elif x == y:
+            gleich += 1; aehnlich += 1
+        elif BLOSUM62.get(x, {}).get(y, -4) > 0:
+            aehnlich += 1
+    n = len(a1)
+    return {"laenge": n, "gleich": gleich, "aehnlich": aehnlich, "luecken": luecken,
+            "identitaet": gleich / n * 100, "aehnlichkeit": aehnlich / n * 100}
+
+
+def protein_unterschiede(a1, a2):
+    """Alle Unterschiede im Alignment, Positionen in Protein 1 (ab 1), mit Eigenschaftsänderung."""
+    spalten = [k for k in range(len(a1)) if a1[k] != "-" and a2[k] != "-"]
+    if not spalten:
+        return []
+    erste, letzte = spalten[0], spalten[-1]
+    liste, pos = [], 0
+    for k, (x, y) in enumerate(zip(a1, a2)):
+        if x != "-":
+            pos += 1
+        if k < erste or k > letzte or x == y:
+            continue
+        if x == "-":
+            liste.append({"position": pos, "art": "Insertion", "ref": "", "alt": y, "punkte": None,
+                          "bewertung": "zusätzliche Aminosäure"})
+        elif y == "-":
+            liste.append({"position": pos, "art": "Deletion", "ref": x, "alt": "", "punkte": None,
+                          "bewertung": "Aminosäure fehlt"})
+        else:
+            punkte = BLOSUM62.get(x, {}).get(y, -4)
+            e1, e2 = EIGENSCHAFT.get(x, "?"), EIGENSCHAFT.get(y, "?")
+            if e1 == e2:
+                text = f"gleiche Gruppe ({e1})"
+            else:
+                text = f"{e1} → {e2}"
+            if punkte > 0:
+                text += ", häufiger Austausch (konservativ)"
+            elif punkte < 0:
+                text += ", seltener Austausch"
+            else:
+                text += ", weder häufig noch selten"
+            liste.append({"position": pos, "art": "Austausch", "ref": x, "alt": y, "punkte": punkte,
+                          "bewertung": text})
+    # zusammenhängende Lücken zusammenfassen
+    zusammen = []
+    for d in liste:
+        letzte_d = zusammen[-1] if zusammen else None
+        if (letzte_d and d["art"] == letzte_d["art"] and d["art"] != "Austausch" and
+                d["position"] - letzte_d["ende"] <= (1 if d["art"] == "Deletion" else 0)):
+            letzte_d["ref"] += d["ref"]; letzte_d["alt"] += d["alt"]; letzte_d["ende"] = d["position"]
+        else:
+            zusammen.append(dict(d, ende=d["position"]))
+    return zusammen
+
+
+def protein_alignment_text(erg, breite=60):
+    """Protein-Alignment als Text; Mittelzeile: | gleich, + ähnlich (BLOSUM62 > 0), Leerzeichen sonst."""
+    a1, a2 = erg["a1"], erg["a2"]
+    mitte = "".join("|" if x == y else ("+" if x != "-" and y != "-" and BLOSUM62.get(x, {}).get(y, -4) > 0
+                                        else " ") for x, y in zip(a1, a2))
+    zeilen, p1, p2 = [], erg["start1"], erg["start2"]
+    for k in range(0, len(a1), breite):
+        t1, t2 = a1[k:k + breite], a2[k:k + breite]
+        zeilen += [f"Prot1 {p1:>6}  {t1}", f"              {mitte[k:k + breite]}", f"Prot2 {p2:>6}  {t2}", ""]
+        p1 += len(t1) - t1.count("-")
+        p2 += len(t2) - t2.count("-")
+    return "\n".join(zeilen)
+
+
+
+# ======================================================================
+# Protein-Kennzahlen aus der Sequenz (wie ExPASy ProtParam)
+# ======================================================================
+# Alle Werte gelten für die Kette, wie sie in der Sequenz steht (ohne Häm, Zucker, Phosphat usw.).
+# Achtung: Bei vielen Proteinen wird das Start-Methionin in der Zelle abgespalten (z. B. Hämoglobin β).
+
+# Masse der freien Aminosäuren (g/mol, mittlere Isotopenmassen); pro Peptidbindung geht ein Wasser ab
+AS_MASSE = {"A": 89.0932, "C": 121.1582, "D": 133.1027, "E": 147.1293, "F": 165.1891, "G": 75.0666,
+            "H": 155.1546, "I": 131.1729, "K": 146.1876, "L": 131.1729, "M": 149.2113, "N": 132.1179,
+            "P": 115.1305, "Q": 146.1445, "R": 174.201, "S": 105.0926, "T": 119.1192, "V": 117.1463,
+            "W": 204.2252, "Y": 181.1885}
+WASSER = 18.0153
+
+# Hydropathie nach Kyte & Doolittle (1982): positiv = wasserabweisend
+KYTE_DOOLITTLE = {"A": 1.8, "R": -4.5, "N": -3.5, "D": -3.5, "C": 2.5, "Q": -3.5, "E": -3.5, "G": -0.4,
+                  "H": -3.2, "I": 4.5, "L": 3.8, "K": -3.9, "M": 1.9, "F": 2.8, "P": -1.6, "S": -0.8,
+                  "T": -0.7, "W": -0.9, "Y": -1.3, "V": 4.2}
+
+# pK-Werte nach Bjellqvist (1993/1994), wie ExPASy ProtParam und Biopython.
+# Sie wurden für Gele (isoelektrische Fokussierung) bestimmt, nicht für das Zellinnere.
+PK_POSITIV = {"Nterm": 7.5, "K": 10.0, "R": 12.0, "H": 5.98}
+PK_NEGATIV = {"Cterm": 3.55, "D": 4.05, "E": 4.45, "C": 9.0, "Y": 10.0}
+PK_NTERM = {"A": 7.59, "M": 7.0, "S": 6.93, "P": 8.36, "T": 6.82, "V": 7.44, "E": 7.7}
+PK_CTERM = {"D": 4.55, "E": 4.75}
+
+# Instabilitätsindex nach Guruprasad, Reddy & Pandit (1990): Gewicht jedes Dipeptids (Zeile = erste AS)
+_DIWV_TEXT = """
+         A      C      D      E      F      G      H      I      K      L      M      N      P      Q      R      S      T      V      W      Y
+A        1  44.94  -7.49      1      1      1  -7.49      1      1      1      1      1  20.26      1      1      1      1      1      1      1
+C        1      1  20.26      1      1      1   33.6      1      1  20.26   33.6      1  20.26  -6.54      1      1   33.6  -6.54  24.68      1
+D        1      1      1      1  -6.54      1      1      1  -7.49      1      1      1      1      1  -6.54  20.26 -14.03      1      1      1
+E        1  44.94  20.26   33.6      1      1  -6.54  20.26      1      1      1      1  20.26  20.26      1  20.26      1      1 -14.03      1
+F        1      1  13.34      1      1      1      1      1 -14.03      1      1      1  20.26      1      1      1      1      1      1 33.601
+G    -7.49      1      1  -6.54      1  13.34      1  -7.49  -7.49      1      1  -7.49      1      1      1      1  -7.49      1  13.34  -7.49
+H        1      1      1      1  -9.37  -9.37      1  44.94  24.68      1      1  24.68  -1.88      1      1      1  -6.54      1  -1.88  44.94
+I        1      1      1  44.94      1      1  13.34      1  -7.49  20.26      1      1  -1.88      1      1      1      1  -7.49      1      1
+K        1      1      1      1      1  -7.49      1  -7.49      1  -7.49   33.6      1  -6.54  24.64   33.6      1      1  -7.49      1      1
+L        1      1      1      1      1      1      1      1  -7.49      1      1      1  20.26   33.6  20.26      1      1      1  24.68      1
+M    13.34      1      1      1      1      1  58.28      1      1      1  -1.88      1  44.94  -6.54  -6.54  44.94  -1.88      1      1  24.68
+N        1  -1.88      1      1 -14.03 -14.03      1  44.94  24.68      1      1      1  -1.88  -6.54      1      1  -7.49      1  -9.37      1
+P    20.26  -6.54  -6.54  18.38  20.26      1      1      1      1      1  -6.54      1  20.26  20.26  -6.54  20.26      1  20.26  -1.88      1
+Q        1  -6.54  20.26  20.26  -6.54      1      1      1      1      1      1      1  20.26  20.26      1  44.94      1  -6.54      1  -6.54
+R        1      1      1      1      1  -7.49  20.26      1      1      1      1  13.34  20.26  20.26  58.28  44.94      1      1  58.28  -6.54
+S        1   33.6      1  20.26      1      1      1      1      1      1      1      1  44.94  20.26  20.26  20.26      1      1      1      1
+T        1      1      1  20.26  13.34  -7.49      1      1      1      1      1 -14.03      1  -6.54      1      1      1      1 -14.03      1
+V        1      1 -14.03      1      1  -7.49      1      1  -1.88      1      1      1  20.26      1      1      1  -7.49      1      1  -6.54
+W   -14.03      1      1      1      1  -9.37  24.68      1      1  13.34  24.68  13.34      1      1      1      1 -14.03  -7.49      1      1
+Y    24.68      1  24.68  -6.54      1  -7.49  13.34      1      1      1  44.94      1  13.34      1 -15.91      1  -7.49      1  -9.37  13.34
+"""
+DIWV = _lese_matrix(_DIWV_TEXT)
+
+
+def ladung_bei_ph(protein, ph=7.0):
+    """Nettoladung der Kette bei einem pH-Wert (Henderson-Hasselbalch, pK-Werte nach Bjellqvist)."""
+    p = protein.upper().rstrip("*")
+    pos = dict(PK_POSITIV, Nterm=PK_NTERM.get(p[0], PK_POSITIV["Nterm"]))
+    neg = dict(PK_NEGATIV, Cterm=PK_CTERM.get(p[-1], PK_NEGATIV["Cterm"]))
+    anzahl = {a: p.count(a) for a in "KRHDECY"}
+    anzahl["Nterm"] = anzahl["Cterm"] = 1
+    plus = sum(anzahl[a] / (10 ** (ph - pk) + 1) for a, pk in pos.items())
+    minus = sum(anzahl[a] / (10 ** (pk - ph) + 1) for a, pk in neg.items())
+    return plus - minus
+
+
+def isoelektrischer_punkt(protein):
+    """pH, bei dem die Nettoladung 0 ist (Intervallhalbierung zwischen pH 0 und 14)."""
+    unten, oben = 0.0, 14.0
+    while oben - unten > 0.0001:
+        mitte = (unten + oben) / 2
+        if ladung_bei_ph(protein, mitte) > 0:
+            unten = mitte
+        else:
+            oben = mitte
+    return (unten + oben) / 2
+
+
+def protein_kennzahlen(protein):
+    """Kennzahlen eines Proteins aus seiner Sequenz. Gibt ein Dictionary zurück.
+    Unbekannte Zeichen (X, B, Z) werden für die Berechnungen ignoriert."""
+    p = "".join(a for a in protein.upper().rstrip("*") if a in AS_MASSE)
+    L = len(p)
+    if L < 2:
+        raise ValueError("Für Kennzahlen braucht man mindestens 2 Aminosäuren.")
+    anzahl = {a: p.count(a) for a in AS_MASSE}
+    prozent = {a: 100 * n / L for a, n in anzahl.items()}
+    masse = sum(AS_MASSE[a] for a in p) - (L - 1) * WASSER
+    instab = 10 / L * sum(DIWV[p[i]][p[i + 1]] for i in range(L - 1))
+    gruppen = {}
+    for a, n in anzahl.items():
+        g = EIGENSCHAFT[a]
+        gruppen[g] = gruppen.get(g, 0) + n
+    return {
+        "laenge": L,
+        "masse": masse,                                   # g/mol = Da
+        "pI": isoelektrischer_punkt(p),
+        "ladung_ph7": ladung_bei_ph(p, 7.0),
+        "ladung_ph74": ladung_bei_ph(p, 7.4),
+        "positiv": anzahl["K"] + anzahl["R"],             # wie ProtParam: Lys + Arg
+        "negativ": anzahl["D"] + anzahl["E"],             # Asp + Glu
+        "gravy": sum(KYTE_DOOLITTLE[a] for a in p) / L,
+        "instabilitaet": instab,
+        "stabil": instab < 40,
+        "aliphatisch": prozent["A"] + 2.9 * prozent["V"] + 3.9 * (prozent["I"] + prozent["L"]),
+        # Extinktionskoeffizient bei 280 nm (Pace et al. 1995): Trp 5500, Tyr 1490, Cystin 125
+        "extinktion": 5500 * anzahl["W"] + 1490 * anzahl["Y"],
+        "extinktion_cystine": 5500 * anzahl["W"] + 1490 * anzahl["Y"] + 125 * (anzahl["C"] // 2),
+        "anzahl": anzahl,
+        "gruppen_prozent": {g: 100 * n / L for g, n in gruppen.items()},
+    }
+</script>
+<script id="py-bruecke" type="text/plain">"""
+bruecke.py – Verbindung zwischen der Webseite (web/index.html) und werkzeuge.py.
+
+Die Webseite lädt Python (Pyodide) direkt im Browser, legt werkzeuge.py und diese Datei
+dort ab und ruft die Funktionen unten auf. Jede Funktion bekommt Text aus den Eingabefeldern
+und gibt ein Dictionary zurück, das die Seite als Tabelle, Alignment oder Baum anzeigt.
+Gerechnet wird also mit genau demselben Code wie in Colab.
+"""
+
+import json
+import re
+
+import werkzeuge as wz
+
+
+# ----------------------------------------------------------------------
+# Eingabe lesen
+# ----------------------------------------------------------------------
+
+def _eintraege(text):
+    """Liest Text aus einem Feld: FASTA (auch mehrere Einträge) oder nackte Sequenz.
+    Gibt eine Liste [(name, roh)] zurück; roh = nur Buchstaben, Großschreibung."""
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("Das Feld ist leer. Füge eine Sequenz ein oder wähle ein Beispiel.")
+    if not text.startswith(">"):
+        roh = re.sub(r"[^A-Za-z*]", "", text).upper()
+        return [("Eingabe", roh)]
+    liste = []
+    for block in text.split("\n>"):
+        block = block.lstrip(">")
+        kopf, _, rumpf = block.partition("\n")
+        kopf = kopf.strip()
+        name = wz.beschriftung(kopf) if kopf else f"Sequenz_{len(liste) + 1}"
+        roh = re.sub(r"[^A-Za-z*]", "", rumpf).upper()
+        if roh:
+            liste.append((name, roh))
+    if not liste:
+        raise ValueError("Keine Sequenz gefunden (nur Kopfzeilen?).")
+    return liste
+
+
+def _art(roh):
+    """'protein', 'rna' oder 'dna'."""
+    if wz.ist_protein(roh.rstrip("*")):
+        return "protein"
+    if "U" in roh and "T" not in roh:
+        return "rna"
+    return "dna"
+
+
+def _dna(roh):
+    return wz.saeubern(roh)
+
+
+def _protein(roh):
+    return re.sub(r"[^A-Z*]", "", roh).rstrip("*")
+
+
+def _antwort(daten):
+    return json.dumps(daten, ensure_ascii=False)
+
+
+# ----------------------------------------------------------------------
+# 1. Sequenz ansehen und umwandeln
+# ----------------------------------------------------------------------
+
+def sequenz(text):
+    eintraege = _eintraege(text)
+    name, roh = eintraege[0]
+    art = _art(roh)
+    erg = {"name": name, "art": art, "hinweise": []}
+    if len(eintraege) > 1:
+        erg["hinweise"].append(f"{len(eintraege)} FASTA-Einträge gefunden, gezeigt wird der erste.")
+    if art == "protein":
+        p = _protein(roh)
+        erg.update(laenge=len(p), protein=p, kennzahlen=wz.protein_kennzahlen(p))
+        return _antwort(erg)
+    dna = _dna(roh)
+    if dna.count("N"):
+        erg["hinweise"].append(f"{dna.count('N')} unklare Zeichen wurden als N gelesen.")
+    raster = [wz.uebersetze(dna[r:], bis_stopp=False) for r in range(3)]
+    erg.update(
+        laenge=len(dna), gc=wz.gc_gehalt(dna), zusammensetzung=wz.zusammensetzung(dna),
+        dna=dna, mrna=wz.transkribiere(dna), gegenstrang=wz.reverse_complement(dna), raster=raster)
+    protein, cds = wz.protein_aus_dna(dna, min_as=30)
+    if protein:
+        erg.update(cds=cds, protein=protein, kennzahlen=wz.protein_kennzahlen(protein))
+    return _antwort(erg)
+
+
+# ----------------------------------------------------------------------
+# 2. ORFs in allen 6 Leserastern
+# ----------------------------------------------------------------------
+
+def orfs(text, min_as=100, alternative_starts=False):
+    name, roh = _eintraege(text)[0]
+    if _art(roh) == "protein":
+        raise ValueError("ORFs sucht man in DNA, nicht in einem Protein.")
+    dna = _dna(roh)
+    starts = ("ATG", "GTG", "TTG") if alternative_starts else ("ATG",)
+    liste = wz.finde_orfs(dna, startcodons=starts, min_as=int(min_as))
+    for o in liste:
+        o["laenge_as"] = len(o["protein"])
+        del o["dna"]
+    return _antwort({"name": name, "laenge": len(dna), "gc": wz.gc_gehalt(dna), "orfs": liste})
+
+
+# ----------------------------------------------------------------------
+# 3. Zwei Sequenzen vergleichen
+# ----------------------------------------------------------------------
+
+def vergleich(text1, text2, modus="global", gegenstrang=True):
+    e1, e2 = _eintraege(text1), _eintraege(text2)
+    (n1, r1), (n2, r2) = e1[0], e2[0]
+    art1, art2 = _art(r1), _art(r2)
+    hinweise = [f"Feld {nr} enthält {len(e)} FASTA-Einträge, verglichen wird der erste ({e[0][0]})."
+                for nr, e in ((1, e1), (2, e2)) if len(e) > 1]
+    if (art1 == "protein") != (art2 == "protein"):
+        # DNA gegen Protein: die DNA wird übersetzt (längster ORF)
+        if art1 != "protein":
+            p, cds = wz.protein_aus_dna(_dna(r1))
+            if not p:
+                raise ValueError("In Sequenz 1 wurde kein Gen (ORF ab ATG, mind. 30 AS) gefunden.")
+            r1, art1 = p, "protein"
+            hinweise.append(f"Sequenz 1 ist DNA: verglichen wird ihr Protein (ORF {cds[0]}–{cds[1]}).")
+        else:
+            p, cds = wz.protein_aus_dna(_dna(r2))
+            if not p:
+                raise ValueError("In Sequenz 2 wurde kein Gen (ORF ab ATG, mind. 30 AS) gefunden.")
+            r2, art2 = p, "protein"
+            hinweise.append(f"Sequenz 2 ist DNA: verglichen wird ihr Protein (ORF {cds[0]}–{cds[1]}).")
+
+    if art1 == "protein":
+        p1, p2 = _protein(r1), _protein(r2)
+        erg = wz.ausrichten_protein(p1, p2, modus)
+        st = wz.protein_statistik(erg["a1"], erg["a2"])
+        mitte = "".join("|" if x == y else ("+" if x != "-" and y != "-" and wz.BLOSUM62.get(x, {}).get(y, -4) > 0
+                                            else " ") for x, y in zip(erg["a1"], erg["a2"]))
+        return _antwort({"art": "protein", "namen": [n1, n2], "laengen": [len(p1), len(p2)], "modus": modus,
+                         "alignment": erg, "mitte": mitte, "statistik": st,
+                         "unterschiede": wz.protein_unterschiede(erg["a1"], erg["a2"]) if modus == "global" else [],
+                         "hinweise": hinweise})
+
+    s1, s2 = _dna(r1), _dna(r2)
+    strang = "+"
+    if gegenstrang and min(len(s1), len(s2)) >= 8:
+        rc = wz.reverse_complement(s2)
+        m1 = wz.kmer_menge(s1, 8)
+        if len(m1 & wz.kmer_menge(rc, 8)) > len(m1 & wz.kmer_menge(s2, 8)):
+            s2, strang = rc, "−"
+            hinweise.append("Sequenz 2 passt auf dem Gegenstrang besser und wurde umgedreht (reverse complement).")
+    if len(s1) * len(s2) > 25_000_000:
+        raise ValueError(f"Zu lang für ein Alignment im Browser ({len(s1):,} × {len(s2):,} bp). "
+                         "Grenze etwa 5.000 × 5.000 bp.".replace(",", "."))
+    erg = wz.ausrichten(s1, s2, modus)
+    st = wz.alignment_statistik(erg["a1"], erg["a2"])
+    mitte = "".join("|" if x == y else (" " if "-" in (x, y) else ".") for x, y in zip(erg["a1"], erg["a2"]))
+    antwort = {"art": "dna", "namen": [n1, n2], "laengen": [len(s1), len(s2)], "modus": modus, "strang": strang,
+               "alignment": erg, "mitte": mitte, "statistik": st, "hinweise": hinweise,
+               "distanz": wz.distanz_aus_alignment(erg["a1"], erg["a2"]) if modus == "global" else None}
+    if modus == "global":
+        varianten = wz.normalisiere_indels(s1, wz.finde_varianten(erg["a1"], erg["a2"]))
+        cds = wz.finde_cds(s1)
+        if cds:
+            wz.wirkung_der_varianten(s1, varianten, cds)
+            antwort["cds"] = cds
+        antwort["varianten"] = varianten[:500]
+        if len(varianten) > 500:
+            hinweise.append(f"{len(varianten)} Varianten, gezeigt werden die ersten 500.")
+    if antwort.get("distanz") == float("inf"):
+        antwort["distanz"] = None
+    elif antwort.get("distanz") is not None:
+        antwort["distanz"] = abs(antwort["distanz"])      # -0.0 vermeiden
+    return _antwort(antwort)
+
+
+# ----------------------------------------------------------------------
+# 4. Stammbaum
+# ----------------------------------------------------------------------
+
+def baum_vorbereiten(text):
+    """Liest alle Sequenzen und prüft, ob sie für einen Baum taugen."""
+    eintraege = _eintraege(text)
+    if len(eintraege) < 3:
+        raise ValueError("Für einen Stammbaum braucht man mindestens 3 Sequenzen im FASTA-Format (mit >Name).")
+    namen, gesehen = [], {}
+    for name, _ in eintraege:                    # doppelte Namen eindeutig machen
+        gesehen[name] = gesehen.get(name, 0) + 1
+        namen.append(name if gesehen[name] == 1 else f"{name} ({gesehen[name]})")
+    if any(_art(r) == "protein" for _, r in eintraege):
+        raise ValueError("Der Stammbaum arbeitet mit DNA-Sequenzen.")
+    global _BAUM_SEQS
+    _BAUM_SEQS = {n: _dna(r) for n, (_, r) in zip(namen, eintraege)}
+    zu_lang = [n for n, s in _BAUM_SEQS.items() if len(s) > 5000]
+    return _antwort({"namen": namen, "laengen": [len(_BAUM_SEQS[n]) for n in namen], "zu_lang": zu_lang})
+
+
+_BAUM_SEQS = {}
+
+
+def baum_paar(a, b, kmer=False):
+    """Distanz zwischen zwei Sequenzen: Alignment + Jukes-Cantor, oder k-mer (Mash) für lange Sequenzen."""
+    s1, s2 = _BAUM_SEQS[a], _BAUM_SEQS[b]
+    rc = wz.reverse_complement(s2)
+    if kmer:
+        k = 16
+        m1 = wz.kmer_menge(s1, k)
+        d = min(wz.kmer_distanz(m1, wz.kmer_menge(s2, k), k), wz.kmer_distanz(m1, wz.kmer_menge(rc, k), k))
+        return _antwort({"distanz": None if d == float("inf") else d, "identitaet": None})
+    m1 = wz.kmer_menge(s1, 8)
+    if len(m1 & wz.kmer_menge(rc, 8)) > len(m1 & wz.kmer_menge(s2, 8)):
+        s2 = rc
+    erg = wz.ausrichten(s1, s2, "global")
+    d = abs(wz.distanz_aus_alignment(erg["a1"], erg["a2"]))
+    st = wz.alignment_statistik(erg["a1"], erg["a2"])
+    return _antwort({"distanz": None if d == float("inf") else d, "identitaet": st["identitaet"]})
+
+
+def baum_bauen(namen_json, distanzen_json, methode="nj", aussengruppe=""):
+    namen = json.loads(namen_json)
+    D = json.loads(distanzen_json)
+    groesste = max([d for z in D.values() for d in z.values() if d is not None] or [1.0])
+    ersetzt = 0
+    for a in D:
+        for b in D[a]:
+            if D[a][b] is None:                   # nicht messbar (zu verschieden): groß ansetzen
+                D[a][b] = 2 * groesste
+                ersetzt += 1
+    if methode == "upgma":
+        wurzel = wz.upgma(namen, D)
+    else:
+        aussen = [aussengruppe] if aussengruppe in namen else None
+        wurzel = wz.neighbor_joining(namen, D, aussen)
+
+    def umbauen(k):
+        return {"name": k["name"], "kinder": [{"laenge": l, **umbauen(kind)} for kind, l in k["kinder"]]}
+
+    return _antwort({"baum": umbauen(wurzel), "newick": wz.newick(wurzel) + ";",
+                     "ersetzt": ersetzt // 2})
+</script>
+<script>
+{
+const BEISPIELE = {"hbb": {"titel": "β-Globin-mRNA (HBB)", "fasta": ">NM_000518.5 Homo sapiens hemoglobin subunit beta (HBB), mRNA\nACATTTGCTTCTGACACAACTGTGTTCACTAGCAACCTCAAACAGACACCATGGTGCATCTGACTCCTGA\nGGAGAAGTCTGCCGTTACTGCCCTGTGGGGCAAGGTGAACGTGGATGAAGTTGGTGGTGAGGCCCTGGGC\nAGGCTGCTGGTGGTCTACCCTTGGACCCAGAGGTTCTTTGAGTCCTTTGGGGATCTGTCCACTCCTGATG\nCTGTTATGGGCAACCCTAAGGTGAAGGCTCATGGCAAGAAAGTGCTCGGTGCCTTTAGTGATGGCCTGGC\nTCACCTGGACAACCTCAAGGGCACCTTTGCCACACTGAGTGAGCTGCACTGTGACAAGCTGCACGTGGAT\nCCTGAGAACTTCAGGCTCCTGGGCAACGTGCTGGTCTGTGTGCTGGCCCATCACTTTGGCAAAGAATTCA\nCCCCACCAGTGCAGGCTGCCTATCAGAAAGTGGTGGCTGGTGTGGCTAATGCCCTGGCCCACAAGTATCA\nCTAAGCTCGCTTTCTTGCTGTCCAATTTCTATTAAAGGTTCCTTTGTTCCCTAAGTCCAACTACTAAACT\nGGGGGATATTATGAAGGGCCTTGAGCATCTGGATTCTGCCTAATAAAAAACATTTATTTTCATTGCAA\n"}, "hbs": {"titel": "HbS", "fasta": ">HbS_Sichelzellanaemie HBB c.20A>T (kuenstlich eingebaut)\nACATTTGCTTCTGACACAACTGTGTTCACTAGCAACCTCAAACAGACACCATGGTGCATCTGACTCCTGT\nGGAGAAGTCTGCCGTTACTGCCCTGTGGGGCAAGGTGAACGTGGATGAAGTTGGTGGTGAGGCCCTGGGC\nAGGCTGCTGGTGGTCTACCCTTGGACCCAGAGGTTCTTTGAGTCCTTTGGGGATCTGTCCACTCCTGATG\nCTGTTATGGGCAACCCTAAGGTGAAGGCTCATGGCAAGAAAGTGCTCGGTGCCTTTAGTGATGGCCTGGC\nTCACCTGGACAACCTCAAGGGCACCTTTGCCACACTGAGTGAGCTGCACTGTGACAAGCTGCACGTGGAT\nCCTGAGAACTTCAGGCTCCTGGGCAACGTGCTGGTCTGTGTGCTGGCCCATCACTTTGGCAAAGAATTCA\nCCCCACCAGTGCAGGCTGCCTATCAGAAAGTGGTGGCTGGTGTGGCTAATGCCCTGGCCCACAAGTATCA\nCTAAGCTCGCTTTCTTGCTGTCCAATTTCTATTAAAGGTTCCTTTGTTCCCTAAGTCCAACTACTAAACT\nGGGGGATATTATGAAGGGCCTTGAGCATCTGGATTCTGCCTAATAAAAAACATTTATTTTCATTGCAA\n"}, "thal": {"titel": "β-Thalassämie", "fasta": ">beta-Thalassaemie_Codon41-42 HBB c.126_129delCTTT (kuenstlich eingebaut)\nACATTTGCTTCTGACACAACTGTGTTCACTAGCAACCTCAAACAGACACCATGGTGCATCTGACTCCTGA\nGGAGAAGTCTGCCGTTACTGCCCTGTGGGGCAAGGTGAACGTGGATGAAGTTGGTGGTGAGGCCCTGGGC\nAGGCTGCTGGTGGTCTACCCTTGGACCCAGAGGTTGAGTCCTTTGGGGATCTGTCCACTCCTGATGCTGT\nTATGGGCAACCCTAAGGTGAAGGCTCATGGCAAGAAAGTGCTCGGTGCCTTTAGTGATGGCCTGGCTCAC\nCTGGACAACCTCAAGGGCACCTTTGCCACACTGAGTGAGCTGCACTGTGACAAGCTGCACGTGGATCCTG\nAGAACTTCAGGCTCCTGGGCAACGTGCTGGTCTGTGTGCTGGCCCATCACTTTGGCAAAGAATTCACCCC\nACCAGTGCAGGCTGCCTATCAGAAAGTGGTGGCTGGTGTGGCTAATGCCCTGGCCCACAAGTATCACTAA\nGCTCGCTTTCTTGCTGTCCAATTTCTATTAAAGGTTCCTTTGTTCCCTAAGTCCAACTACTAAACTGGGG\nGATATTATGAAGGGCCTTGAGCATCTGGATTCTGCCTAATAAAAAACATTTATTTTCATTGCAA\n"}, "hbb_protein": {"titel": "Hämoglobin β (Protein)", "fasta": ">Haemoglobin_beta HBB Protein\nMVHLTPEEKSAVTALWGKVNVDEVGGEALGRLLVVYPWTQRFFESFGDLSTPDAVMGNPKVKAHGKKVLG\nAFSDGLAHLDNLKGTFATLSELHCDKLHVDPENFRLLGNVLVCVLAHHFGKEFTPPVQAAYQKVVAGVAN\nALAHKYH\n"}, "hba_protein": {"titel": "Hämoglobin α (Protein)", "fasta": ">Haemoglobin_alpha HBA1 Protein (P69905)\nMVLSPADKTNVKAAWGKVGAHAGEYGAEALERMFLSFPTTKTYFPHFDLSHGSAQVKGHGKKVADALTNA\nVAHVDDMPNALSALSDLHAHKLRVDPVNFKLLSHCLLVTLAAHLPAEFTPAVHASLDKFLASVSTVLTSK\nYR\n"}, "ppcp1": {"titel": "Plasmid pPCP1 (Yersinia pestis)", "fasta": ">gi|45478711|ref|NC_005816.1| Yersinia pestis biovar Microtus str. 91001 plasmid pPCP1, complete sequence\nTGTAACGAACGGTGCAATAGTGATCCACACCCAACGCCTGAAATCAGATCCAGGGGGTAATCTGCTCTCC\nTGATTCAGGAGAGTTTATGGTCACTTTTGAGACAGTTATGGAAATTAAAATCCTGCACAAGCAGGGAATG\nAGTAGCCGGGCGATTGCCAGAGAACTGGGGATCTCCCGCAATACCGTTAAACGTTATTTGCAGGCAAAAT\nCTGAGCCGCCAAAATATACGCCGCGACCTGCTGTTGCTTCACTCCTGGATGAATACCGGGATTATATTCG\nTCAACGCATCGCCGATGCTCATCCTTACAAAATCCCGGCAACGGTAATCGCTCGCGAGATCAGAGACCAG\nGGATATCGTGGCGGAATGACCATTCTCAGGGCATTCATTCGTTCTCTCTCGGTTCCTCAGGAGCAGGAGC\nCTGCCGTTCGGTTCGAAACTGAACCCGGACGACAGATGCAGGTTGACTGGGGCACTATGCGTAATGGTCG\nCTCACCGCTTCACGTGTTCGTTGCTGTTCTCGGATACAGCCGAATGCTGTACATCGAATTCACTGACAAT\nATGCGTTATGACACGCTGGAGACCTGCCATCGTAATGCGTTCCGCTTCTTTGGTGGTGTGCCGCGCGAAG\nTGTTGTATGACAATATGAAAACTGTGGTTCTGCAACGTGACGCATATCAGACCGGTCAGCACCGGTTCCA\nTCCTTCGCTGTGGCAGTTCGGCAAGGAGATGGGCTTCTCTCCCCGACTGTGTCGCCCCTTCAGGGCACAG\nACTAAAGGTAAGGTGGAACGGATGGTGCAGTACACCCGTAACAGTTTTTACATCCCACTAATGACTCGCC\nTGCGCCCGATGGGGATCACTGTCGATGTTGAAACAGCCAACCGCCACGGTCTGCGCTGGCTGCACGATGT\nCGCTAACCAACGAAAGCATGAAACAATCCAGGCCCGTCCCTGCGATCGCTGGCTCGAAGAGCAGCAGTCC\nATGCTGGCACTGCCTCCGGAGAAAAAAGAGTATGACGTGCATCTTGATGAAAATCTGGTGAACTTCGACA\nAACACCCCCTGCATCATCCACTCTCCATCTACGACTCATTCTGCAGAGGAGTGGCGTGATGATGGAACTG\nCAACATCAACGACTGATGGCGCTCGCCGGGCAGTTGCAACTGGAAAGCCTTATAAGCGCAGCGCCTGCGC\nTGTCACAACAGGCAGTAGACCAGGAATGGAGTTATATGGACTTCCTGGAGCATCTGCTTCATGAAGAAAA\nACTGGCACGTCATCAACGTAAACAGGCGATGTATACCCGAATGGCAGCCTTCCCGGCGGTGAAAACGTTC\nGAAGAGTATGACTTCACATTCGCCACCGGAGCACCGCAGAAGCAACTCCAGTCGTTACGCTCACTCAGCT\nTCATAGAACGTAATGAAAATATCGTATTACTGGGGCCATCAGGTGTGGGGAAAACCCATCTGGCAATAGC\nGATGGGCTATGAAGCAGTCCGTGCAGGTATCAAAGTTCGCTTCACAACAGCAGCAGATCTGTTACTTCAG\nTTATCTACGGCACAACGTCAGGGCCGTTATAAAACGACGCTTCAGCGTGGAGTAATGGCCCCCCGCCTGC\nTCATCATTGATGAAATAGGCTATCTGCCGTTCAGTCAGGAAGAAGCAAAGCTGTTCTTCCAGGTCATCGC\nTAAACGTTACGAAAAGAGCGCAATGATCCTGACATCCAATCTGCCGTTCGGGCAGTGGGATCAAACGTTC\nGCCGGTGATGCAGCACTGACCTCAGCGATGCTGGACCGTATCTTACACCACTCACATGTCGTTCAAATCA\nAAGGAGAAAGCTATCGACTCAGACAGAAACGAAAGGCCGGGGTTATAGCAGAAGCTAATCCTGAGTAAAA\nCGGTGGATCAATATTGGGCCGTTGGTGGAGATATAAGTGGATCACTTTTCATCCGTCGTTGACACCCTGA\nTGAATTCACGTGTTCACGCCTGAATAACAAGAATGCCGGAGATACGCAGTCATATTTTTTACACAATTCT\nCTAATCCCGACAAGGTCGTAGGTCGTTATAGGAAAATTCTTAGCACCATTCCGGAACAATCAGAACAGCA\nGGCCATGAACGACTGACAACATTACGAATATAAAAAACGCACCCGGGCCAGACATTCCCCCTACTGATTA\nAACCAGCCGGACTTGTCCACGGAACGGTCTTTTTAAACCGACACACAGTCTGAGTACAGATACATGTCAC\nGATGATGCAGGATTAGCGGAAGAGTGTGAGCACGTTTCCGGGAACTGTGGTGAACCATAGCTCAATATTC\nGAGTGAGGGCATACCGGAAACGCGCTCAGATTCGTTGTAACGCGATTTTCCGTACCGGGCAATTTTTTCA\nGTTGTTTTTTCGTTTCATGTCGTCAGAAACGTTCTGAGCGCGTTTCCGGCATCTGATGCTACGCAAACCA\nTCCCCATGGTCAGTTGACAGCCGGAAACACGCGGGTGTCGTTTTAGCGTATCGACGGGACGGCGTCGAGA\nAGCACAAAAAACAGATGTTGTACTCAGTCAGTTGTTTTACAGACAGCACTGCGGCAGATTGAAAAAGTAC\nCGTACTTTCAGGAATGTCCAGAAACCATGTGTCAGACTTCGTTCTCCCCCTTCCGGGTGAATTTTTTTGT\nCATCCGTTCAGGAATCTCTTTATAACGATTACTCCATTTCAGGATTTTTTATGTGGCGTTTACTACAGGC\nAGGATATTCAAAGGCAAAAAAATCCCCCGGAACAGGCGGAACCCGGACAGGGGGAGAACGAATCGCTAAA\nTAATTTTCGTAGTTGTATTTCCCATCGTTGCTACTGCAACGGGATGAATTTGCCGCAGTTTATCCTGTAA\nAACAATCCTGATTTACTCACACTCCACATATCACTGACGGAGCACAACGGAATAGTGAACAAACAACAAC\nAAACTGCGCTGAATATGGCGCGATTTATCAGAAGCCAGAGCCTGATACTGCTTGAAAAACTGGATGCTCT\nGGATGCCGACGAGCAGGCGGCCATGTGTGAACGACTGCACGAACTCGCGGAAGAACTCCAGAACAGCATC\nCAGGCTCGCTTTGAAGCCGAAAGTGAAACAGGAACATAACGAAGCTCCCGGAGACGGTCACAGCTTGTCT\nGTGAACGGATGCCGGGAGCAGACAAGCCCGTCAGGGCGCGTCAGCGGGTTTTAGCGGGTGTCGGGGCGCA\nGCCATGACCCAGTCACGTAGCGATAGCGGAGTGTATACTGGCTTAGTCATGCGGCATCAGTGCGGATTGT\nATGAAAAGTGCACCATGTACGGTGTGAAATGCCGCACAGATGCGTAAGGAGAACATGCAGATGCCGATGC\nTCTTCCGCTTCCTCGCTCACTGACTCGCTGCGCTCGGTCGTTCGGCTGCGGCGAGCGGTGTCTGCTCACT\nCAAAAGCGGTGATACTGTTATCCACACAATCAGGGGATAACGCCGGAAAGAACATGTGAGCAAAAAACGA\nAGACCCCAGAAAAGGCCGCGCCGGAGGCGCTTTTTCCATAGGCTCCGCCCCCCTGACGAGCATCACAAAA\nATCGACGCTCAAGTCAGAGGTGGCGAAACCCGACAGGACTTAAAGATACCAGGCGTTTCCCCCCGGAAGC\nTCCCTCGTGCGCTCTCCTGTTCCGACCCTGCCGCTTACCGGATACCTCTCCGCCTTTCTCCCTTCGGGAA\nGCGTGGCGCTTTCTCATAGCTCACGCTGTTGGTATCTCAGTTCGGTGTAGGTCGTTCGCTCCAAGCTGGG\nCTGTGTGCACGAACCCCCCGTTCAGCCCGACCACTGCGCCTTATCCGGTAACTATCGTCTTGAGTCCAAC\nCCGGTAAGACACGACTTTACGCCACTGGCAGCAGCCATTGGTAACTGAAAAGTGGATTTAGATACGCAGA\nACTCTTGAAGTTGAAGCCTTATCGCGGCTACACTGAAAGGACAGCATTTGGTATCTGTGCTCCACTTAAG\nCCAGCTACCACAGGTTAGAAAGCCTGAGAAACTTCTAACCTTCGAAAGAACCCACGCCTGAGAACGTGGG\nTTTTTTCGTTTACAGGCAGCAGATTACGCGCAGAAAAAAAGGATCTCAAGAAGATCCTTTGATCTTTTCT\nACTGAATTGCGCTCCCGATCAGTTCAGCAGAAGATTATGATGGGGTTCTATGGGTATTGCTGCGGTAACA\nCCCATGTTACTTGAGGTTGTATGTAGTCTGTGTAGAATTATACACATAAGGCTTAAACTGCTCTTTTTTT\nTCAATATGCAATTGGAAGTTCATTGACTACATAAATAGATTATTCCAAATAATTTATTTATGTAAGAACA\nGGATGGGAGGGGGAATGATCTCAAAGTTATTTTGCTTGGCTCTCATATTTTTATCATCAAGTGGCCTTGC\nAGAAAAAAACACATATACAGCAAAAGACATCTTGCAAAACCTAGAATTAAATACCTTTGGCAATTCATTG\nTCTCATGGCATCTATGGGAAACAGACAACCTTCAAGCAAACCGAGTTTACAAATATTAAAAGCAACACCA\nAAAAACACATTGCACTTATCAATAAAGACAACTCATGGATGATATCATTAAAAATACTAGGAATTAAGAG\nAGATGAGTATACTGTCTGTTTTGAAGATTTCTCTCTAATAAGACCGCCAACATATGTAGCCATACATCCT\nCTACTTATAAAAAAAGTAAAATCTGGAAACTTTATAGTAGTGAAAGAAATAAAGAAATCTATCCCTGGTT\nGCACTGTATATTATCATTAATAGCAAGCCCCTCATTATTATGAGGGGCTCATGGTTATTTTAACAATCCA\nCTATCGATATCTTTTTGCACCAGAGCGCCCTCTCGTTTACGTCTGTCAGACATTCCATCAACAATATTAT\nTAAAAGCATTTACAAGGCCATTCCAGTCTTTTGCGATAACTTTATTCCATACTGTGGGAGCAGTTCTGGA\nTAACTTAAACCCTTTTTGATATCCAATAGACACCAGTGCTGTACGGGTTCTCAACGGTAAATCGCTGAAC\nCGAAGACCGATATTAGCGTCATTGAAAAGACCTTCAATCTTATGTGAGAATTTATCAATATAAATATTAG\nATAAGAGATGAGCTTCATTATCAGAAAGCGTCAGAGGTGCTGTTCTCACTTTATCATAAGCCTCCTTCCC\nTCGAAGCATATAATACCCATCAAGTCTATCTGCAATATACTGAGGGACACCGTCATTCAATAAATCCTGT\nTTGCTTCGCTGACCAAGGTCAACCCCGGAACCGAATGTAACACCGGTACTGTTAAAATAATCGCTACTAG\nGATTAGACGGAAAATGACTTGTCGGATTAAACCCTTCAAAACCATTACTGGAGAAAATATCGTGGTCAAC\nAATATTTACCGAACGACGTAAAAATTCCTTCAGTTGACTAATATTGTCAAAGTTAATGACAGTGTTGTCC\nGCTAGGACGATGCGATTTCGGTTATTATTCAGAATGTCTTCGTTCTCTTTCTTATCGAGATGTTCAATAG\nATTCGGCAATCGTTCCCTCAAGAACCATGACACGGTAGACTTTCACACCGTCTTTTTCCTGACCTGTTTC\nAACAGTTATTTTCTGTTCGTAAGACACGGTCCCTTCAGTTTTTGAAATTTTACTTTCCTGGCGGATCTTA\nTTTGAATATTCACTGTCTTTCTCCATCTCCGTATCAATCGGAAACCCCATAATGTACATCAGTTTAAAAT\nTACTCCGGCCAGGCAGATCCACATAATGTGGTAATGCAATTGTAATCGAATTAGCTTCAAAATTTGGTCT\nGTAACTGCTTAATGTACTTCCGGAAAAGAGAAAAGCCGGAACACCACCTGAACCATTCACTACCATTGTA\nTCTGACATAAAAATTCCTCTTTAACACATAAAAAAAACAATAAGTTAAAAAAATACTGTACATAAAAGCA\nCTGTTTTTATGTACAGTAATAAAATTACGCCGCTTTATTTTCTCTGTCAATAATATGAAATTTCATTTTT\nGTGATCTGAATCACTCTTATAAAAATCAGGAAGGGAAGATTCGCAGCAGAAAAACAGCACCGGGTAACAT\nCAGAAAAAAACAGAAAGGAGATAACGTGAGCAAAACAAAATCTGGTCGCCACCGACTGAGCAAAACAGAC\nAAACGCCTGCTGGCTGCACTTGTCGTTGCCGGATACGAAGAACGGACAGCCCGTGACCTCATCCAGAAAC\nACGTTTACACACTGACACAGGCCGACCTGCGCCATCTGGTCAGTGAAATCAGTAACGGTGTGGGACAGTC\nACAGGCCTACGATGCGATTTACCAGGCGAGACGCATTCGTCTCGCCCGTAAATACCTGAGCGGAAAAAAA\nCCGGAAGGGGTGGAACCCCGGGAAGGGCAGGAACGGGAAGATTTACCATAACTCCCGTTATCAGTACCAT\nCGGCTCAACGCTCGTTGTCGGATCTGAAAAATTCGCTCAAAAGATCATATTTCCCTGGATATTTTCCACC\nGTTTCTTATGTGAGAAAAGTCACATAATTCTGTCAGACGACGAGAAAACGGATATCGATTATTGTTTAAT\nATTTTTACATTATTAAAAATGAAATTAGATAATCAGATACAAATAATATGTTTTCGTTCATGCAGAGAGA\nTTAAGGGTGTCTAATGAAGAAAAGTTCTATTGTGGCAACCATTATAACTATTCTGTCCGGGAGTGCTAAT\nGCAGCATCATCTCAGTTAATACCAAATATATCCCCTGACAGCTTTACAGTTGCAGCCTCCACCGGGATGC\nTGAGTGGAAAGTCTCATGAAATGCTTTATGACGCAGAAACAGGAAGAAAGATCAGCCAGTTAGACTGGAA\nGATCAAAAATGTCGCTATCCTGAAAGGTGATATATCCTGGGATCCATACTCATTTCTGACCCTGAATGCC\nAGGGGGTGGACGTCTCTGGCTTCCGGGTCAGGTAATATGGATGACTACGACTGGATGAATGAAAATCAAT\nCTGAGTGGACAGATCACTCATCTCATCCTGCTACAAATGTTAATCATGCCAATGAATATGACCTCAATGT\nGAAAGGCTGGTTACTCCAGGATGAGAATTATAAAGCAGGTATAACAGCAGGATATCAGGAAACACGTTTC\nAGTTGGACAGCTACAGGTGGTTCATATAGTTATAATAATGGAGCTTATACCGGAAACTTCCCGAAAGGAG\nTGCGGGTAATAGGTTATAACCAGCGCTTTTCTATGCCATATATTGGACTTGCAGGCCAGTATCGCATTAA\nTGATTTTGAGTTAAATGCATTATTTAAATTCAGCGACTGGGTTCGGGCACATGATAATGATGAGCACTAT\nATGAGAGATCTTACTTTCCGTGAGAAGACATCCGGCTCACGTTATTATGGTACCGTAATTAACGCTGGAT\nATTATGTCACACCTAATGCCAAAGTCTTTGCGGAATTTACATACAGTAAATATGATGAGGGCAAAGGAGG\nTACTCAGATCATTGATAAGAATAGTGGAGATTCTGTCTCTATTGGCGGAGATGCTGCCGGTATTTCCAAT\nAAAAATTATACTGTGACGGCGGGTCTGCAATATCGCTTCTGAAAAATACAGATCATATCTCTCTTTTCAT\nCCTCCCCTAGCGGGGAGGATGTCTGTGGAAAGGAGGTTGGTGTTTGACCAACCTTCAGATGTGTGAAAAA\nTCACCTTTTTCACCATAATGACGGGGCGCTCATTCTGTTGTTTTGCCTTGACATTCTCCACGTCTTTCAG\nGGCATGGAGAAGGTCAAATTAGACATGGAACGCTACTCTCCTTCCTGTAGGAAGCTCAACATCCAAGCTT\nAATTTGCCTCCCATTGCTTCAACGTAACGCTTTAACGTCGCCAGCTTTAAATCATTTCCGCGCTGCTCCA\nGCTTTGTTACTGCTGGCTGGCTTATACCCATCGCCTCAGCAACTTGTTTTTGTGATAACTGGAGTTCTTC\nACGCATCATCTGCAAGCCGACCTCAAGAATCATCTCATCTGCCATTTCTTTAATTCGTGTCTGGCTTTCA\nGGTGAACGACTGGCAATCACCTCATCTAATGTTCTCATTACTTGCTCTCCAGTGTGTTCAGATGTGCTGT\nAAATTCATCCTCAGCTATACGCACCAGTTTTTCATAAAACCGCTTATCATTACTTTTATCTCCTGCACAA\nAGAACGATAGCCCGACGAATCGGATCGAACGCATAAAAGGCTCTTATCGGACGGCCAGAAAACTGAACGC\nGAAGCTCTTTCATATTTTTGTACCGAGAACCTTTCACGGTATCGGCATATGGCCTGGGTAACTCAGGTCC\nGTAAACCTGTAGCTTTTTCAAATCAGCCAAAACCTTTTCCTGAAGAGCGTCTTCTTGCTCATTTAGCCAG\nTCGTCAAATCGCTGGCTAAAAAGTACCATCCACATGCTCAACCCTATAACCTGTAGCTTACCCCACTAAC\nAATATAACCTACGAGTTATATTTTCAAGAAAAGCTGGCTATTTAACATAACGGCAATTTGTACGCACCAC\nTGAAATGCGTTCAGCGCGATCACGGCAACAGACAGGCAAAAATAGCAACAAACCTCCCGAAAAACCGCCG\nCGATCGCGCCTGATAAATTTTAACCTTATGCATATCTATGCAGCCAGGCGAATCACGAACGAATTGCCTG\nCCTGATGTAACTGAAACGGGTGTTTTTTCCTGATTTGGTGGGCGTGGAAGACGGAACATGAACGGGAAAA\nCAGAATTCATGCCAGATGAGCGCGATCTGGCAATTAAGGCAAAACACAGCAACAAAGACACGCCAGAATC\nGCGCCCGGATATGTTTTAACGCGATTTTCAGACTCAGACAAATTCAGCAGAATGCTACTCCATTCACCGG\nGCTGATGGTGAATACATGCGTATCCAGGATGAGTACATTTCTGGCTCTGCCACAGCTCTGTCTGTTGGCA\nGCTTTCGCCTGTCCGGAAACCTGCTTAAAACGCTCCCGAAAGGCCTCTGAACCAGAAAGCAACAAAACAC\nAGGCCATTAAGTAAATCGCGTTAAAACACGTCTGATGGATTGCTGCAAAAAAAAGTCCCTAATGGAGCAG\nGGACTGTTAAACCCAGTGAATAGCGTCTAAATTAAAGTAAGAATACGACCAGGTACTCTTCAGAAAAGAG\nATTAATCCACCGCACAGAATAATCAACAGTAAAAACAAACAACCCTGATTTTTTATTTTTCTTTTTTTCG\nATAAAAACAAAATTAAAGAAATAATTAATCAGAACATTCCTTAACTTCAGGGCATTGCCTGTGTTCCATT\nTTGTGATTAGTCTGAAACTTCCGAAGGTGGATAACACCCGGTATTTTTTTGCTCACATAAAGCCCCTCCT\nTCAGGCAGAGGGGCTTTTTCTTTGCCACCACATAAAAAAGGCCCTCACAGGAGGTGTTCTGTGAGGGCGT\nATGATAAGGACTGAATCGATGGTTAATATGTCTAGTCCTGACTTTTGCATCTCCGAATATAAAACCCTGT\nTTAACGGCATGCAAAACCAAAAAATAAAAATGTGACATCGCAATGCCAGATAATATTGACGCATGAGGGA\nATGCGTACCCCGACCCCTG\n"}, "orchideen": {"titel": "12 Frauenschuh-Orchideen (ITS)", "fasta": ">Cypripedium_acaule Z78525.1 5.8S rRNA + ITS1/ITS2\nTGTTGAGATAGCAGAATATACATCGAGTGAATCCGGAGGACCTGTGGTTATTCGGCTTGCCGAGGGCTTT\nGCTTTTGTGGTGACCCAAATTTGTCGTTGGGCCTCCTCGGGAGCTTTCATGGCAGGTTTCAAACTCTAGC\nACGGCACAGTTTGTGCCAAGTCATATGAAGCATCACCGACAAATGACATTATTGTCAAAAAAGTTGGAGG\nGGCGGTGTCCTCCTGTGCATGCCGAATATAATTTTGATGACTCTCGACAAGCGGATATCTTGGCTCTTGC\nATCGGATGAAGAACCCAGCGAAATGCGATAAGTGGTGTGAATTGCAAGATCCCGTGAACCATCGAGTCTT\nTTGAACGCAAGTTGCGCCCGAGGCCATCAGGCTAAGGGCACGCCTGCCTGGGCGTCGTGTGTTGTGTCTC\nTCTTGCCAATGCCTGTCCATATATCTAGGCTTGCATTGTGCGGATGCGAAAGATTGGCCCCTTGTGCCTT\nGGCGCGTTGGGTCTAAGGAATGTTTTGATGGCCCGAAACTTGGCAGGAGGTGGAGGACATTGGCTGCCAC\nAAGGTTGTCATTTAAATCCCCCATGTTATCGTATTTATCGGACCTATATAATAACTTGTTTGAACCCCAG\nTGGAGGCAAAATGACCCTTGGATGGTTGACTGCCATTCATATGCGACCCCAGGTCAGGCGGGCCACCCGC\nTGCA\n>Cypripedium_calceolus Z78521.1 5.8S rRNA + ITS1/ITS2\nGTAGGTGAACCTGCGGAAGGATCATTGTTGAGACAGTAGAATATATGATCGAGTGAATCCGGTGGACTTG\nTGGTTACTCAGCTCGACATAGGCTTGGCTTTGGCGGTGACCCTAATTTGCCATTGGGCCTCCTCCAAAGC\nTTTCCTTGTGGGTTTGAACCTCTAGCACGGTGCAGTATGCGCCAAGTCATATGAAGCATCACCGATGAAT\nGACATTATTGTCAAAAAGTTGGAGTGGAAGCGTGCTATTGCATGCATGCAAATGAATTTTTTATGACTCT\nCGACAACGGATATCTTGGCTCTTGCATCGATGAAGAACGCAGCAAAATGCGATAAGTGGTGTGAATTGCA\nGAATCCCGTGAACCATCGAGTCTTTGAACGCAAGTTGCGCCCGATGCCATCAGGCTAAGGGCACGCCTGC\nCTGGGCGTCGTGTGCTGCGTCTCTCCTGTCAATGCTTTCATGTCATATAGATAGGTTTGCATTGCGTGGA\nTGTGAAAGAATGGCCCCTTGTGCCTAGGTACGGTGGGTCTAAGGACTAGTGTTTTGATGGTTCGAAACCT\nGGCAGGAGGTGGAGGATGTTGGCAGCTATAAGGCTATCATTTGAATCCCCCATATTGTCGTGTTTGTCGG\nACCTAGAGAAAAACATGTTTGAATCCCAATGGAGGCAAACAACTCTCGGGCGGTTGATTGCCATTCATAT\nGCGACCCCAGGTCAGGCGGGGCCACC\n>Cypripedium_reginae Z78518.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGAACCTGCGGGAGGATCATTGTTGAGATAGTAGAATATTCGATCGAGTG\nAATCCGGAGGACTTGTGGTTACTCGGCTCGTCGAAGGCTTAACTTTTGTGGTGACCCTGATTTGTAGTTG\nGGCATCCTCGAGAGCTTTTATGGCGGGTTTGAGCCTCTATCACGGCGCAGTTTGCGCCAAGTCATATGAA\nGCATCGCCGACGAATTACATTATTGTCCCCCAAACTCGGATGGACGGTGTGTGTTACGCATACCCGTGAA\nCCATCGAGTCTTTGAACGCAAGTTGCGCCCAAGGCCATCAGGCTAAGGGCACGCCTGCCTGGGCGTCGTG\nTGCTGCATCTCTTTTGCCAATGCTTGCTCGACATACAATTAGGCCAGTATTGCATAGATATGAAAGATTG\nACCCCTTGTGCTTAGGTGCGGTGGGTCTAAGGATTGGTGTTTTGATGGCCCAAACCCCGGCAGGAGGTGG\nAGCATGTTGATAGTCGCAAGGCTGTCGTTCAAATCCCACATGTTGTCGTATTTGCCGGACCCACAGAAGA\nACCTATTTGAACCCCTATGGAGGCAAAACAACCCTTGAGCGATTGATTGCCATTCAGATACGACCCCAGG\nTCAGGCGGGGCCACCCGCTGAGTTTTCC\n>Mexipedium_xerophyticum Z78515.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGAACCTGCGGAAGGATCATTGCTGAGACCGTAGAATAAACGATCGAGTT\nAATCTGGAGGACCGGTGTACTTCGATCTCCCAGGGGCTTTCGCTACTGTGGTGGCCTTTGATCTGCCATC\nGGGCCTCCTTGGGAGTGTTCTTGAAGGCGATCAAACTTCTAGCCCGGCGCAGCTTCGCGCCAAGTCTTTT\nGAGACAAGAATCGGCATAGGGGTGTTCCCTTGTAGCCGGTGGGGGTGGCACTTGATTCGTGCCCCCCAAG\nTTACATTTTTACAACTCTCGGCAACGGATATCTCGGCTCTTGCATCGATGGAGGACGCAGCGAAATGCGA\nTAAGTGGTGTGAATTGCAGAATCCCGTGAACATCGAGTCTTTGAACGCAAGTTGCGCTCGAGGCCGTCAG\nGCTAAGGGCACGCCTGCCTGGGCGTTGTGTACTGTGTCTCTCCCACCAATGGTTGTCCAAGAATACCGTT\nCGGTCGGTGCGGATGTGAGTTTGGCCCCTTGTTCTTCGGTTCAATGGGTCTAAGACCTCGGGCTTTTGAT\nGGTCCAAAATTCGACAAGAGGTGGATGGGCAATGGCTGAGCCAAAGCTGTTGTGCGAATGCCGTATGTTG\nTCCGATTTGATGGGCCATCATAATTCGTAGGACCCTTCGGAACCCCATTGGTGCCACATCAACCCAACCC\nATGGGCGGTTGATTGCCATTTGGAAGCAACCCCAGGTCAGGTGAGGCCACCCGCTGAGTTTAAGC\n>Phragmipedium_schlimii Z78514.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGGACCTTCGGGAGGATCATTTTTGAAGCCCCCAAATATACGATCGAGAT\nAATCCGGAGGACCGGTGTACTTTGGTCTCCCAGGGGCTTCCGCCGCTGTGGTGACCATGATTTCCCATCG\nAACCTCCTTGGGAGAGTTCTCTATGGCAATTGAACCCTTGGCCCGGCGCAGTTTCGCTCCAAGTCAAATG\nAGATAGAACCGACAAGGGTCTTCGTCCTCCATGGATGGACCGGGGAGGGCCGGCGTGCTGCTGTGCCCCC\nTTAAGATTCGTCTGACAACTCTCGTCAACGGATATCTCGGCTCTTGCATCGATGAAGAACCCAGCGAAAT\nGTGATAAGTGGTGTGAATTGCAGAATCCCGTGAACCATCGAGTCTTTGAACGCAAGTTGCGCCCGAGGCC\nATCAGGCTAAGGGCACGCCTGCCTGGGCGTTGCGTGCTGCATCTCTCCCAATGCTAAGGTTGAACAGCCA\nTACTGTTCGGCCGGCGAGGATGAGAGTTTGGCCCCTTGTTCTTCGGTGCGATGGGTCCAAGACTTGGGCT\nTGTGACGGTCCACAAATCCGGCAAGAGGTGGACGGACGGTGGCTGCGACAAAGCTGTTGTGCGAATGCCC\nTATGTTGTCGTATTTGATGGGCCGGAATGATCCCTTTCGAACCCCGTCGGAGGCACGTCGACCCAACCCA\nTGGGCGGTTGACGGCCATTAGGATGCAACCCCAGGTCAGGTGAGACTACCCGCTA\n>Phragmipedium_besseae Z78513.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGAACCTGCGGAAGGATCATTGTTGAGACCGCCAAATACACGATCGAGTT\nAATCCGGAGGACCGGTGTACTTTGGTCTCCCAGGGGCTTCCGCCGCTGTGGTGACCATGATTTGCCATCG\nAGCCTCATTGGGAGATTTCTCCATGGCAATTGAACCCTTGGCCCGGCGCAGTTTCGCGCCAAGTCAAATG\nAGATAGAACCGGCAAGGGCATCGTCCTCCATGGAGCCGGGGAGGCCGGCATGCTGCTGTGCCCGAAAGAA\nTTTTCGACAACTCTCGGCAACGGATATCTCGGCTCTTGCATCGATGAAGAACGCAGCGAAATGTGATAAG\nTGGTGTGAATTGCAGAATCCCGTGAACCATCGAGTCTTTGAACGCAAGTTGCGCCCGAGGCCATCAGGCT\nAAGGGCACGCCTGCCTGGGCGTTGCGTGCTGCATCTCTCCCAATGCTAAGGTTGAACAGCCATACTGTTC\nGGCCGGCGAGGATGAGAGTTTGGCCCCTTGTTCTTCTGTGCGATGGGTCCAAGACTTGGGCTTGTGACGG\nTCCACAAATCCGGCAAGAGGTGGACGGACGGTGGCTGCGACGAAGCTTTTGTGCGAATGCCCTATGTTGT\nCGTATTTGATGTGCCAGAACGATCCCTTTCGAACCCCTTCGGAGGCACGTCGACCCAACCCATGGGCGGT\nGACGCCATTAGGATGCAACCCAGTCAGTGAGCTACCGCTGAG\n>Phragmipedium_lindenii Z78507.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGAACCTGCGGAAGGATCATTGTTGAGACCCCCAAAAAAACGATCGAGTT\nAATCCGGAGGACCGGTGTAGTTTGGTCTCCCAGGGGCTTTGGCTACTGTGGTGACCGTGAATTTCCGTCG\nAGCCTCCTTGGGAGATTTCTTGATGGCAATTGAACCCTTGGCCCGGCGCAGTTTCGCCCCAAGTCAAATG\nAGATGGAACCGGCGGAGGGCATCGTCCTCCATGGAACCGGGGAGGGCCGGCGTGCTTCCGTCCCCCAATG\nAATTTTTTTGACAACTCTCGCAACGGATATCTCGCTCTTGCATCGATGAAGAACACAGCGAAATGTGATA\nAGTGGTGTGAATTGCAGAATCCCGTGAACCATCGAGTCTTTGAACGCAAGTTGCGCCCGAGGCCATCAGG\nCTAAGGGCACGCCTGCCTGGGCGTTGCGTGCTGCATCTCTCTCCCATTGCTAAGGCTGAACAGGCATACT\nGTTCGGCCGGCGCGGATGAGTGTTTGGCCCCTTGTTCTTCGGTGCGATGGGTCCAAGACCTGGGCTTTTG\nACGGCCGGAAATCCGGCAAGAGGTGGACGGACGGTGGCTGCGACGAAGCTGTCGTGCGAATGCCCTGCGT\nTGTCGTATTTGATGGGCCGGAATAAATCCCTTTGAACCCCATTGGAGGCACGTCAACCCGTGGCGGTCGA\nCGGCCATTTGGATGCAACCCAGTCAGTGAGCCACCGCTGA\n>Phragmipedium_caudatum Z78501.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGAACCTGCGGAAGGATCATTGTTGAGACCGCAAAATATACGATCGAGTT\nAATCCGGAGGACCGGTGTAGTTTGGTCTCCCAGGGGCTTTGGTTACTGTGGTGACCGTGACTTTGCCGTC\nGAGCCTCCTTGGGAGATTTCTTGATGGAAATTGAACCCTTGGCCCGGCGCAGTTTCGCGCCAAGTCATAT\nGAGATGGAACCGGCGGAGGGAATCGTCCTCCATGGAGCCGGGGAGGGCCGGCGTGTTGCCGTGCCCCCAA\nTGAATTTTTTTTTGGGCAACTCTCGGCCAAACGGGAAATCTCGGCTCCTTGCATCGGATGGAAGGACGCA\nGCGAAATTGTGATAAGTGTTGTGAATTGCAGAATCCCGTGAACCATCGAGTCTTTTGAACGCAAGTTGCG\nCCCGAGGCCATCAGGCTAAGGGCACGCCTGCCTGGGCGTTGCGTGCTGCATCTCTCTCCCATTGCTAAGG\nCTGAACAGGCATACTGTTCGGCCGGCGCGGATGAGTGTTTGGCCCCTTGTTCTTCGGTGCGATGGGTCCA\nAGACCTGGGCTTTTGACGGCCGGAAATCCGGCAAGAGGTGGACGGACGGTGGCTGCGACGAAGCTGTCGA\nGCGAATGCCCTACGCTGTCGTATTTGATGGGCCGGAATAAATCCCTTTTGAACCCCATTGGAGGCACGTC\nAACCCGTGGGCGGTCGACGGCCATTTGGATGCAACCCCAGGTCAGGTGAGGCCACCCGCTGAGTTTAAGA\n>Paphiopedilum_armeniacum Z78496.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGAACCTGCGGAAGGATCATTGTTGAGATCGCATAATAATTGATCGAGTT\nAATCCAGAGGATCGGTTTACTTTGGTCACCCTTGGGCGCCTGCTATTGCGGTGACCTAGATTTGCCATGG\nAGGGAGCCTCCTTGGGAGCTTTCTTGCCGGCGATCTAACCCTTGCCCGGCGCAGTTTTGCGCCAAGTCAT\nATGACACATAATTGGTGAAGGGCATATCCCTTCGTGAATTCGAGGAGGGGCCGGCATGTGGCCTTGACCT\nCTCCAATTAATTTTTTGAACAACTCTCAGCAACGGATATCTCGGCTCTTGCATCGATGGAGGGACGCACC\nGAAATGCGATAAGTGGTGTGAATTGCAGAATCCCGTGAACCATCGAGTCTTTTGAACGCAAGTTGCGCCC\nAAGGCCATCAGGCCAAGGGCACGCCTGCCTGGGCATTGCGAGTCATATCTCTCCCTTAATGAGGCTGTCC\nATGCATACTGTTCAGCCGGTGCGGATGTGAGTTTGGCCCCTTGTTCTTTGGTGCTGGGGGTCTAAGAGCT\nGCAGGGGCTTTTGATGGTCCTAAATTCGGCAAGAGGTGGACGAATCATGCTACAACAAAACTGTTGGGCG\nAATGCTCCAGGTTGTCGTATTAGATGGGCCATCATAATCTAGAGACCCTTGTGAACCCCATTGGAGGCCC\nATCAACCCATGATCAGTTGATGGCCTTTTGGGTTGCGACCCCAGGTCAGGTGAGGCAACCAGCTGAGTTT\nAAGC\n>Paphiopedilum_niveum Z78494.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGAACCTGCGGAAGGATCATTGTTGAGGTCGCATAATAATTGATCGAGTT\nAATCTGGAGGATCAGTTTACTTTGGTCACCCATGGACATTTACTGTTGCAGTGACCTAGATTTACCATCG\nGGCCTCCTTGGGAACTTTCCTGCTGGCGATCTATACCCTTGCCCGGCGCAGTAATGCGCCAAATCAAATG\nACCCATAATTAATGAAGGGGGACGGCATACTGCCTTGACCAACTCCCCATTATTGAGGTAACACTCTCAA\nCTTCGGATATCTCAGGTGTGAATTGCAGAATCCCGTTAACATCGAGTCTTTGAACGCAAGTTGGGCCCGA\nGGCCAACAGGCCAAGGGAACGCCTGTCTGGGCATTGCGAGTCATATCTCTCCCTTAATGAGGCTGTCCAT\nACGTACTGTTCAGCCGGTGCGGATGTGAGTTTGGCCCCTTGTTCTTCGGTACGGGGGGTCTAAGAGCTGC\nATGGGCTTTTGATGGTCCTAAATACGGCAAGAGGTGGACGAACTATGCTACAACAAAACTGTTGTGCGAA\nTGCCCCGGGTTGTTGTGTTTAATCAGAAGACCCTTTTGAACCCCATTGGAGGCCCATCGACCCATGATCA\nGTTGAATGGCCATTTGGTTGCGATCCCAGGTCAGGTGAGGCAACCCGCTGAGTTTAAG\n>Paphiopedilum_insigne Z78481.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGAACCTGCGGAAGGATCATTGTTGAGATCACATAATAATTGATCGAGTT\nAATCTGGAGGATCAGTTTACTTTGGTCACCCATGGGCATTTGCTATTGCAGTGACCGAGATTTGCCATCG\nAGCCTCCTTGGGAGCTTTCTTGCTGGCGATCTAAACCCTAGCCCGGCGCAGTTTTGCGCCAAGTCATATG\nACACATAATTGGCGAAGGGGGCGGCATGGTGCCTTGACCCTCCCCAAATCATTTTTTTAACAACTCTCAG\nCAACGGAAGGGCACGCCTGCCTGGGCATTGCGAGTCATATCTCTCCCTTAATGAGGCTGTCCACACATAC\nTGTTCAGCCGGTGCGGATGTGAGTTTGGCCCCTTGTTCATTGGTACGGGGGGTCTAAGAGCTGCGTGGGC\nTTTTGTTGGTCCTAAATACGGCAAGAGGTGGACGAACTATGCTACAACAAAACTGTTGTGCGAATGCCCC\nGGGTTGTCGTATTAGATGGGCCAGCATAATCTAAAGACCCTTTTGAACCCCATTGGAGGCCCATCAACCC\nATGATCAGTTGA\n>Paphiopedilum_rothschildianum Z78465.1 5.8S rRNA + ITS1/ITS2\nCGTAACAAGGTTTCCGTAGGTGAACCTGCGGAAGGATCATTGTTGAGATCACATAATAATTGATCGAGTT\nAATCTGGAGGATCAGTTTACTTTGGTCACCCATGGGCATCTGCTCTTGCAGTGACCTGGATTTGCCATCG\nAGCCTCCTTGGGAGCTTTCTTGCTGGCGATCTAAACCCTTGCCCGGCGCAGTTTTGCGCCAAGTCATATG\nACACATAATTGGAAGGGGGCGGCATGCTGCCTTGACCCTCCCCAAATTATTTTTTTGACAACTCTCAGCA\nACGGATTTCTCGGTTCTTGAATCGATGAGGAACGCAGCGAAATGCGATAATTGGTGTGAATTGAAGAATC\nCCGTAAACCATCGAGTCTTTGAACGAAAGTTGCGCCCGAGGCCATCAGGCCAAGGGAACGCCTGCCTGGG\nCATTGCGAGTCATATCTCTCCCTTAATGAGGCTGTCCATACATACTGTTCAGCGAGTGCGGATGTGAGTT\nTGGCCCCTTGTTCTTTGGTACGGGGGGTCTAAGAGCTGCATGGGCTTTTGATGGTCCTAAATACGGCAAG\nAGGTGGACGAACTATGCTACAACAAAATTGTTGTGCGAATGCCCCGGGTTGTCGTATTAGATGGGCCAGC\nATAATCTAAAGACCCTTTTGAACCCCATTGGAGGCCCATCAACCCATGATCAGTTGACGGCCATTTGGTT\nGC\n"}};
+const PYODIDE_VERSIONEN = ["0.29.5", "0.27.7"];
+const $ = s => document.querySelector(s);
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const zahl = (x, n = 1) => x == null ? "–" : Number(x).toLocaleString("de-DE", {minimumFractionDigits: n, maximumFractionDigits: n});
+const ganz = x => Number(x).toLocaleString("de-DE");
+const anzeigeName = n => String(n).replace(/_/g, " ");
+let py = null;
+
+// ---------- Reiter ----------
+function zeigeStation() {
+  const name = (location.hash || "#sequenz").slice(1);
+  const st = document.getElementById("st-" + name) ? name : "sequenz";
+  document.querySelectorAll(".station").forEach(s => s.classList.toggle("an", s.id === "st-" + st));
+  document.querySelectorAll("nav a").forEach(a => a.dataset.st === st ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+}
+addEventListener("hashchange", zeigeStation);
+zeigeStation();
+
+// ---------- Beispiele und Dateien ----------
+document.querySelectorAll(".beispiele[data-ziel]").forEach(box => {
+  box.innerHTML = box.dataset.namen.split(",").map(n => `<button type="button" data-b="${n}">${esc(BEISPIELE[n].titel)}</button>`).join("");
+  box.addEventListener("click", e => { const b = e.target.closest("button"); if (b) $("#" + box.dataset.ziel).value = BEISPIELE[b.dataset.b].fasta; });
+});
+const PAARE = [["Sichelzellanämie (HbA – HbS)", "hbb", "hbs"], ["β-Thalassämie, Frameshift", "hbb", "thal"], ["Protein: Hämoglobin β – α", "hbb_protein", "hba_protein"]];
+$(".beispiele[data-paar]").innerHTML = PAARE.map((p, i) => `<button type="button" data-p="${i}">${esc(p[0])}</button>`).join("");
+$(".beispiele[data-paar]").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const p = PAARE[b.dataset.p]; $("#v1-ein").value = BEISPIELE[p[1]].fasta; $("#v2-ein").value = BEISPIELE[p[2]].fasta;
+});
+document.querySelectorAll("input.datei").forEach(inp => inp.addEventListener("change", async () => {
+  const f = inp.files[0]; if (f) $("#" + inp.dataset.ziel).value = await f.text();
+}));
+try { for (const id of ["seq-ein", "orf-ein", "v1-ein", "v2-ein", "b-ein"]) {
+  const t = localStorage.getItem("wb-" + id); if (t) $("#" + id).value = t;
+  $("#" + id).addEventListener("input", e => { try { localStorage.setItem("wb-" + id, e.target.value.slice(0, 200000)); } catch {} });
+} } catch {}
+
+// ---------- Python laden ----------
+function status(text, art) { $("#status span").textContent = text; $("#status").className = art || ""; }
+function ladeSkript(url) { return new Promise((ok, nein) => { const s = document.createElement("script"); s.src = url; s.onload = ok; s.onerror = nein; document.head.append(s); }); }
+async function starte() {
+  let fehler;
+  for (const v of PYODIDE_VERSIONEN) {
+    try {
+      const basis = `https://cdn.jsdelivr.net/pyodide/v${v}/full/`;
+      status("Python wird geladen …");
+      await ladeSkript(basis + "pyodide.js");
+      const pyodide = await loadPyodide({indexURL: basis});
+      status("numpy wird geladen …");
+      await pyodide.loadPackage("numpy");
+      pyodide.FS.writeFile("/home/pyodide/werkzeuge.py", $("#py-werkzeuge").textContent);
+      pyodide.FS.writeFile("/home/pyodide/bruecke.py", $("#py-bruecke").textContent);
+      pyodide.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
+      py = pyodide.pyimport("bruecke");
+      status(`Bereit · Python ${pyodide.runPython("import sys; sys.version.split()[0]")}`, "ok");
+      document.querySelectorAll("button.los").forEach(b => b.disabled = false);
+      return;
+    } catch (e) { fehler = e; delete window.loadPyodide; }
+  }
+  status("Python konnte nicht geladen werden (Internetverbindung?)", "fehler");
+  console.error(fehler);
+}
+
+function pyFehler(e) {
+  const t = String(e.message || e);
+  const zeile = t.trim().split("\n").filter(z => /^\w*(Error|Exception)\b/.test(z)).pop();
+  return zeile ? zeile.replace(/^\w+:\s*/, "") : t;
+}
+const pause = () => new Promise(r => setTimeout(r, 30));
+async function rechne(knopf, ziel, arbeit) {
+  knopf.disabled = true; const alt = knopf.textContent; knopf.textContent = "rechnet …";
+  await pause();
+  try { await arbeit(); }
+  catch (e) { ziel.innerHTML = `<div class="fehler"><b>Fehler:</b> ${esc(pyFehler(e))}</div>`; console.error(e); }
+  finally { knopf.disabled = false; knopf.textContent = alt; }
+}
+
+// ---------- Hilfen zur Anzeige ----------
+const hinweise = h => (h || []).map(t => `<p class="hinweis">${esc(t)}</p>`).join("");
+const kachel = (wert, text) => `<div class="kachel"><b>${wert}</b><span>${esc(text)}</span></div>`;
+const blockiert = s => s.replace(/(.{10})/g, "$1 ");
+const basenFarbe = s => esc(s).replace(/[ACGTU]/g, b => `<span class="b${b === "U" ? "T" : b}">${b}</span>`);
+let ablage = [];
+function seqblock(titel, text, farbig) {
+  const nr = ablage.push(text) - 1;
+  const inhalt = farbig === "basen" ? basenFarbe(blockiert(text)) : farbig === "protein" ? esc(blockiert(text)).replace(/\*/g, '<span class="stopp">*</span>') : farbig === "text" ? esc(text) : esc(blockiert(text));
+  return `<div class="seqblock"><div class="kopf"><span>${esc(titel)}</span><button class="klein" data-kopie="${nr}">Kopieren</button></div><pre class="mono">${inhalt}</pre></div>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-kopie]"); if (!b) return;
+  try { await navigator.clipboard.writeText(ablage[b.dataset.kopie]); b.textContent = "Kopiert ✓"; }
+  catch { b.textContent = "Bitte markieren und kopieren"; }
+  setTimeout(() => b.textContent = "Kopieren", 1800);
+});
+function kennzahlenTabelle(k) {
+  const z = [
+    ["Länge", `${ganz(k.laenge)} AS`, ""],
+    ["Molekulargewicht", `${zahl(k.masse / 1000, 2)} kDa`, "Summe der Aminosäuren minus Wasser je Peptidbindung"],
+    ["Isoelektrischer Punkt (pI)", zahl(k.pI, 2), "pH, bei dem das Protein ungeladen ist"],
+    ["Ladung bei pH 7,0", zahl(k.ladung_ph7, 1), `${k.positiv} Lys+Arg, ${k.negativ} Asp+Glu`],
+    ["GRAVY (Hydropathie)", zahl(k.gravy, 3), k.gravy > 0 ? "eher wasserabweisend" : "eher wasserlöslich"],
+    ["Instabilitätsindex", zahl(k.instabilitaet, 1), k.stabil ? "unter 40: vermutlich stabil" : "über 40: vermutlich instabil"],
+    ["Aliphatischer Index", zahl(k.aliphatisch, 1), "Anteil aliphatischer Seitenketten (Ala, Val, Ile, Leu)"],
+    ["Extinktion 280 nm", `${ganz(k.extinktion)} M⁻¹cm⁻¹`, "aus Trp und Tyr, ohne Disulfidbrücken"],
+  ];
+  return `<table class="stack"><thead><tr><th>Kennzahl</th><th class="z">Wert</th><th>Bedeutung</th></tr></thead><tbody>${z.map(r => `<tr><td>${r[0]}</td><td class="z">${r[1]}</td><td>${esc(r[2])}</td></tr>`).join("")}</tbody></table>`;
+}
+
+// ---------- 1. Sequenz ----------
+function zeigeSequenz(r) {
+  ablage = [];
+  let h = `<h2>${esc(r.name)}</h2>` + hinweise(r.hinweise);
+  if (r.art === "protein") {
+    h += `<div class="kacheln">${kachel(ganz(r.laenge), "Aminosäuren")}${kachel(zahl(r.kennzahlen.masse / 1000, 1) + " kDa", "Molekulargewicht")}${kachel(zahl(r.kennzahlen.pI, 2), "isoelektrischer Punkt")}</div>`;
+    h += seqblock("Protein", r.protein, "protein") + "<h2>Kennzahlen</h2>" + kennzahlenTabelle(r.kennzahlen);
+    return h;
+  }
+  const z = r.zusammensetzung, n = r.laenge || 1;
+  h += `<div class="kacheln">${kachel(ganz(r.laenge) + " bp", r.art === "rna" ? "Länge (RNA, U als T gelesen)" : "Länge")}${kachel(zahl(r.gc) + " %", "GC-Gehalt")}${kachel(r.protein ? ganz(r.protein.length) + " AS" : "–", "längstes Gen (ORF ab ATG, + Strang)")}</div>`;
+  h += `<div class="balken" aria-label="Basenzusammensetzung">${["A", "C", "G", "T", "N"].filter(b => z[b]).map(b => `<div style="width:${z[b] / n * 100}%;background:var(--${b === "N" ? "mute" : b.toLowerCase()})" title="${b}: ${z[b]}">${z[b] / n > .06 ? `${b} ${zahl(z[b] / n * 100, 0)} %` : ""}</div>`).join("")}</div>`;
+  h += `<div class="legende">${["A", "C", "G", "T", "N"].map(b => `<span>${b}: ${ganz(z[b])}</span>`).join("")}</div>`;
+  h += "<h2>Stränge</h2>" + seqblock("DNA (5′→3′)", r.dna, "basen") + seqblock("Gegenstrang (reverse complement, 5′→3′)", r.gegenstrang, "basen") + seqblock("mRNA (T → U)", r.mrna, "basen");
+  h += "<h2>Übersetzung in drei Leserastern</h2><p class='legende'>Rot markiert: Stoppcodon (*).</p>" + r.raster.map((p, i) => seqblock(`Leseraster ${i + 1} (ab Base ${i + 1})`, p, "protein")).join("");
+  if (r.protein) {
+    h += `<h2>Längstes Gen: Base ${ganz(r.cds[0])}–${ganz(r.cds[1])}</h2>` + seqblock("Protein", r.protein, "protein") + kennzahlenTabelle(r.kennzahlen);
+  }
+  return h;
+}
+
+// ---------- 2. ORFs ----------
+function zeigeOrfs(r) {
+  ablage = [];
+  const spuren = ["+1", "+2", "+3", "−1", "−2", "−3"];
+  let h = `<h2>${esc(r.name)}</h2><div class="kacheln">${kachel(ganz(r.orfs.length), "ORFs gefunden")}${kachel(ganz(r.laenge) + " bp", "Länge")}${kachel(zahl(r.gc) + " %", "GC-Gehalt")}</div>`;
+  if (!r.orfs.length) return h + `<p class="hinweis">Kein ORF dieser Mindestlänge. Setze die Mindestlänge herunter.</p>`;
+  h += `<div class="fig" id="orf-karte"></div><p class="legende">Pfeile zeigen die Leserichtung. Klick auf einen ORF zeigt sein Protein.</p>`;
+  h += `<div class="scroll"><table class="stack" id="orf-tab"><thead><tr><th>Nr.</th><th>Strang</th><th>Raster</th><th class="z">Start</th><th class="z">Ende</th><th class="z">Länge (AS)</th><th>Proteinanfang</th></tr></thead><tbody>${r.orfs.map((o, i) => `<tr class="klick" data-orf="${i}"><td>${i + 1}</td><td>${o.strang}</td><td>${o.rahmen}</td><td class="z">${ganz(o.start)}</td><td class="z">${ganz(o.ende)}</td><td class="z">${ganz(o.laenge_as)}</td><td class="mono">${esc(o.protein.slice(0, 18))}…</td></tr>`).join("")}</tbody></table></div><div id="orf-protein"></div>`;
+  $("#orf-aus").innerHTML = h;
+  const fig = $("#orf-karte");
+  const zeichne = () => {
+    const W = fig.clientWidth, links = 44, spur = 30, H = spur * 6 + 54, x = p => links + (p - 1) / r.laenge * (W - links - 12);
+    let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Karte der ORFs in sechs Leserastern">`;
+    spuren.forEach((t, i) => { const y = 10 + i * spur + (i > 2 ? 14 : 0);
+      s += `<text x="0" y="${y + 18}" font-size="13" fill="currentColor">${t}</text><line x1="${links}" x2="${W - 12}" y1="${y + 13}" y2="${y + 13}" stroke="var(--line)"/>`; });
+    s += `<line x1="${links}" x2="${W - 12}" y1="${10 + 3 * spur + 5}" y2="${10 + 3 * spur + 5}" stroke="currentColor" stroke-width="2"/>`;
+    r.orfs.forEach((o, i) => {
+      const reihe = (o.strang === "+" ? 0 : 3) + o.rahmen - 1, y = 10 + reihe * spur + (reihe > 2 ? 14 : 0) + 4;
+      const a = x(Math.min(o.start, o.ende)), b = x(Math.max(o.start, o.ende)), w = Math.max(b - a, 3), sp = Math.min(8, w / 2);
+      const pfeil = o.strang === "+" ? `M${a} ${y}h${w - sp}l${sp} 9l${-sp} 9h${-(w - sp)}z` : `M${a + sp} ${y}h${w - sp}v18h${-(w - sp)}l${-sp} -9z`;
+      s += `<path d="${pfeil}" fill="var(--${o.strang === "+" ? "c" : "t"})" data-orf="${i}" style="cursor:pointer"><title>ORF ${i + 1}: ${o.start}–${o.ende}, ${o.laenge_as} AS</title></path>`;
+    });
+    const yA = H - 10; s += `<text x="${links}" y="${yA}" font-size="12" fill="var(--mute)">1</text><text x="${W - 12}" y="${yA}" font-size="12" fill="var(--mute)" text-anchor="end">${ganz(r.laenge)} bp</text></svg>`;
+    fig.innerHTML = s;
+  };
+  zeichne(); const ro = new ResizeObserver(zeichne); ro.observe(fig);
+  orfWahl = i => { const o = r.orfs[i]; document.querySelectorAll("#orf-tab tr").forEach(t => t.classList.toggle("gewaehlt", t.dataset.orf == i));
+    ablage = []; $("#orf-protein").innerHTML = `<h3>ORF ${+i + 1}: Strang ${o.strang}, Raster ${o.rahmen}, Base ${ganz(o.start)}–${ganz(o.ende)}</h3>` + seqblock(`Protein (${o.laenge_as} AS)`, o.protein, "protein"); };
+  return null;
+}
+let orfWahl = () => {};
+$("#orf-aus").addEventListener("click", e => { const t = e.target.closest("[data-orf]"); if (t) orfWahl(t.dataset.orf); });
+
+// ---------- 3. Vergleich ----------
+function alignmentHtml(r) {
+  const {a1, a2, start1, start2} = r.alignment, m = r.mitte, B = 60, pre = r.art === "protein" ? ["Prot1", "Prot2"] : ["Seq1 ", "Seq2 "];
+  let p1 = start1, p2 = start2, aus = [];
+  for (let k = 0; k < a1.length; k += B) {
+    const t1 = a1.slice(k, k + B), t2 = a2.slice(k, k + B), tm = m.slice(k, k + B);
+    const mark = (t, andere) => [...t].map((c, i) => c === "-" ? `<span class="l">-</span>` : (andere[i] !== c && andere[i] !== "-" ? `<span class="x">${esc(c)}</span>` : esc(c))).join("");
+    aus.push(`<span class="p">${pre[0]} ${String(p1).padStart(7)}</span>  ${mark(t1, t2)}`, `${" ".repeat(15)}${esc(tm)}`, `<span class="p">${pre[1]} ${String(p2).padStart(7)}</span>  ${mark(t2, t1)}`, "");
+    p1 += t1.replace(/-/g, "").length; p2 += t2.replace(/-/g, "").length;
+  }
+  return `<pre class="aln mono">${aus.join("\n")}</pre>`;
+}
+function zeigeVergleich(r) {
+  ablage = [];
+  const st = r.statistik;
+  let h = `<h2>${esc(r.namen[0])} <span style="color:var(--mute);font-weight:400">gegen</span> ${esc(r.namen[1])}</h2>` + hinweise(r.hinweise);
+  if (r.art === "protein") {
+    h += `<div class="kacheln">${kachel(zahl(st.identitaet) + " %", "Identität (gleiche AS)")}${kachel(zahl(st.aehnlichkeit) + " %", "Ähnlichkeit (BLOSUM62 > 0)")}${kachel(ganz(st.luecken), "Lücken-Positionen")}${kachel(ganz(r.alignment.score), "Score")}</div>`;
+    h += `<p class="legende">${ganz(r.laengen[0])} und ${ganz(r.laengen[1])} AS · Mittelzeile: | gleich, + ähnlich · gelb: Unterschied</p>` + alignmentHtml(r);
+    if (r.unterschiede.length) h += `<h2>Unterschiede (${ganz(r.unterschiede.length)})</h2><div class="scroll"><table class="stack"><thead><tr><th class="z">Position</th><th>Art</th><th>Prot1</th><th>Prot2</th><th class="z">BLOSUM62</th><th>Bewertung</th></tr></thead><tbody>${r.unterschiede.map(u => `<tr><td class="z">${u.position === u.ende ? u.position : u.position + "–" + u.ende}</td><td>${esc(u.art)}</td><td class="mono">${esc(u.ref) || "–"}</td><td class="mono">${esc(u.alt) || "–"}</td><td class="z">${u.punkte ?? ""}</td><td>${esc(u.bewertung)}</td></tr>`).join("")}</tbody></table></div>`;
+    return h;
+  }
+  h += `<div class="kacheln">${kachel(zahl(st.identitaet) + " %", "Identität im überlappenden Bereich")}${kachel(ganz(st.mismatches), "Mismatches")}${kachel(ganz(st.luecken), "Lücken-Positionen")}${r.distanz != null ? kachel(zahl(r.distanz, 4), "Distanz (Jukes-Cantor)") : kachel(ganz(r.alignment.score), "Score")}</div>`;
+  h += `<p class="legende">${ganz(r.laengen[0])} und ${ganz(r.laengen[1])} bp · Strang ${r.strang} · Mittelzeile: | gleich, . verschieden · gelb: Unterschied</p>`;
+  if (r.varianten) {
+    h += r.varianten.length ? `<h2>Varianten gegenüber Sequenz 1 (${ganz(r.varianten.length)})</h2>${r.cds ? `<p class="legende">Gen in Sequenz 1 automatisch erkannt: Base ${ganz(r.cds[0])}–${ganz(r.cds[1])} (c.1 = A des Startcodons).</p>` : ""}<div class="scroll"><table class="stack"><thead><tr><th>Art</th><th class="z">Position</th><th>Änderung</th><th>DNA (HGVS)</th><th>Protein</th><th>Wirkung</th></tr></thead><tbody>${r.varianten.map(v => `<tr><td>${esc(v.art)}</td><td class="z">${v.start === v.ende ? ganz(v.start) : ganz(v.start) + "–" + ganz(v.ende)}</td><td class="mono">${esc(v.ref || "–")}→${esc(v.alt || "–")}</td><td class="mono">${esc(v.c || "")}</td><td class="mono">${esc(v.p || "")}</td><td>${esc(v.wirkung || "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hinweis">Keine Unterschiede im überlappenden Bereich.</p>`;
+  }
+  h += "<h2>Alignment</h2>" + alignmentHtml(r);
+  return h;
+}
+
+// ---------- 4. Stammbaum ----------
+function baumSvg(baum, W) {
+  const blaetter = [], tiefe = (k, x) => { k.x = x; if (!k.kinder.length) { k.y = blaetter.length; blaetter.push(k); return x; } return Math.max(...k.kinder.map(c => tiefe(c, x + c.laenge))); };
+  const maxX = tiefe(baum, 0) || 1;
+  const setzeY = k => k.kinder.length ? (k.y = k.kinder.map(setzeY).reduce((a, b) => a + b) / k.kinder.length) : k.y; setzeY(baum);
+  const zeile = 26, oben = 12, schrift = W < 520 ? 12 : 14, lang = Math.max(...blaetter.map(b => anzeigeName(b.name).length));
+  const platz = Math.min(W * .5, lang * schrift * .58 + 12), X = x => 8 + x / maxX * (W - platz - 16), Y = y => oben + y * zeile, H = oben + blaetter.length * zeile + 36;
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Stammbaum">`;
+  const male = k => { for (const c of k.kinder) { s += `<path d="M${X(k.x)} ${Y(c.y)}H${X(c.x)}" stroke="currentColor" stroke-width="1.6" fill="none"/>`; male(c); }
+    if (k.kinder.length) s += `<path d="M${X(k.x)} ${Y(Math.min(...k.kinder.map(c => c.y)))}V${Y(Math.max(...k.kinder.map(c => c.y)))}" stroke="currentColor" stroke-width="1.6"/>`;
+    else s += `<text x="${X(k.x) + 6}" y="${Y(k.y) + 4.5}" font-size="${schrift}" font-style="italic" fill="currentColor">${esc(anzeigeName(k.name))}</text>`; };
+  male(baum);
+  const schritt = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1].find(v => v / maxX * (W - platz - 16) > 60) || 1, yS = H - 14;
+  s += `<path d="M8 ${yS}h${schritt / maxX * (W - platz - 16)}" stroke="currentColor" stroke-width="2"/><text x="8" y="${yS - 6}" font-size="12" fill="var(--mute)">${String(schritt).replace(".", ",")} Substitutionen/Position</text></svg>`;
+  return s;
+}
+async function rechneBaum(ziel) {
+  ablage = [];
+  const v = JSON.parse(py.baum_vorbereiten($("#b-ein").value)), n = v.namen;
+  const aussen = $("#b-aussen"), alt = aussen.value;
+  aussen.innerHTML = `<option value="">erste Sequenz</option>` + n.map(x => `<option>${esc(x)}</option>`).join(""); if (n.includes(alt)) aussen.value = alt;
+  const kmer = v.zu_lang.length > 0, paare = [];
+  n.forEach((a, i) => n.slice(i + 1).forEach(b => paare.push([a, b])));
+  ziel.innerHTML = `<h2>Distanzen werden berechnet</h2><p>${ganz(paare.length)} Paare${kmer ? " (k-mer-Distanz, weil Sequenzen über 5.000 bp dabei sind)" : ", jedes wird global aligniert"}.</p><div class="fortschritt"><div></div></div><p class="legende" id="b-zaehler"></p>`;
+  const D = Object.fromEntries(n.map(a => [a, Object.fromEntries(n.map(b => [b, 0]))])), I = {};
+  let t0 = performance.now();
+  for (const [k, [a, b]] of paare.entries()) {
+    const e = JSON.parse(py.baum_paar(a, b, kmer)); D[a][b] = D[b][a] = e.distanz; I[a + "|" + b] = I[b + "|" + a] = e.identitaet;
+    if (performance.now() - t0 > 80 || k === paare.length - 1) { t0 = performance.now(); ziel.querySelector(".fortschritt div").style.width = (k + 1) / paare.length * 100 + "%"; $("#b-zaehler").textContent = `${k + 1} von ${paare.length}`; await pause(); }
+  }
+  const methode = $("#b-methode").value, r = JSON.parse(py.baum_bauen(JSON.stringify(n), JSON.stringify(D), methode, aussen.value));
+  const alle = n.flatMap(a => n.filter(b => b !== a).map(b => D[a][b] ?? 0)), mx = Math.max(...alle, 1e-9);
+  let h = `<h2>${methode === "nj" ? "Neighbor-Joining" : "UPGMA"}-Baum aus ${n.length} Sequenzen</h2>` + (r.ersetzt ? `<p class="hinweis">${r.ersetzt} Paar(e) sind zu verschieden für Jukes-Cantor (p ≥ 0,75); dafür wurde die doppelte größte Distanz eingesetzt.</p>` : "");
+  h += `<p class="legende">${methode === "nj" ? `Bewurzelt bei ${esc(aussen.value || n[0])}. Astlängen sind geschätzte Substitutionen pro Position.` : "UPGMA nimmt eine konstante Mutationsrate an (molekulare Uhr), deshalb enden alle Blätter auf einer Linie."}</p>`;
+  h += `<div class="fig" id="b-fig"></div>` + seqblock("Newick-Format (z. B. für iTOL oder FigTree)", r.newick, "text");
+  h += `<details><summary>Distanzmatrix</summary><div class="scroll"><table><thead><tr><th></th>${n.map((_, i) => `<th class="z">${i + 1}</th>`).join("")}</tr></thead><tbody>${n.map((a, i) => `<tr><th>${i + 1} ${esc(anzeigeName(a))}</th>${n.map(b => { const d = D[a][b]; return `<td class="z" style="background:color-mix(in srgb,var(--acc) ${a === b ? 0 : Math.round((d ?? mx) / mx * 45)}%,transparent)" title="${esc(a)} – ${esc(b)}${I[a + "|" + b] != null ? ": " + zahl(I[a + "|" + b]) + " % Identität" : ""}">${a === b ? "" : d == null ? "∞" : zahl(d, 3)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+  ziel.innerHTML = h;
+  const fig = $("#b-fig"), zeichne = () => fig.innerHTML = baumSvg(r.baum, fig.clientWidth);
+  zeichne(); const ro = new ResizeObserver(zeichne); ro.observe(fig);
+}
+
+// ---------- Knöpfe ----------
+const AKTION = {
+  sequenz: async z => z.innerHTML = zeigeSequenz(JSON.parse(py.sequenz($("#seq-ein").value))),
+  orfs: async z => zeigeOrfs(JSON.parse(py.orfs($("#orf-ein").value, Number($("#orf-min").value) || 100, $("#orf-alt").checked))),
+  vergleich: async z => z.innerHTML = zeigeVergleich(JSON.parse(py.vergleich($("#v1-ein").value, $("#v2-ein").value, $("#v-modus").value))),
+  stammbaum: async z => rechneBaum(z),
+};
+const ZIEL = {sequenz: "#seq-aus", orfs: "#orf-aus", vergleich: "#v-aus", stammbaum: "#b-aus"};
+document.querySelectorAll("[data-los]").forEach(b => b.addEventListener("click", () => {
+  const z = $(ZIEL[b.dataset.los]); rechne(b, z, () => AKTION[b.dataset.los](z));
+}));
+starte();
+}
+</script>
+</body>
+</html>

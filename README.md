@@ -15,6 +15,7 @@ Schritt für Schritt Bioinformatik mit Python lernen, an echten biologischen Bei
 | `bericht.py` | Gemeinsamer HTML-Bericht mit Tabellen und Diagrammen |
 | `App.ipynb` | Bioinformatik-App: alle Werkzeuge als Colab-Formulare (Auswahllisten, Textfelder), Code ausgeblendet. Box 1 = Analyse mit Auswahl der Analyseart (inkl. 3D-Struktur), Box 6 = Protein-Vergleich und Eigenschaften, Box 7 = 3D-Struktur |
 | `struktur.py` | 3D-Strukturen: laden (PDB, AlphaFold), Bindestellen, Oberfläche je Aminosäure (Shrake-Rupley), UniProt-Stellen |
+| `web/` | **Bioinfo-Werkbank**: Weboberfläche (eine HTML-Seite) mit Sequenz, ORF-Finder, Vergleichen und Stammbaum. Rechnet mit `werkzeuge.py` im Browser (Pyodide), siehe `web/LIESMICH.md` |
 | `oberflaeche.py` | Klick-Oberfläche für Colab: Analyse, Sequenz umwandeln, ORFs, Vergleichen (DNA und Protein), Mutations-Labor, NCBI-Download |
 
 **Bedienung ohne Code (Formulare):** [App.ipynb in Colab öffnen](https://colab.research.google.com/github/galaxytosst/Bioinfo/blob/main/App.ipynb)
