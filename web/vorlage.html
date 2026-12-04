@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bioinfo-Werkbank</title>
+<!-- Diese Datei wird von web/bauen.py erzeugt. Änderungen bitte in web/vorlage.html machen. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachliches Laborwerkzeug, ruhig, präzise, wie ein gutes Messgerät.
+   IDEA: eine Laborbank mit vier Stationen; die Sequenz ist das Werkstück.
+   PICTURE: die Ergebnisse selbst: ORF-Karte, gefärbtes Alignment, Stammbaum.
+   COLOUR and TYPE: Weiß, tiefes Tintenblau, Basenfarben A grün, C blau, G ocker, T rot; IBM Plex Sans + Mono.
+   LAYOUT: Kopfleiste mit Python-Status, Reiter, links Eingabe, rechts Ergebnis; unter 900px gestapelt. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1420);--panel:light-dark(#f3f5f8,#151e2c);--ink:light-dark(#0f1b2d,#e6ebf2);
+--mute:light-dark(#566275,#9aa6b8);--line:light-dark(#d9dee6,#2a3547);--acc:light-dark(#1747a6,#7fa6ff);
+--a:light-dark(#1f8a3b,#5fd07c);--c:light-dark(#1d5fd1,#79a8ff);--g:light-dark(#b07800,#f0b840);--t:light-dark(#c8262f,#ff6f76);
+--warn:light-dark(#fff4d6,#3a2f10);--err:light-dark(#fde5e6,#3d1518)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+code,pre,textarea,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:24px max(4vw,16px) 0}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;letter-spacing:-.01em}
+h1 span{color:var(--mute);font-weight:400}
+#status{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:8px}
+#status i{width:10px;height:10px;border-radius:50%;background:var(--g);display:inline-block}
+#status.ok i{background:var(--a)}#status.fehler i{background:var(--t)}
+nav{display:flex;gap:4px;padding:16px max(4vw,16px) 0;border-bottom:2px solid var(--ink);overflow-x:auto}
+nav a{flex:none;padding:10px 16px;min-height:44px;color:var(--ink);text-decoration:none;font-weight:600;border:2px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;margin-bottom:-2px}
+nav a[aria-current=page]{background:var(--bg);border-color:var(--ink);border-bottom:2px solid var(--bg)}
+nav a:focus-visible,button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{padding:24px max(4vw,16px) 48px;max-width:1400px}
+.station{display:none;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px}
+.station.an{display:grid}
+@media(max-width:900px){.station.an{grid-template-columns:minmax(0,1fr)}}
+.eingabe{display:flex;flex-direction:column;gap:12px}
+.eingabe p{margin:0;color:var(--mute);font-size:15px}
+label{font-weight:600;font-size:15px}
+textarea{width:100%;min-height:150px;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);resize:vertical}
+select,input[type=number]{font:inherit;font-size:16px;padding:8px;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.reihe{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border-radius:6px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.los{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.45;cursor:wait}
+button.klein{min-height:34px;padding:4px 10px;font-size:14px;border-width:1px}
+.beispiele{display:flex;flex-wrap:wrap;gap:6px}
+.beispiele button{min-height:36px;font-size:14px;font-weight:400;border-width:1px;padding:4px 10px}
+.datei{font-size:14px}
+.ergebnis{min-height:300px}
+.leer{border:2px dashed var(--line);border-radius:8px;padding:32px;color:var(--mute)}
+.kacheln{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px}
+.kachel{background:var(--panel);border-radius:8px;padding:12px 14px}
+.kachel b{display:block;font-size:clamp(22px,3vw,30px);line-height:1.1;font-variant-numeric:tabular-nums}
+.kachel span{font-size:13px;color:var(--mute)}
+h2{font-size:20px;margin:28px 0 8px}
+h2:first-child{margin-top:0}
+h3{font-size:16px;margin:18px 0 6px}
+.hinweis{background:var(--warn);padding:10px 14px;border-radius:6px;margin:0 0 12px;font-size:15px}
+.fehler{background:var(--err);padding:12px 14px;border-radius:6px}
+.balken{display:flex;height:28px;border-radius:4px;overflow:hidden;margin:6px 0}
+.balken div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden}
+.seqblock{position:relative;background:var(--panel);border-radius:6px;padding:10px 12px;margin:6px 0 12px}
+.seqblock pre{margin:0;font-size:13px;line-height:1.5;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.seqblock .kopf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:14px;font-weight:600}
+.bA{color:var(--a)}.bC{color:var(--c)}.bG{color:var(--g)}.bT{color:var(--t)}
+.stopp{background:var(--t);color:#fff}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.z,th.z{text-align:right;white-space:nowrap}
+tr.klick{cursor:pointer}tr.klick:hover,tr.gewaehlt{background:var(--panel)}
+.scroll{overflow-x:auto}
+.fig{position:relative;width:100%}
+.fig svg{display:block;width:100%}
+.aln{font-size:13px;line-height:1.35;background:var(--panel);padding:12px;border-radius:6px;overflow-x:auto;white-space:pre;margin:0}
+.aln .x{background:var(--g);color:#000}.aln .l{color:var(--mute)}.aln .p{color:var(--mute)}
+.fortschritt{height:10px;background:var(--panel);border-radius:5px;overflow:hidden;margin:8px 0}
+.fortschritt div{height:100%;background:var(--acc);width:0;transition:width .2s}
+@media(prefers-reduced-motion:reduce){.fortschritt div{transition:none}}
+.legende{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute)}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:32px}
+footer{padding:0 max(4vw,16px) 32px;color:var(--mute);font-size:14px;max-width:900px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <h1>Bioinfo-Werkbank <span>· deine Python-Werkzeuge im Browser</span></h1>
+  <div id="status" role="status"><i></i><span>Python wird geladen …</span></div>
+</header>
+<nav aria-label="Werkzeuge">
+  <a href="#sequenz" data-st="sequenz">Sequenz</a>
+  <a href="#orfs" data-st="orfs">ORF-Finder</a>
+  <a href="#vergleich" data-st="vergleich">Vergleichen</a>
+  <a href="#stammbaum" data-st="stammbaum">Stammbaum</a>
+</nav>
+<main>
+
+<section class="station" id="st-sequenz">
+  <div class="eingabe">
+    <p>DNA, RNA oder Protein einfügen. Gezeigt werden Länge, GC-Gehalt, Gegenstrang, mRNA, die drei Leseraster und die Kennzahlen des Proteins.</p>
+    <label for="seq-ein">Sequenz (roh oder FASTA)</label>
+    <textarea id="seq-ein" spellcheck="false" placeholder="&gt;Name&#10;ATGGTGCATCTG…"></textarea>
+    <input type="file" class="datei" data-ziel="seq-ein" accept=".fasta,.fa,.fna,.fas,.faa,.txt" aria-label="FASTA-Datei öffnen">
+    <div class="beispiele" data-ziel="seq-ein" data-namen="hbb,hbb_protein,ppcp1"></div>
+    <div class="reihe"><button class="los" data-los="sequenz" disabled>Auswerten</button></div>
+  </div>
+  <div class="ergebnis" id="seq-aus"><div class="leer">Noch keine Auswertung. Wähle ein Beispiel oder füge eine Sequenz ein und klicke „Auswerten“.</div></div>
+</section>
+
+<section class="station" id="st-orfs">
+  <div class="eingabe">
+    <p>Sucht offene Leseraster (Start- bis Stoppcodon) in allen 6 Leserastern: 3 auf dem Strang, 3 auf dem Gegenstrang.</p>
+    <label for="orf-ein">DNA-Sequenz</label>
+    <textarea id="orf-ein" spellcheck="false"></textarea>
+    <input type="file" class="datei" data-ziel="orf-ein" accept=".fasta,.fa,.fna,.fas,.txt" aria-label="FASTA-Datei öffnen">
+    <div class="beispiele" data-ziel="orf-ein" data-namen="ppcp1,hbb"></div>
+    <div class="reihe">
+      <label for="orf-min">Mindestlänge (AS)</label>
+      <input type="number" id="orf-min" value="100" min="10" max="2000" step="10" style="width:100px">
+    </div>
+    <label class="reihe" style="font-weight:400"><input type="checkbox" id="orf-alt" style="width:20px;height:20px"> auch GTG und TTG als Start (Bakterien)</label>
+    <div class="reihe"><button class="los" data-los="orfs" disabled>ORFs suchen</button></div>
+  </div>
+  <div class="ergebnis" id="orf-aus"><div class="leer">Noch keine Suche. Das Beispiel pPCP1 ist ein Plasmid von <i>Yersinia pestis</i> mit 10 bekannten Genen.</div></div>
+</section>
+
+<section class="station" id="st-vergleich">
+  <div class="eingabe">
+    <p>Aligniert zwei Sequenzen mit affiner Lückenstrafe (Gotoh). DNA: Match +2, Mismatch −3, Lücke 5 + 2 je Base (wie BLASTN). Protein: BLOSUM62, Lücke 11 + 1 (wie BLASTP).</p>
+    <label for="v1-ein">Sequenz 1 (Referenz)</label>
+    <textarea id="v1-ein" spellcheck="false" style="min-height:110px"></textarea>
+    <label for="v2-ein">Sequenz 2</label>
+    <textarea id="v2-ein" spellcheck="false" style="min-height:110px"></textarea>
+    <div class="beispiele" data-paar="1"></div>
+    <div class="reihe">
+      <label for="v-modus">Art</label>
+      <select id="v-modus"><option value="global">global (ganze Länge)</option><option value="lokal">lokal (bester Abschnitt)</option></select>
+    </div>
+    <div class="reihe"><button class="los" data-los="vergleich" disabled>Vergleichen</button></div>
+  </div>
+  <div class="ergebnis" id="v-aus"><div class="leer">Noch kein Vergleich. Probier „Sichelzellanämie“: normales und verändertes β-Globin-Gen.</div></div>
+</section>
+
+<section class="station" id="st-stammbaum">
+  <div class="eingabe">
+    <p>Mehrere DNA-Sequenzen im FASTA-Format. Jedes Paar wird aligniert, die Distanz nach Jukes-Cantor berechnet und daraus ein Baum gebaut.</p>
+    <label for="b-ein">Sequenzen (FASTA, mindestens 3)</label>
+    <textarea id="b-ein" spellcheck="false" style="min-height:200px"></textarea>
+    <input type="file" class="datei" data-ziel="b-ein" accept=".fasta,.fa,.fna,.fas,.txt" aria-label="FASTA-Datei öffnen">
+    <div class="beispiele" data-ziel="b-ein" data-namen="orchideen"></div>
+    <div class="reihe">
+      <label for="b-methode">Methode</label>
+      <select id="b-methode"><option value="nj">Neighbor-Joining</option><option value="upgma">UPGMA</option></select>
+    </div>
+    <div class="reihe">
+      <label for="b-aussen">Wurzel (Außengruppe)</label>
+      <select id="b-aussen"><option value="">erste Sequenz</option></select>
+    </div>
+    <div class="reihe"><button class="los" data-los="stammbaum" disabled>Baum berechnen</button></div>
+  </div>
+  <div class="ergebnis" id="b-aus"><div class="leer">Noch kein Baum. Das Beispiel sind 12 Frauenschuh-Orchideen (ITS-Region), wie in Teil 3.</div></div>
+</section>
+</main>
+<footer>
+  Gerechnet wird mit <code>werkzeuge.py</code> aus deinem Repository, im Browser ausgeführt mit Pyodide (Python als WebAssembly). Nichts wird an einen Server geschickt. Beim ersten Öffnen lädt der Browser Python und numpy (etwa 10 MB), danach geht es schneller.
+</footer>
+
+<script id="py-werkzeuge" type="text/plain">/*WERKZEUGE_PY*/</script>
+<script id="py-bruecke" type="text/plain">/*BRUECKE_PY*/</script>
+<script>
+{
+const BEISPIELE = /*BEISPIELE*/;
+const PYODIDE_VERSIONEN = ["0.29.5", "0.27.7"];
+const $ = s => document.querySelector(s);
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const zahl = (x, n = 1) => x == null ? "–" : Number(x).toLocaleString("de-DE", {minimumFractionDigits: n, maximumFractionDigits: n});
+const ganz = x => Number(x).toLocaleString("de-DE");
+const anzeigeName = n => String(n).replace(/_/g, " ");
+let py = null;
+
+// ---------- Reiter ----------
+function zeigeStation() {
+  const name = (location.hash || "#sequenz").slice(1);
+  const st = document.getElementById("st-" + name) ? name : "sequenz";
+  document.querySelectorAll(".station").forEach(s => s.classList.toggle("an", s.id === "st-" + st));
+  document.querySelectorAll("nav a").forEach(a => a.dataset.st === st ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+}
+addEventListener("hashchange", zeigeStation);
+zeigeStation();
+
+// ---------- Beispiele und Dateien ----------
+document.querySelectorAll(".beispiele[data-ziel]").forEach(box => {
+  box.innerHTML = box.dataset.namen.split(",").map(n => `<button type="button" data-b="${n}">${esc(BEISPIELE[n].titel)}</button>`).join("");
+  box.addEventListener("click", e => { const b = e.target.closest("button"); if (b) $("#" + box.dataset.ziel).value = BEISPIELE[b.dataset.b].fasta; });
+});
+const PAARE = [["Sichelzellanämie (HbA – HbS)", "hbb", "hbs"], ["β-Thalassämie, Frameshift", "hbb", "thal"], ["Protein: Hämoglobin β – α", "hbb_protein", "hba_protein"]];
+$(".beispiele[data-paar]").innerHTML = PAARE.map((p, i) => `<button type="button" data-p="${i}">${esc(p[0])}</button>`).join("");
+$(".beispiele[data-paar]").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const p = PAARE[b.dataset.p]; $("#v1-ein").value = BEISPIELE[p[1]].fasta; $("#v2-ein").value = BEISPIELE[p[2]].fasta;
+});
+document.querySelectorAll("input.datei").forEach(inp => inp.addEventListener("change", async () => {
+  const f = inp.files[0]; if (f) $("#" + inp.dataset.ziel).value = await f.text();
+}));
+try { for (const id of ["seq-ein", "orf-ein", "v1-ein", "v2-ein", "b-ein"]) {
+  const t = localStorage.getItem("wb-" + id); if (t) $("#" + id).value = t;
+  $("#" + id).addEventListener("input", e => { try { localStorage.setItem("wb-" + id, e.target.value.slice(0, 200000)); } catch {} });
+} } catch {}
+
+// ---------- Python laden ----------
+function status(text, art) { $("#status span").textContent = text; $("#status").className = art || ""; }
+function ladeSkript(url) { return new Promise((ok, nein) => { const s = document.createElement("script"); s.src = url; s.onload = ok; s.onerror = nein; document.head.append(s); }); }
+async function starte() {
+  let fehler;
+  for (const v of PYODIDE_VERSIONEN) {
+    try {
+      const basis = `https://cdn.jsdelivr.net/pyodide/v${v}/full/`;
+      status("Python wird geladen …");
+      await ladeSkript(basis + "pyodide.js");
+      const pyodide = await loadPyodide({indexURL: basis});
+      status("numpy wird geladen …");
+      await pyodide.loadPackage("numpy");
+      pyodide.FS.writeFile("/home/pyodide/werkzeuge.py", $("#py-werkzeuge").textContent);
+      pyodide.FS.writeFile("/home/pyodide/bruecke.py", $("#py-bruecke").textContent);
+      pyodide.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
+      py = pyodide.pyimport("bruecke");
+      status(`Bereit · Python ${pyodide.runPython("import sys; sys.version.split()[0]")}`, "ok");
+      document.querySelectorAll("button.los").forEach(b => b.disabled = false);
+      return;
+    } catch (e) { fehler = e; delete window.loadPyodide; }
+  }
+  status("Python konnte nicht geladen werden (Internetverbindung?)", "fehler");
+  console.error(fehler);
+}
+
+function pyFehler(e) {
+  const t = String(e.message || e);
+  const zeile = t.trim().split("\n").filter(z => /^\w*(Error|Exception)\b/.test(z)).pop();
+  return zeile ? zeile.replace(/^\w+:\s*/, "") : t;
+}
+const pause = () => new Promise(r => setTimeout(r, 30));
+async function rechne(knopf, ziel, arbeit) {
+  knopf.disabled = true; const alt = knopf.textContent; knopf.textContent = "rechnet …";
+  await pause();
+  try { await arbeit(); }
+  catch (e) { ziel.innerHTML = `<div class="fehler"><b>Fehler:</b> ${esc(pyFehler(e))}</div>`; console.error(e); }
+  finally { knopf.disabled = false; knopf.textContent = alt; }
+}
+
+// ---------- Hilfen zur Anzeige ----------
+const hinweise = h => (h || []).map(t => `<p class="hinweis">${esc(t)}</p>`).join("");
+const kachel = (wert, text) => `<div class="kachel"><b>${wert}</b><span>${esc(text)}</span></div>`;
+const blockiert = s => s.replace(/(.{10})/g, "$1 ");
+const basenFarbe = s => esc(s).replace(/[ACGTU]/g, b => `<span class="b${b === "U" ? "T" : b}">${b}</span>`);
+let ablage = [];
+function seqblock(titel, text, farbig) {
+  const nr = ablage.push(text) - 1;
+  const inhalt = farbig === "basen" ? basenFarbe(blockiert(text)) : farbig === "protein" ? esc(blockiert(text)).replace(/\*/g, '<span class="stopp">*</span>') : farbig === "text" ? esc(text) : esc(blockiert(text));
+  return `<div class="seqblock"><div class="kopf"><span>${esc(titel)}</span><button class="klein" data-kopie="${nr}">Kopieren</button></div><pre class="mono">${inhalt}</pre></div>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-kopie]"); if (!b) return;
+  try { await navigator.clipboard.writeText(ablage[b.dataset.kopie]); b.textContent = "Kopiert ✓"; }
+  catch { b.textContent = "Bitte markieren und kopieren"; }
+  setTimeout(() => b.textContent = "Kopieren", 1800);
+});
+function kennzahlenTabelle(k) {
+  const z = [
+    ["Länge", `${ganz(k.laenge)} AS`, ""],
+    ["Molekulargewicht", `${zahl(k.masse / 1000, 2)} kDa`, "Summe der Aminosäuren minus Wasser je Peptidbindung"],
+    ["Isoelektrischer Punkt (pI)", zahl(k.pI, 2), "pH, bei dem das Protein ungeladen ist"],
+    ["Ladung bei pH 7,0", zahl(k.ladung_ph7, 1), `${k.positiv} Lys+Arg, ${k.negativ} Asp+Glu`],
+    ["GRAVY (Hydropathie)", zahl(k.gravy, 3), k.gravy > 0 ? "eher wasserabweisend" : "eher wasserlöslich"],
+    ["Instabilitätsindex", zahl(k.instabilitaet, 1), k.stabil ? "unter 40: vermutlich stabil" : "über 40: vermutlich instabil"],
+    ["Aliphatischer Index", zahl(k.aliphatisch, 1), "Anteil aliphatischer Seitenketten (Ala, Val, Ile, Leu)"],
+    ["Extinktion 280 nm", `${ganz(k.extinktion)} M⁻¹cm⁻¹`, "aus Trp und Tyr, ohne Disulfidbrücken"],
+  ];
+  return `<table class="stack"><thead><tr><th>Kennzahl</th><th class="z">Wert</th><th>Bedeutung</th></tr></thead><tbody>${z.map(r => `<tr><td>${r[0]}</td><td class="z">${r[1]}</td><td>${esc(r[2])}</td></tr>`).join("")}</tbody></table>`;
+}
+
+// ---------- 1. Sequenz ----------
+function zeigeSequenz(r) {
+  ablage = [];
+  let h = `<h2>${esc(r.name)}</h2>` + hinweise(r.hinweise);
+  if (r.art === "protein") {
+    h += `<div class="kacheln">${kachel(ganz(r.laenge), "Aminosäuren")}${kachel(zahl(r.kennzahlen.masse / 1000, 1) + " kDa", "Molekulargewicht")}${kachel(zahl(r.kennzahlen.pI, 2), "isoelektrischer Punkt")}</div>`;
+    h += seqblock("Protein", r.protein, "protein") + "<h2>Kennzahlen</h2>" + kennzahlenTabelle(r.kennzahlen);
+    return h;
+  }
+  const z = r.zusammensetzung, n = r.laenge || 1;
+  h += `<div class="kacheln">${kachel(ganz(r.laenge) + " bp", r.art === "rna" ? "Länge (RNA, U als T gelesen)" : "Länge")}${kachel(zahl(r.gc) + " %", "GC-Gehalt")}${kachel(r.protein ? ganz(r.protein.length) + " AS" : "–", "längstes Gen (ORF ab ATG, + Strang)")}</div>`;
+  h += `<div class="balken" aria-label="Basenzusammensetzung">${["A", "C", "G", "T", "N"].filter(b => z[b]).map(b => `<div style="width:${z[b] / n * 100}%;background:var(--${b === "N" ? "mute" : b.toLowerCase()})" title="${b}: ${z[b]}">${z[b] / n > .06 ? `${b} ${zahl(z[b] / n * 100, 0)} %` : ""}</div>`).join("")}</div>`;
+  h += `<div class="legende">${["A", "C", "G", "T", "N"].map(b => `<span>${b}: ${ganz(z[b])}</span>`).join("")}</div>`;
+  h += "<h2>Stränge</h2>" + seqblock("DNA (5′→3′)", r.dna, "basen") + seqblock("Gegenstrang (reverse complement, 5′→3′)", r.gegenstrang, "basen") + seqblock("mRNA (T → U)", r.mrna, "basen");
+  h += "<h2>Übersetzung in drei Leserastern</h2><p class='legende'>Rot markiert: Stoppcodon (*).</p>" + r.raster.map((p, i) => seqblock(`Leseraster ${i + 1} (ab Base ${i + 1})`, p, "protein")).join("");
+  if (r.protein) {
+    h += `<h2>Längstes Gen: Base ${ganz(r.cds[0])}–${ganz(r.cds[1])}</h2>` + seqblock("Protein", r.protein, "protein") + kennzahlenTabelle(r.kennzahlen);
+  }
+  return h;
+}
+
+// ---------- 2. ORFs ----------
+function zeigeOrfs(r) {
+  ablage = [];
+  const spuren = ["+1", "+2", "+3", "−1", "−2", "−3"];
+  let h = `<h2>${esc(r.name)}</h2><div class="kacheln">${kachel(ganz(r.orfs.length), "ORFs gefunden")}${kachel(ganz(r.laenge) + " bp", "Länge")}${kachel(zahl(r.gc) + " %", "GC-Gehalt")}</div>`;
+  if (!r.orfs.length) return h + `<p class="hinweis">Kein ORF dieser Mindestlänge. Setze die Mindestlänge herunter.</p>`;
+  h += `<div class="fig" id="orf-karte"></div><p class="legende">Pfeile zeigen die Leserichtung. Klick auf einen ORF zeigt sein Protein.</p>`;
+  h += `<div class="scroll"><table class="stack" id="orf-tab"><thead><tr><th>Nr.</th><th>Strang</th><th>Raster</th><th class="z">Start</th><th class="z">Ende</th><th class="z">Länge (AS)</th><th>Proteinanfang</th></tr></thead><tbody>${r.orfs.map((o, i) => `<tr class="klick" data-orf="${i}"><td>${i + 1}</td><td>${o.strang}</td><td>${o.rahmen}</td><td class="z">${ganz(o.start)}</td><td class="z">${ganz(o.ende)}</td><td class="z">${ganz(o.laenge_as)}</td><td class="mono">${esc(o.protein.slice(0, 18))}…</td></tr>`).join("")}</tbody></table></div><div id="orf-protein"></div>`;
+  $("#orf-aus").innerHTML = h;
+  const fig = $("#orf-karte");
+  const zeichne = () => {
+    const W = fig.clientWidth, links = 44, spur = 30, H = spur * 6 + 54, x = p => links + (p - 1) / r.laenge * (W - links - 12);
+    let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Karte der ORFs in sechs Leserastern">`;
+    spuren.forEach((t, i) => { const y = 10 + i * spur + (i > 2 ? 14 : 0);
+      s += `<text x="0" y="${y + 18}" font-size="13" fill="currentColor">${t}</text><line x1="${links}" x2="${W - 12}" y1="${y + 13}" y2="${y + 13}" stroke="var(--line)"/>`; });
+    s += `<line x1="${links}" x2="${W - 12}" y1="${10 + 3 * spur + 5}" y2="${10 + 3 * spur + 5}" stroke="currentColor" stroke-width="2"/>`;
+    r.orfs.forEach((o, i) => {
+      const reihe = (o.strang === "+" ? 0 : 3) + o.rahmen - 1, y = 10 + reihe * spur + (reihe > 2 ? 14 : 0) + 4;
+      const a = x(Math.min(o.start, o.ende)), b = x(Math.max(o.start, o.ende)), w = Math.max(b - a, 3), sp = Math.min(8, w / 2);
+      const pfeil = o.strang === "+" ? `M${a} ${y}h${w - sp}l${sp} 9l${-sp} 9h${-(w - sp)}z` : `M${a + sp} ${y}h${w - sp}v18h${-(w - sp)}l${-sp} -9z`;
+      s += `<path d="${pfeil}" fill="var(--${o.strang === "+" ? "c" : "t"})" data-orf="${i}" style="cursor:pointer"><title>ORF ${i + 1}: ${o.start}–${o.ende}, ${o.laenge_as} AS</title></path>`;
+    });
+    const yA = H - 10; s += `<text x="${links}" y="${yA}" font-size="12" fill="var(--mute)">1</text><text x="${W - 12}" y="${yA}" font-size="12" fill="var(--mute)" text-anchor="end">${ganz(r.laenge)} bp</text></svg>`;
+    fig.innerHTML = s;
+  };
+  zeichne(); const ro = new ResizeObserver(zeichne); ro.observe(fig);
+  orfWahl = i => { const o = r.orfs[i]; document.querySelectorAll("#orf-tab tr").forEach(t => t.classList.toggle("gewaehlt", t.dataset.orf == i));
+    ablage = []; $("#orf-protein").innerHTML = `<h3>ORF ${+i + 1}: Strang ${o.strang}, Raster ${o.rahmen}, Base ${ganz(o.start)}–${ganz(o.ende)}</h3>` + seqblock(`Protein (${o.laenge_as} AS)`, o.protein, "protein"); };
+  return null;
+}
+let orfWahl = () => {};
+$("#orf-aus").addEventListener("click", e => { const t = e.target.closest("[data-orf]"); if (t) orfWahl(t.dataset.orf); });
+
+// ---------- 3. Vergleich ----------
+function alignmentHtml(r) {
+  const {a1, a2, start1, start2} = r.alignment, m = r.mitte, B = 60, pre = r.art === "protein" ? ["Prot1", "Prot2"] : ["Seq1 ", "Seq2 "];
+  let p1 = start1, p2 = start2, aus = [];
+  for (let k = 0; k < a1.length; k += B) {
+    const t1 = a1.slice(k, k + B), t2 = a2.slice(k, k + B), tm = m.slice(k, k + B);
+    const mark = (t, andere) => [...t].map((c, i) => c === "-" ? `<span class="l">-</span>` : (andere[i] !== c && andere[i] !== "-" ? `<span class="x">${esc(c)}</span>` : esc(c))).join("");
+    aus.push(`<span class="p">${pre[0]} ${String(p1).padStart(7)}</span>  ${mark(t1, t2)}`, `${" ".repeat(15)}${esc(tm)}`, `<span class="p">${pre[1]} ${String(p2).padStart(7)}</span>  ${mark(t2, t1)}`, "");
+    p1 += t1.replace(/-/g, "").length; p2 += t2.replace(/-/g, "").length;
+  }
+  return `<pre class="aln mono">${aus.join("\n")}</pre>`;
+}
+function zeigeVergleich(r) {
+  ablage = [];
+  const st = r.statistik;
+  let h = `<h2>${esc(r.namen[0])} <span style="color:var(--mute);font-weight:400">gegen</span> ${esc(r.namen[1])}</h2>` + hinweise(r.hinweise);
+  if (r.art === "protein") {
+    h += `<div class="kacheln">${kachel(zahl(st.identitaet) + " %", "Identität (gleiche AS)")}${kachel(zahl(st.aehnlichkeit) + " %", "Ähnlichkeit (BLOSUM62 > 0)")}${kachel(ganz(st.luecken), "Lücken-Positionen")}${kachel(ganz(r.alignment.score), "Score")}</div>`;
+    h += `<p class="legende">${ganz(r.laengen[0])} und ${ganz(r.laengen[1])} AS · Mittelzeile: | gleich, + ähnlich · gelb: Unterschied</p>` + alignmentHtml(r);
+    if (r.unterschiede.length) h += `<h2>Unterschiede (${ganz(r.unterschiede.length)})</h2><div class="scroll"><table class="stack"><thead><tr><th class="z">Position</th><th>Art</th><th>Prot1</th><th>Prot2</th><th class="z">BLOSUM62</th><th>Bewertung</th></tr></thead><tbody>${r.unterschiede.map(u => `<tr><td class="z">${u.position === u.ende ? u.position : u.position + "–" + u.ende}</td><td>${esc(u.art)}</td><td class="mono">${esc(u.ref) || "–"}</td><td class="mono">${esc(u.alt) || "–"}</td><td class="z">${u.punkte ?? ""}</td><td>${esc(u.bewertung)}</td></tr>`).join("")}</tbody></table></div>`;
+    return h;
+  }
+  h += `<div class="kacheln">${kachel(zahl(st.identitaet) + " %", "Identität im überlappenden Bereich")}${kachel(ganz(st.mismatches), "Mismatches")}${kachel(ganz(st.luecken), "Lücken-Positionen")}${r.distanz != null ? kachel(zahl(r.distanz, 4), "Distanz (Jukes-Cantor)") : kachel(ganz(r.alignment.score), "Score")}</div>`;
+  h += `<p class="legende">${ganz(r.laengen[0])} und ${ganz(r.laengen[1])} bp · Strang ${r.strang} · Mittelzeile: | gleich, . verschieden · gelb: Unterschied</p>`;
+  if (r.varianten) {
+    h += r.varianten.length ? `<h2>Varianten gegenüber Sequenz 1 (${ganz(r.varianten.length)})</h2>${r.cds ? `<p class="legende">Gen in Sequenz 1 automatisch erkannt: Base ${ganz(r.cds[0])}–${ganz(r.cds[1])} (c.1 = A des Startcodons).</p>` : ""}<div class="scroll"><table class="stack"><thead><tr><th>Art</th><th class="z">Position</th><th>Änderung</th><th>DNA (HGVS)</th><th>Protein</th><th>Wirkung</th></tr></thead><tbody>${r.varianten.map(v => `<tr><td>${esc(v.art)}</td><td class="z">${v.start === v.ende ? ganz(v.start) : ganz(v.start) + "–" + ganz(v.ende)}</td><td class="mono">${esc(v.ref || "–")}→${esc(v.alt || "–")}</td><td class="mono">${esc(v.c || "")}</td><td class="mono">${esc(v.p || "")}</td><td>${esc(v.wirkung || "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hinweis">Keine Unterschiede im überlappenden Bereich.</p>`;
+  }
+  h += "<h2>Alignment</h2>" + alignmentHtml(r);
+  return h;
+}
+
+// ---------- 4. Stammbaum ----------
+function baumSvg(baum, W) {
+  const blaetter = [], tiefe = (k, x) => { k.x = x; if (!k.kinder.length) { k.y = blaetter.length; blaetter.push(k); return x; } return Math.max(...k.kinder.map(c => tiefe(c, x + c.laenge))); };
+  const maxX = tiefe(baum, 0) || 1;
+  const setzeY = k => k.kinder.length ? (k.y = k.kinder.map(setzeY).reduce((a, b) => a + b) / k.kinder.length) : k.y; setzeY(baum);
+  const zeile = 26, oben = 12, schrift = W < 520 ? 12 : 14, lang = Math.max(...blaetter.map(b => anzeigeName(b.name).length));
+  const platz = Math.min(W * .5, lang * schrift * .58 + 12), X = x => 8 + x / maxX * (W - platz - 16), Y = y => oben + y * zeile, H = oben + blaetter.length * zeile + 36;
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Stammbaum">`;
+  const male = k => { for (const c of k.kinder) { s += `<path d="M${X(k.x)} ${Y(c.y)}H${X(c.x)}" stroke="currentColor" stroke-width="1.6" fill="none"/>`; male(c); }
+    if (k.kinder.length) s += `<path d="M${X(k.x)} ${Y(Math.min(...k.kinder.map(c => c.y)))}V${Y(Math.max(...k.kinder.map(c => c.y)))}" stroke="currentColor" stroke-width="1.6"/>`;
+    else s += `<text x="${X(k.x) + 6}" y="${Y(k.y) + 4.5}" font-size="${schrift}" font-style="italic" fill="currentColor">${esc(anzeigeName(k.name))}</text>`; };
+  male(baum);
+  const schritt = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1].find(v => v / maxX * (W - platz - 16) > 60) || 1, yS = H - 14;
+  s += `<path d="M8 ${yS}h${schritt / maxX * (W - platz - 16)}" stroke="currentColor" stroke-width="2"/><text x="8" y="${yS - 6}" font-size="12" fill="var(--mute)">${String(schritt).replace(".", ",")} Substitutionen/Position</text></svg>`;
+  return s;
+}
+async function rechneBaum(ziel) {
+  ablage = [];
+  const v = JSON.parse(py.baum_vorbereiten($("#b-ein").value)), n = v.namen;
+  const aussen = $("#b-aussen"), alt = aussen.value;
+  aussen.innerHTML = `<option value="">erste Sequenz</option>` + n.map(x => `<option>${esc(x)}</option>`).join(""); if (n.includes(alt)) aussen.value = alt;
+  const kmer = v.zu_lang.length > 0, paare = [];
+  n.forEach((a, i) => n.slice(i + 1).forEach(b => paare.push([a, b])));
+  ziel.innerHTML = `<h2>Distanzen werden berechnet</h2><p>${ganz(paare.length)} Paare${kmer ? " (k-mer-Distanz, weil Sequenzen über 5.000 bp dabei sind)" : ", jedes wird global aligniert"}.</p><div class="fortschritt"><div></div></div><p class="legende" id="b-zaehler"></p>`;
+  const D = Object.fromEntries(n.map(a => [a, Object.fromEntries(n.map(b => [b, 0]))])), I = {};
+  let t0 = performance.now();
+  for (const [k, [a, b]] of paare.entries()) {
+    const e = JSON.parse(py.baum_paar(a, b, kmer)); D[a][b] = D[b][a] = e.distanz; I[a + "|" + b] = I[b + "|" + a] = e.identitaet;
+    if (performance.now() - t0 > 80 || k === paare.length - 1) { t0 = performance.now(); ziel.querySelector(".fortschritt div").style.width = (k + 1) / paare.length * 100 + "%"; $("#b-zaehler").textContent = `${k + 1} von ${paare.length}`; await pause(); }
+  }
+  const methode = $("#b-methode").value, r = JSON.parse(py.baum_bauen(JSON.stringify(n), JSON.stringify(D), methode, aussen.value));
+  const alle = n.flatMap(a => n.filter(b => b !== a).map(b => D[a][b] ?? 0)), mx = Math.max(...alle, 1e-9);
+  let h = `<h2>${methode === "nj" ? "Neighbor-Joining" : "UPGMA"}-Baum aus ${n.length} Sequenzen</h2>` + (r.ersetzt ? `<p class="hinweis">${r.ersetzt} Paar(e) sind zu verschieden für Jukes-Cantor (p ≥ 0,75); dafür wurde die doppelte größte Distanz eingesetzt.</p>` : "");
+  h += `<p class="legende">${methode === "nj" ? `Bewurzelt bei ${esc(aussen.value || n[0])}. Astlängen sind geschätzte Substitutionen pro Position.` : "UPGMA nimmt eine konstante Mutationsrate an (molekulare Uhr), deshalb enden alle Blätter auf einer Linie."}</p>`;
+  h += `<div class="fig" id="b-fig"></div>` + seqblock("Newick-Format (z. B. für iTOL oder FigTree)", r.newick, "text");
+  h += `<details><summary>Distanzmatrix</summary><div class="scroll"><table><thead><tr><th></th>${n.map((_, i) => `<th class="z">${i + 1}</th>`).join("")}</tr></thead><tbody>${n.map((a, i) => `<tr><th>${i + 1} ${esc(anzeigeName(a))}</th>${n.map(b => { const d = D[a][b]; return `<td class="z" style="background:color-mix(in srgb,var(--acc) ${a === b ? 0 : Math.round((d ?? mx) / mx * 45)}%,transparent)" title="${esc(a)} – ${esc(b)}${I[a + "|" + b] != null ? ": " + zahl(I[a + "|" + b]) + " % Identität" : ""}">${a === b ? "" : d == null ? "∞" : zahl(d, 3)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+  ziel.innerHTML = h;
+  const fig = $("#b-fig"), zeichne = () => fig.innerHTML = baumSvg(r.baum, fig.clientWidth);
+  zeichne(); const ro = new ResizeObserver(zeichne); ro.observe(fig);
+}
+
+// ---------- Knöpfe ----------
+const AKTION = {
+  sequenz: async z => z.innerHTML = zeigeSequenz(JSON.parse(py.sequenz($("#seq-ein").value))),
+  orfs: async z => zeigeOrfs(JSON.parse(py.orfs($("#orf-ein").value, Number($("#orf-min").value) || 100, $("#orf-alt").checked))),
+  vergleich: async z => z.innerHTML = zeigeVergleich(JSON.parse(py.vergleich($("#v1-ein").value, $("#v2-ein").value, $("#v-modus").value))),
+  stammbaum: async z => rechneBaum(z),
+};
+const ZIEL = {sequenz: "#seq-aus", orfs: "#orf-aus", vergleich: "#v-aus", stammbaum: "#b-aus"};
+document.querySelectorAll("[data-los]").forEach(b => b.addEventListener("click", () => {
+  const z = $(ZIEL[b.dataset.los]); rechne(b, z, () => AKTION[b.dataset.los](z));
+}));
+starte();
+}
+</script>
+</body>
+</html>
