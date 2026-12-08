@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BioLabor Studio-Varianten</title>
+<meta name="claude:search" content="Drei Varianten des Studio-Designs der Bioinformatik-App BioLabor mit modularem Aufbau: Arbeitsfläche mit verschiebbaren Spalten und einklappbaren Abschnitten, Module als Kacheln, und Reiter mit geteilter Ansicht für zwei Analysen nebeneinander. Hell und dunkel umschaltbar, Trennlinien lassen sich mit der Maus ziehen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, elegant, präzise; Studio-Stil, den Mark gewählt hat.
+   IDEA: ein Arbeitstisch aus Modulen: Bereiche, die man zieht, einklappt und nebeneinanderlegt.
+   PICTURE: die echte App-Ansicht in drei Anordnungen, mit funktionierenden Ziehgriffen.
+   COLOUR and TYPE: Weiß oder Schwarz, warmes Orange als scharfer Akzent; Source Serif 4 für Titel, Hanken Grotesk für Text.
+   LAYOUT: Auswahl oben, darunter das App-Fenster; Hell/Dunkel-Knopf unten rechts. */
+:root{color-scheme:light;--bg:#fff;--ink:#0d0d0e;--leise:#66686d;--linie:#e5e4e1;--flaeche:#f8f7f5;--hover:#efeeeb;--akzent:#e2572c;--ok:#1a7f4b;
+  --serif:"Source Serif 4",Georgia,serif;--sans:"Hanken Grotesk",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b0b0c;--ink:#f2f1ee;--leise:#9d9ea3;--linie:#27272a;--flaeche:#121213;--hover:#1c1c1f;--akzent:#f0743f;--ok:#5bc48c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);overflow-x:clip}
+button{font:inherit;color:inherit}
+.kopf{max-width:1280px;margin:0 auto;padding:38px max(4vw,16px) 0}
+.kopf h1{font:600 clamp(30px,4vw,42px)/1.06 var(--serif);margin:0 0 8px;letter-spacing:-.015em}
+.kopf p{margin:0;color:var(--leise);max-width:66ch}
+.wahl{display:flex;margin:24px 0 0;border-bottom:1px solid var(--linie);overflow-x:auto}
+.wahl button{flex:none;background:none;border:0;border-bottom:2px solid transparent;padding:12px 0;margin-right:30px;cursor:pointer;text-align:left;min-height:44px;color:var(--leise)}
+.wahl button b{display:block;color:var(--ink);font-weight:600}.wahl button span{font-size:13px}
+.wahl button[aria-selected=true]{border-bottom-color:var(--akzent)}
+.buehne{max-width:1280px;margin:0 auto;padding:18px max(4vw,16px) 90px}
+.notiz{font-size:13.5px;color:var(--leise);margin:0 0 14px;max-width:90ch}
+.v{display:none}.v.an{display:block}
+
+/* Bausteine */
+.fenster{border:1px solid var(--linie);background:var(--bg);height:680px;overflow:hidden;position:relative}
+.p{width:6px;height:6px;border-radius:50%;background:var(--leise);flex:none;display:inline-block}.p.ok{background:var(--ok)}.p.lauf{background:var(--akzent)}
+.seite{background:var(--flaeche);padding:16px 12px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.marke{font:600 18px/1 var(--serif);display:flex;gap:9px;align-items:center;margin:2px 6px 16px}.marke i{width:9px;height:9px;border-radius:50%;background:var(--akzent)}
+.neu{border:0;background:var(--ink);color:var(--bg);padding:9px 12px;border-radius:8px;font-weight:600;font-size:14px;text-align:left;margin-bottom:12px;cursor:pointer}
+.eintrag{font-size:14px;padding:6px 8px;border-radius:7px;display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eintrag.an{background:var(--hover);font-weight:600}
+.unter{margin-left:12px;border-left:1px solid var(--linie);padding-left:6px}
+.unter .eintrag{font-size:13.5px}.unter .eintrag.an{background:none;box-shadow:inset 2px 0 0 var(--akzent);border-radius:0}
+.etikett{font-size:12px;color:var(--leise);margin:12px 8px 4px}
+.inhalt{overflow:auto;padding:22px 26px 30px}
+.pfad{font-size:12.5px;color:var(--leise);margin-bottom:6px}
+h2{font:600 30px/1.08 var(--serif);margin:0 0 4px;letter-spacing:-.015em}
+.status{font-size:13px;color:var(--leise);display:flex;gap:8px;align-items:center}
+.zahlen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--linie);border-bottom:1px solid var(--linie)}
+.zahlen div{padding:10px 12px 10px 0}.zahlen div+div{padding-left:12px;border-left:1px solid var(--linie)}
+.zahlen b{display:block;font:600 24px/1.1 var(--serif);font-variant-numeric:tabular-nums}.zahlen span{font-size:12px;color:var(--leise)}.zahlen .rot b{color:var(--akzent)}
+.seq{font:12.5px/1.7 var(--mono);background:var(--flaeche);border:1px solid var(--linie);border-radius:8px;padding:9px 12px;overflow-x:auto;white-space:pre}
+.seq .m{color:var(--akzent);font-weight:600;text-decoration:underline;text-underline-offset:3px}.seq .l{color:var(--leise)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{text-align:left;font-weight:600;font-size:12px;color:var(--leise);border-bottom:1px solid var(--ink);padding:5px 10px 5px 0}
+td{padding:7px 10px 7px 0;border-bottom:1px solid var(--linie)}td.z{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mis{color:var(--akzent);font-weight:600;font-size:12.5px}.non{font-weight:600;font-size:12.5px;text-decoration:underline;text-decoration-color:var(--akzent);text-decoration-thickness:2px;text-underline-offset:3px}
+.balken{display:grid;gap:7px}.balken div{display:grid;grid-template-columns:150px minmax(0,1fr) 30px;gap:10px;align-items:center;font-size:12.5px}
+.balken i{display:block;height:10px;background:var(--akzent);border-radius:2px}.balken i.g{background:var(--ink);opacity:.75}
+.ki{background:var(--flaeche);display:flex;flex-direction:column;overflow:hidden}
+.ki-kopf{padding:13px 16px;border-bottom:1px solid var(--linie);font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ki-kopf span{display:flex;gap:8px;align-items:center}.ki-kopf i{width:7px;height:7px;border-radius:50%;background:var(--akzent)}
+.ki-text{padding:16px;font-size:14px;overflow:auto;flex:1}.ki-text h4{font:600 14.5px/1.3 var(--sans);margin:0 0 3px}.ki-text p{margin:0 0 12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 10px}.chip{font-size:12.5px;border:1px solid var(--linie);padding:4px 10px;border-radius:999px;background:var(--bg)}
+.eingabe{margin:0 16px 16px;border:1px solid var(--linie);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--leise);display:flex;justify-content:space-between;background:var(--bg)}.eingabe b{color:var(--akzent)}
+.mini{border:1px solid var(--linie);background:var(--bg);border-radius:7px;padding:3px 8px;font-size:12px;cursor:pointer;color:var(--leise)}
+.mini:hover{color:var(--ink)}
+/* Ziehgriffe */
+.griff{background:transparent;position:relative;cursor:col-resize;touch-action:none}
+.griff::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:var(--linie);transition:background .15s,width .15s}
+.griff:hover::after,.griff.zieht::after{background:var(--akzent);width:2px;margin-left:-.5px}
+.griff.quer{cursor:row-resize}.griff.quer::after{top:50%;bottom:auto;left:0;right:0;width:auto;height:1px}
+.griff.quer:hover::after,.griff.quer.zieht::after{height:2px;width:auto;margin:0}
+
+/* Variante 1: Arbeitsfläche */
+.v1 .fenster{display:grid;grid-template-columns:var(--s,230px) 9px minmax(0,1fr) 9px var(--k,320px)}
+.abschnitt{border:1px solid var(--linie);border-radius:10px;margin-top:14px;background:var(--bg)}
+.abschnitt>header{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;user-select:none}
+.abschnitt>header b{font-weight:600;font-size:14px;flex:1}.abschnitt>header .hand{color:var(--leise);cursor:grab;font-size:14px;letter-spacing:-2px}
+.abschnitt>header .pfeil{transition:transform .15s;color:var(--leise)}
+.abschnitt.zu>header .pfeil{transform:rotate(-90deg)}.abschnitt.zu>.koerper{display:none}
+.abschnitt>.koerper{padding:2px 12px 12px}
+/* Variante 2: Module */
+.v2 .fenster{display:grid;grid-template-columns:220px minmax(0,1fr)}
+.raster{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:14px}
+.modul{border:1px solid var(--linie);border-radius:12px;background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+.modul>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--linie);font-size:13px;font-weight:600}
+.modul>header span{display:flex;gap:6px}
+.modul>div{padding:12px}
+.w2{grid-column:span 2}.w3{grid-column:span 3}.w4{grid-column:span 4}.w6{grid-column:span 6}
+.modul.ki-modul{background:var(--flaeche)}
+.modul.ki-modul p{margin:0 0 8px;font-size:14px}
+.plus{border:1.5px dashed var(--linie);border-radius:12px;display:grid;place-items:center;color:var(--leise);min-height:90px;font-size:14px;cursor:pointer;background:none}
+.gross{position:absolute;inset:12px;z-index:3;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+/* Variante 3: Reiter und geteilte Ansicht */
+.v3 .fenster{display:grid;grid-template-columns:56px minmax(0,1fr);grid-template-rows:42px minmax(0,1fr)}
+.leiste{grid-row:1/3;background:var(--flaeche);border-right:1px solid var(--linie);display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 0}
+.leiste .marke{margin:0 0 8px}.leiste button{width:36px;height:36px;border-radius:9px;border:0;background:none;display:grid;place-items:center;cursor:pointer;color:var(--leise)}
+.leiste button.an{background:var(--hover);color:var(--ink)}.leiste svg{width:19px;height:19px}
+.reiter{display:flex;align-items:flex-end;gap:2px;border-bottom:1px solid var(--linie);padding:0 10px;overflow-x:auto;background:var(--flaeche)}
+.reiter button{border:1px solid transparent;border-bottom:0;background:none;padding:8px 14px;font-size:13.5px;border-radius:8px 8px 0 0;display:flex;gap:8px;align-items:center;white-space:nowrap;cursor:pointer;color:var(--leise)}
+.reiter button.an{background:var(--bg);border-color:var(--linie);color:var(--ink);font-weight:600;margin-bottom:-1px;box-shadow:inset 0 2px 0 var(--akzent)}
+.reiter button small{color:var(--leise);font-weight:400}
+.geteilt{display:grid;grid-template-columns:var(--a,1fr) 9px var(--b,1fr);grid-template-rows:minmax(0,1fr) 9px var(--d,190px);min-height:0}
+.geteilt .inhalt{padding:18px 20px}
+.dock{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);background:var(--flaeche);min-height:0}
+.dock .ki-text{border-right:1px solid var(--linie)}
+.dock .rechts{display:flex;flex-direction:column;justify-content:flex-end;padding-top:12px}
+h3{font:600 15px/1.3 var(--sans);margin:16px 0 8px}
+
+.modus{position:fixed;right:18px;bottom:18px;width:44px;height:44px;border-radius:50%;border:1px solid var(--linie);background:var(--bg);color:var(--ink);display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.12);z-index:9}
+.modus svg{width:20px;height:20px}
+:focus-visible{outline:2px solid var(--akzent);outline-offset:2px}
+@media(max-width:900px){.fenster{height:auto}.v1 .fenster,.v2 .fenster{grid-template-columns:minmax(0,1fr)}.v1 .seite,.v2 .seite,.v1 .griff{display:none}
+  .v1 .ki{min-height:320px}.raster{grid-template-columns:repeat(2,minmax(0,1fr))}.w2,.w3,.w4,.w6{grid-column:span 2}
+  .geteilt{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.geteilt .griff{display:none}.v3 .fenster{grid-template-columns:minmax(0,1fr)}.leiste{display:none}.dock{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="kopf">
+  <h1>Studio, drei Varianten</h1>
+  <p>Schrift und Farben bleiben wie in Vorschlag B. Die Varianten unterscheiden sich darin, wie sich die App aus Bausteinen zusammensetzt. Die grauen Trennlinien kannst du mit der Maus ziehen.</p>
+  <div class="wahl" role="tablist" aria-label="Variante">
+    <button role="tab" aria-selected="true" data-v="v1"><b>1 · Arbeitsfläche</b><span>Spalten ziehen, Abschnitte einklappen</span></button>
+    <button role="tab" aria-selected="false" data-v="v2"><b>2 · Module</b><span>Ergebnis als Kacheln, frei kombinierbar</span></button>
+    <button role="tab" aria-selected="false" data-v="v3"><b>3 · Reiter &amp; Split</b><span>zwei Analysen nebeneinander, KI unten</span></button>
+  </div>
+</header>
+<main class="buehne">
+
+<section class="v v1 an" data-text="Wie Claude: Seitenleiste, Ergebnis und KI-Leiste. Beide Trennlinien lassen sich ziehen, die Breiten merkt sich die App. Jeder Abschnitt des Ergebnisses klappt per Klick ein und lässt sich am Griff ⋮⋮ umsortieren.">
+  <div class="fenster">
+    <aside class="seite">
+      <div class="marke"><i></i>BioLabor</div>
+      <button class="neu" type="button">+ Neues Projekt</button>
+      <div class="eintrag">Start</div><div class="eintrag">Beispiele</div>
+      <div class="etikett">Projekte</div>
+      <div class="eintrag an">Sichelzellanämie (HBB)</div>
+      <div class="unter"><div class="eintrag"><i class="p ok"></i>Übersicht &amp; ORFs</div><div class="eintrag"><i class="p ok"></i>DNA-Vergleich</div>
+        <div class="eintrag an"><i class="p ok"></i>Mutationen</div><div class="eintrag"><i class="p ok"></i>Proteine</div><div class="eintrag"><i class="p lauf"></i>3D-Struktur</div></div>
+      <div class="eintrag">Prionprotein in 18 Arten</div>
+    </aside>
+    <div class="griff" data-var="--s" data-min="170" data-max="360" role="separator" aria-label="Breite der Seitenleiste" tabindex="0"></div>
+    <section class="inhalt">
+      <div class="pfad">Sichelzellanämie (HBB) › Mutationen</div>
+      <h2>Mutationen</h2>
+      <div class="status"><i class="p ok"></i>fertig · vor 2 Min.</div>
+      <div class="abschnitt"><header><span class="hand">⋮⋮</span><b>Kennzahlen</b><span class="pfeil">▾</span></header>
+        <div class="koerper"><div class="zahlen"><div><b>4</b><span>Varianten</span></div><div class="rot"><b>2</b><span>Missense</span></div><div><b>1</b><span>Nonsense</span></div><div><b>1</b><span>Frameshift</span></div></div></div></div>
+      <div class="abschnitt"><header><span class="hand">⋮⋮</span><b>Sequenz: Referenz und HbS</b><span class="pfeil">▾</span></header>
+        <div class="koerper"><div class="seq"><span class="l">HbA  </span>ATG GTG CAT CTG ACT CCT G<span class="m">A</span>G GAG AAG
+<span class="l">HbS  </span>ATG GTG CAT CTG ACT CCT G<span class="m">T</span>G GAG AAG
+<span class="l">AS   </span> M   V   H   L   T   P  <span class="m">E→V</span> E   K</div></div></div>
+      <div class="abschnitt"><header><span class="hand">⋮⋮</span><b>Varianten</b><span class="pfeil">▾</span></header>
+        <div class="koerper"><table><thead><tr><th>Variante</th><th>c.</th><th>p.</th><th>Wirkung</th><th class="z">Identität</th></tr></thead><tbody>
+          <tr><td>HbS</td><td>c.20A&gt;T</td><td>p.Glu7Val</td><td class="mis">Missense</td><td class="z">99,8 %</td></tr>
+          <tr><td>HbC</td><td>c.19G&gt;A</td><td>p.Glu7Lys</td><td class="mis">Missense</td><td class="z">99,8 %</td></tr>
+          <tr><td>β-Thal. Codon 39</td><td>c.118C&gt;T</td><td>p.Gln40*</td><td><span class="non">Nonsense</span></td><td class="z">99,8 %</td></tr></tbody></table></div></div>
+    </section>
+    <div class="griff" data-var="--k" data-min="240" data-max="520" data-rechts="1" role="separator" aria-label="Breite der KI-Leiste" tabindex="0"></div>
+    <aside class="ki">
+      <div class="ki-kopf"><span><i></i>KI-Assistent</span><button class="mini" type="button">Einklappen</button></div>
+      <div class="ki-text"><h4>Kurz gesagt</h4><p>Alle vier Varianten unterscheiden sich an genau einer Stelle von der Referenz, wirken aber sehr verschieden.</p>
+        <h4>Was die Zahlen zeigen</h4><p>HbS tauscht Glutamat gegen Valin an Position 7 (HGVS zählt das Start-Methionin mit, klassisch „Glu6Val“).</p></div>
+      <div class="chips"><span class="chip">Wie sicher ist das?</span><span class="chip">Erkläre HGVS</span></div>
+      <div class="eingabe">Frage zu diesem Ergebnis … <b>↑</b></div>
+    </aside>
+  </div>
+</section>
+
+<section class="v v2" data-text="Jede Analyse besteht aus Modulen: Kennzahlen, Sequenz, Tabelle, Diagramm, KI-Einordnung. Jedes Modul lässt sich vergrößern (⤢), schließen oder mit „+ Modul“ hinzufügen, z. B. ein Modul aus einer anderen Analyse. Die KI sitzt als eigenes Modul im Raster.">
+  <div class="fenster">
+    <aside class="seite">
+      <div class="marke"><i></i>BioLabor</div>
+      <button class="neu" type="button">+ Neues Projekt</button>
+      <div class="etikett">Projekte</div>
+      <div class="eintrag an">Sichelzellanämie (HBB)</div>
+      <div class="unter"><div class="eintrag"><i class="p ok"></i>Übersicht &amp; ORFs</div><div class="eintrag an"><i class="p ok"></i>Mutationen</div><div class="eintrag"><i class="p ok"></i>Proteine</div></div>
+    </aside>
+    <section class="inhalt" style="border-left:1px solid var(--linie)">
+      <div class="pfad">Sichelzellanämie (HBB) › Mutationen</div>
+      <h2>Mutationen</h2>
+      <div class="raster">
+        <div class="modul w4"><header>Kennzahlen<span><button class="mini" data-gross type="button">⤢</button></span></header><div><div class="zahlen"><div><b>4</b><span>Varianten</span></div><div class="rot"><b>2</b><span>Missense</span></div><div><b>1</b><span>Nonsense</span></div><div><b>1</b><span>Frameshift</span></div></div></div></div>
+        <div class="modul w2 ki-modul"><header>KI-Einordnung<span><button class="mini" type="button">Fragen</button></span></header><div><p>Vier Einzelstellen, vier verschiedene Wirkungen. Die Missense-Varianten liegen beide an Position 7.</p><span class="chip">Wie sicher ist das?</span></div></div>
+        <div class="modul w3"><header>Wirkung je Variante<span><button class="mini" data-gross type="button">⤢</button></span></header><div><div class="balken">
+          <div>HbS<i style="width:100%"></i>1</div><div>HbC<i style="width:100%"></i>1</div><div>β-Thal. 39<i class="g" style="width:100%"></i>1</div><div>β-Thal. 41/42<i class="g" style="width:100%"></i>1</div></div></div></div>
+        <div class="modul w3"><header>Sequenz<span><button class="mini" data-gross type="button">⤢</button></span></header><div><div class="seq"><span class="l">HbA </span>CCT G<span class="m">A</span>G GAG
+<span class="l">HbS </span>CCT G<span class="m">T</span>G GAG
+<span class="l">AS  </span> P  <span class="m">E→V</span> E</div></div></div>
+        <div class="modul w4"><header>Varianten<span><button class="mini" data-gross type="button">⤢</button></span></header><div><table><thead><tr><th>Variante</th><th>p.</th><th>Wirkung</th></tr></thead><tbody>
+          <tr><td>HbS</td><td>p.Glu7Val</td><td class="mis">Missense</td></tr><tr><td>HbC</td><td>p.Glu7Lys</td><td class="mis">Missense</td></tr><tr><td>β-Thal. Codon 39</td><td>p.Gln40*</td><td><span class="non">Nonsense</span></td></tr></tbody></table></div></div>
+        <button class="plus w2" type="button">+ Modul hinzufügen</button>
+      </div>
+    </section>
+  </div>
+</section>
+
+<section class="v v3" data-text="Offene Analysen liegen als Reiter oben, wie im Browser. Zwei Analysen lassen sich nebeneinanderlegen (hier Mutationen und Proteine), die Trennlinie ist ziehbar. Die KI sitzt unten im Dock, dessen Höhe du ebenfalls ziehen kannst. Links nur eine schmale Symbolleiste.">
+  <div class="fenster">
+    <nav class="leiste">
+      <div class="marke"><i></i></div>
+      <button class="an" type="button" aria-label="Projekte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+      <button type="button" aria-label="Beispiele"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/></svg></button>
+      <button type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M4 12h3M17 12h3M12 4v3M12 17v3"/></svg></button>
+    </nav>
+    <div class="reiter"><button class="an" type="button"><i class="p ok"></i>Mutationen <small>HBB</small></button><button class="an" type="button" style="box-shadow:inset 0 2px 0 var(--leise)"><i class="p ok"></i>Proteine <small>HBB</small></button><button type="button"><i class="p lauf"></i>3D-Struktur <small>HBB</small></button><button type="button">Stammbaum <small>Orchideen</small></button></div>
+    <div class="geteilt">
+      <section class="inhalt"><div class="pfad">HBB › Mutationen</div><h2>Mutationen</h2>
+        <div class="zahlen" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px"><div><b>4</b><span>Varianten</span></div><div class="rot"><b>2</b><span>Missense</span></div></div>
+        <h3>Varianten</h3><table><tbody><tr><td>HbS</td><td>p.Glu7Val</td><td class="mis">Missense</td></tr><tr><td>HbC</td><td>p.Glu7Lys</td><td class="mis">Missense</td></tr><tr><td>β-Thal. 39</td><td>p.Gln40*</td><td><span class="non">Nonsense</span></td></tr></tbody></table></section>
+      <div class="griff" data-split="1" role="separator" aria-label="Aufteilung der beiden Analysen" tabindex="0"></div>
+      <section class="inhalt"><div class="pfad">HBB › Proteine</div><h2>Proteine</h2>
+        <div class="zahlen" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px"><div><b>3</b><span>Proteine</span></div><div><b>99 %</b><span>Identität</span></div></div>
+        <h3>Kennzahlen</h3><table><tbody><tr><td>HbA</td><td class="z">15,9 kDa</td><td class="z">pI 6,7</td></tr><tr><td>HbS</td><td class="z">15,8 kDa</td><td class="z">pI 6,9</td></tr><tr><td>HbC</td><td class="z">15,9 kDa</td><td class="z">pI 7,2</td></tr></tbody></table></section>
+      <div class="griff quer" data-dock="1" role="separator" aria-label="Höhe des KI-Docks" tabindex="0" style="grid-column:1/-1"></div>
+      <div class="dock">
+        <div class="ki-text"><h4>KI zu beiden Analysen</h4><p>Der höhere pI von HbC passt zum Tausch Glu→Lys: eine negative Ladung wird durch eine positive ersetzt.</p></div>
+        <div class="rechts"><div class="chips"><span class="chip">Vergleiche beide</span><span class="chip">Was als Nächstes?</span></div><div class="eingabe">Frage zu Mutationen und Proteinen … <b>↑</b></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<button class="modus" id="modus" type="button" aria-label="Dunkelmodus einschalten"></button>
+<script>
+{
+  const notiz = document.createElement("p");
+  notiz.className = "notiz";
+  document.querySelector(".buehne").prepend(notiz);
+  const tabs = [...document.querySelectorAll(".wahl button")];
+  function zeige(v) {
+    document.querySelectorAll(".v").forEach((s) => s.classList.toggle("an", s.classList.contains(v)));
+    notiz.textContent = document.querySelector("." + v).dataset.text;
+    tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.v === v)));
+  }
+  tabs.forEach((t) => t.addEventListener("click", () => zeige(t.dataset.v)));
+
+  // Ziehgriffe: Spaltenbreiten, Aufteilung, Dock-Höhe
+  for (const g of document.querySelectorAll(".griff")) {
+    const fenster = g.closest(".fenster"), box = g.parentElement;
+    const setze = (x, y) => {
+      const r = box.getBoundingClientRect();
+      if (g.dataset.var) {
+        const fr = fenster.getBoundingClientRect();
+        let w = g.dataset.rechts ? fr.right - x : x - fr.left;
+        w = Math.max(+g.dataset.min, Math.min(+g.dataset.max, w));
+        fenster.style.setProperty(g.dataset.var, w + "px");
+      } else if (g.dataset.split) {
+        const a = Math.max(0.2, Math.min(0.8, (x - r.left) / r.width));
+        box.style.setProperty("--a", a + "fr"); box.style.setProperty("--b", (1 - a) + "fr");
+      } else if (g.dataset.dock) {
+        box.style.setProperty("--d", Math.max(90, Math.min(r.height - 160, r.bottom - y)) + "px");
+      }
+    };
+    g.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add("zieht");
+      const zug = (ev) => setze(ev.clientX, ev.clientY);
+      const ende = () => { g.classList.remove("zieht"); g.removeEventListener("pointermove", zug); g.removeEventListener("pointerup", ende); };
+      g.addEventListener("pointermove", zug); g.addEventListener("pointerup", ende);
+    });
+    g.addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      const r = g.getBoundingClientRect(), d = (e.key === "ArrowLeft" || e.key === "ArrowUp") ? -24 : 24;
+      setze(r.left + r.width / 2 + (g.dataset.dock ? 0 : d), r.top + r.height / 2 + (g.dataset.dock ? d : 0));
+    });
+  }
+  // Abschnitte einklappen
+  document.querySelectorAll(".abschnitt>header").forEach((h) => h.addEventListener("click", () => h.parentElement.classList.toggle("zu")));
+  // Module vergrößern
+  document.querySelectorAll("[data-gross]").forEach((b) => b.addEventListener("click", () => {
+    const m = b.closest(".modul"); m.classList.toggle("gross"); b.textContent = m.classList.contains("gross") ? "×" : "⤢";
+  }));
+  // Hell/Dunkel
+  const knopf = document.getElementById("modus");
+  const SONNE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  const MOND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+  function modus(m) {
+    document.documentElement.dataset.theme = m;
+    knopf.innerHTML = m === "dark" ? SONNE : MOND;
+    knopf.setAttribute("aria-label", m === "dark" ? "Hellen Modus einschalten" : "Dunkelmodus einschalten");
+  }
+  knopf.addEventListener("click", () => modus(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+  modus(document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light");
+  zeige("v1");
+}
+</script>
+</body>
+</html>
