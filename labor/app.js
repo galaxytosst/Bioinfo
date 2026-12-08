@@ -63,6 +63,7 @@
     alignment: I('<path d="M3 8h18M3 16h18M6 8v8M10 8v8M14 8v3M14 13v3M18 8v8"/>'),
     varianten: I('<path d="M3 12h5l2-6 4 12 2-6h5"/>'),
     struktur: I('<path d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.3z"/><path d="M12 12l8.5-4.7M12 12v9.5M12 12L3.5 7.3"/>'),
+    lernen: I('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 8h6M9 12h4"/>'),
     pfeil: I('<path d="M6 9l6 6 6-6"/>'),
     gross: I('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>'),
     klein: I('<path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/>'),
@@ -233,6 +234,7 @@
     }
     const bekannt = new Set(liste.map((p) => p.id));
     Z.projekte = [...liste, ...Z.projekte.filter((p) => !bekannt.has(p.id))];
+    await Lernen.laden().catch((f) => meldung("Lernen konnte nicht geladen werden: " + f.message, "fehler"));
   }
   const projektSpeichern = (p) => Ablage.schreibenJSON(`projekte/${p.ordner}/projekt.json`, p);
   const threadSpeichern = (pid, t) => {
@@ -334,7 +336,7 @@
       return new Promise((resolve, reject) => {
         const id = this.nr++;
         this.offen.set(id, { resolve, reject });
-        this.worker.postMessage({ art: "aufruf", id, funktion, args, grafik: !!optionen.grafik });
+        this.worker.postMessage({ art: "aufruf", id, funktion, args, grafik: !!optionen.grafik, dateien: optionen.dateien });
       });
     },
   };
@@ -999,6 +1001,7 @@ So antwortest du:
         <nav>
           <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${ICON.start} Start</button>
           <button class="nav ${a.art === "beispiele" ? "an" : ""}" data-a="zeige" data-art="beispiele">${ICON.beispiele} Beispiele</button>
+          <button class="nav ${Lernen.istLernen(a) ? "an" : ""}" data-a="zeige" data-art="lernen">${ICON.lernen} Lernen</button>
         </nav>
       </div>
       <div class="seite-liste">
@@ -1044,6 +1047,7 @@ So antwortest du:
     const haupt = $("#haupt");
     const menue = `<button class="knopf menue-knopf" data-a="menue" aria-label="Menü">${ICON.menue}</button>`;
     if (["projekt", "thread", "koordinator"].includes(a.art) && a.pid) return renderProjektRahmen(a);
+    if (Lernen.istLernen(a)) { haupt.innerHTML = menue + Lernen.ansicht(a); Lernen.nach(a); return; }
     let html = "";
     if (a.art === "beispiele") html = ansichtBeispiele();
     else if (a.art === "einstellungen") html = ansichtEinstellungen();
@@ -1374,7 +1378,7 @@ So antwortest du:
     const werkzeuge = (m.werkzeuge || []).map((w) => `<div class="werkzeug">${ICON.regler.replace("<svg", '<svg width="13" height="13"')} ${esc(w)}</div>`).join("");
     const links = (m.links || []).filter((l) => !l.tid || threadVon(l.pid, l.tid)).map((l) =>
       `<button class="chip" data-a="${l.tid ? "thread" : "projekt"}" data-pid="${esc(l.pid)}" ${l.tid ? `data-tid="${esc(l.tid)}"` : ""}>${ICON.weg} ${esc(l.titel)} öffnen</button>`).join("");
-    return `<div class="nachricht ki"><div class="wer">KI-Koordinator</div>${werkzeuge}<div class="text ${m.laeuft ? "tippen" : ""}" ${id ? `id="${id}"` : ""}>${m.text ? md(m.text) : ""}</div>${links ? `<div class="links">${links}</div>` : ""}</div>`;
+    return `<div class="nachricht ki"><div class="wer">${esc(m.wer || "KI-Koordinator")}</div>${werkzeuge}<div class="text ${m.laeuft ? "tippen" : ""}" ${id ? `id="${id}"` : ""}>${m.text ? md(m.text) : ""}</div>${links ? `<div class="links">${links}</div>` : ""}</div>`;
   }
 
   function renderProjektChat(pid) {
@@ -1936,7 +1940,7 @@ So antwortest du:
           break;
         }
         case "app-oeffnen": await Z.desktop.install.open?.(); break;
-        default: break;
+        default: await Lernen.klick(a, el); break;
       }
     } catch (f) {
       meldung(f.message || String(f), "fehler");
@@ -1950,6 +1954,10 @@ So antwortest du:
       const dateien = await dateienLesen([...el.files]);
       el.value = "";
       await datenHinzufuegen(pid, dateien);
+    } else if (el.dataset.a === "l-fachwahl") {
+      Lernen.sortierWahl(el);
+    } else if (await Lernen.wahl(el)) {
+      /* Lernen: Dateiauswahl */
     } else if (el.dataset.a === "ki-auto") {
       Z.einst.kiAuto = el.checked; einstSpeichern();
     } else if (el.dataset.a === "ki-stufe") {
@@ -1969,21 +1977,22 @@ So antwortest du:
       Z.entwurf["p:" + Z.ansicht.pid] = el.value; groesse(el);
     } else if (el.id === "t-eingabe") {
       Z.entwurf["t:" + Z.ansicht.tid] = el.value; groesse(el);
-    }
+    } else Lernen.eingabe(el);
   });
 
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !$("#dialog").hidden) { dialogZu(null); return; }
     const el = ev.target;
-    if ((el.id === "p-eingabe" || el.id === "t-eingabe") && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+    if ((el.id === "p-eingabe" || el.id === "t-eingabe" || el.id === "l-eingabe") && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
       ev.preventDefault();
       el.form.requestSubmit();
     }
-    if (el.dataset?.a === "titel" && ev.key === "Enter") { ev.preventDefault(); el.blur(); }
+    if (/^(titel|l-fachname|l-vltitel)$/.test(el.dataset?.a || "") && ev.key === "Enter") { ev.preventDefault(); el.blur(); }
   });
 
   document.addEventListener("focusout", async (ev) => {
     const el = ev.target;
+    if (/^l-(fachname|vltitel)$/.test(el.dataset?.a || "")) { await Lernen.umbenennen(el); return; }
     if (el.dataset?.a !== "titel") return;
     const p = projekt(el.dataset.pid);
     const name = el.textContent.trim().slice(0, 120);
@@ -2000,6 +2009,7 @@ So antwortest du:
     const a = form.dataset.a;
     const pid = form.dataset.pid || Z.ansicht.pid;
     try {
+      if (a?.startsWith("l-") && await Lernen.absenden(form)) return;
       if (a === "neues-projekt-ok") {
         const name = form.elements.name.value.trim() || "Neues Projekt";
         const p = await projektAnlegen(name, { beschreibung: form.elements.beschreibung.value.trim() });
@@ -2047,16 +2057,27 @@ So antwortest du:
   });
 
   // Ziehen und Ablegen von Dateien im Projekt
+  const ablageZone = () => (Z.ansicht.art === "projekt" ? $("#p-daten") : null);
   document.addEventListener("dragover", (ev) => {
-    if (Z.ansicht.art !== "projekt" || !ev.dataTransfer?.types?.includes("Files")) return;
+    if (!ev.dataTransfer?.types?.includes("Files")) return;
+    if (Lernen.istLernen(Z.ansicht)) { ev.preventDefault(); $$(".lernzone").forEach((z) => z.classList.add("ziehen")); return; }
+    if (Z.ansicht.art !== "projekt") return;
     ev.preventDefault();
     $("#p-daten")?.classList.add("ziehen");
   });
   document.addEventListener("dragleave", (ev) => {
-    if (!ev.relatedTarget || !document.contains(ev.relatedTarget)) $("#p-daten")?.classList.remove("ziehen");
+    if (!ev.relatedTarget || !document.contains(ev.relatedTarget)) { ablageZone()?.classList.remove("ziehen"); $$(".lernzone").forEach((z) => z.classList.remove("ziehen")); }
   });
   document.addEventListener("drop", async (ev) => {
-    if (Z.ansicht.art !== "projekt" || !ev.dataTransfer?.files?.length) return;
+    if (!ev.dataTransfer?.files?.length) return;
+    if (Lernen.istLernen(Z.ansicht)) {
+      ev.preventDefault();
+      $$(".lernzone").forEach((z) => z.classList.remove("ziehen"));
+      const a = Z.ansicht;
+      await Lernen.ablegen([...ev.dataTransfer.files], a.fid || null, a.vid || null);
+      return;
+    }
+    if (Z.ansicht.art !== "projekt") return;
     ev.preventDefault();
     $("#p-daten")?.classList.remove("ziehen");
     const pid = Z.ansicht.pid;
@@ -2090,6 +2111,10 @@ So antwortest du:
     }, 10);
   });
   $("#haupt").addEventListener("scroll", () => { erklaerKnopf?.remove(); erklaerKnopf = null; }, { passive: true });
+
+  // ================================================================ Lernen (Fächer, Folien, Lernstand), siehe lernen.js
+  const Lernen = window.LernenModul({ Z, Ablage, KI, Motor, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, zahl,
+    nachrichtHtml, chatNachrichten, zeige, groesse, renderHaupt, renderSeite });
 
   // ================================================================ Hell/Dunkel und Breiten
   const systemDunkel = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches;

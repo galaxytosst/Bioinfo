@@ -854,3 +854,35 @@ def gesamtbericht(pid, titel, schritte_json, einstellungen_json="{}"):
     with open(pfad, encoding="utf-8") as f:
         html = f.read()
     return json.dumps({"status": "fertig", "html": html}, ensure_ascii=False)
+
+
+def pdf_text(pfad, max_seiten=600):
+    """Text je Seite aus einem PDF (pypdf). Rückgabe als JSON: {seiten, texte} oder {fehler}."""
+    import os
+    try:
+        from pypdf import PdfReader
+        from pypdf import errors as _fehler
+    except Exception as f:                                  # pragma: no cover
+        return json.dumps({"fehler": "pypdf fehlt: " + str(f)})
+    try:
+        leser = PdfReader(pfad)
+        if leser.is_encrypted:
+            try:
+                leser.decrypt("")
+            except Exception:
+                return json.dumps({"fehler": "Das PDF ist passwortgeschützt."})
+        seiten = len(leser.pages)
+        texte = []
+        for i in range(min(seiten, max_seiten)):
+            try:
+                texte.append((leser.pages[i].extract_text() or "").strip())
+            except Exception:
+                texte.append("")
+        return json.dumps({"seiten": seiten, "texte": texte}, ensure_ascii=False)
+    except Exception as f:
+        return json.dumps({"fehler": "PDF nicht lesbar: " + str(f)[:160]})
+    finally:
+        try:
+            os.remove(pfad)
+        except OSError:
+            pass

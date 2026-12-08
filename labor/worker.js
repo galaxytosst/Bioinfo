@@ -8,7 +8,7 @@
 const PYODIDE_VERSION = "0.26.4";
 const PYODIDE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 const FUNKTIONEN = ["einrichten", "pruefe_dateien", "dateien_setzen", "profil", "plane", "starte",
-  "netz_eintragen", "gesamtbericht"];
+  "netz_eintragen", "gesamtbericht", "pdf_text"];
 
 let pyodide = null;
 let fn = {};
@@ -54,7 +54,9 @@ async function starte(module, mitBruecke) {
   await pyodide.loadPackage("numpy", { messageCallback: () => {} });
   pyodide.FS.mkdirTree("/home/pyodide/biolabor");
   for (const [name, text] of Object.entries(module)) {
-    pyodide.FS.writeFile("/home/pyodide/biolabor/" + name, text);
+    const ziel = "/home/pyodide/biolabor/" + name;
+    if (name.includes("/")) pyodide.FS.mkdirTree(ziel.slice(0, ziel.lastIndexOf("/")));
+    pyodide.FS.writeFile(ziel, text);
   }
   pyodide.runPython([
     "import os, sys",
@@ -98,6 +100,7 @@ self.onmessage = async (e) => {
       if (m.grafik && grafik) {
         try { await grafik; } catch (_) { /* ohne Grafiken weiterrechnen */ }
       }
+      for (const [pfad, bytes] of Object.entries(m.dateien || {})) pyodide.FS.writeFile(pfad, bytes);
       const ergebnis = fn[m.funktion](...(m.args || []));
       postMessage({ art: "antwort", id: m.id, ok: true, ergebnis });
     } catch (f) {

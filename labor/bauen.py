@@ -26,7 +26,7 @@ MODULE = {
     "struktur.py": os.path.join(REPO, "struktur.py"),
     "labor.py": os.path.join(HIER, "labor.py"),
 }
-OBERFLAECHE = ["index.html", "app.js", "worker.js"]
+OBERFLAECHE = ["index.html", "app.js", "lernen.js", "worker.js"]
 
 # Kurze Titel für die Beispielkarten (Ordnernummer -> Titel)
 TITEL = {
@@ -127,13 +127,21 @@ def bauen():
     for name, pfad in MODULE.items():
         with open(pfad, encoding="utf-8") as f:
             module[name] = f.read()
+    # pypdf (BSD, siehe vendor/pypdf_LICENSE): liest den Text aus den Folien-PDFs
+    vendor = os.path.join(HIER, "vendor")
+    for wurzel, _, dateien in os.walk(os.path.join(vendor, "pypdf")):
+        for name in dateien:
+            if name.endswith(".py"):
+                pfad = os.path.join(wurzel, name)
+                with open(pfad, encoding="utf-8") as f:
+                    module[os.path.relpath(pfad, vendor).replace(os.sep, "/")] = f.read()
     with open(os.path.join(ZIEL, "python.json"), "w", encoding="utf-8") as f:
         json.dump(module, f, ensure_ascii=False)
     bsp = beispiele()
     with open(os.path.join(ZIEL, "beispiele.json"), "w", encoding="utf-8") as f:
         json.dump(bsp, f, ensure_ascii=False)
     groesse = sum(os.path.getsize(os.path.join(ZIEL, n)) for n in os.listdir(ZIEL))
-    print(f"dist/ gebaut: {len(module)} Module, {len(bsp)} Beispiele, {groesse / 1024:.0f} KB")
+    print(f"dist/ gebaut: {len(module)} Python-Dateien, {len(bsp)} Beispiele, {groesse / 1024:.0f} KB")
 
 
 if __name__ == "__main__":
