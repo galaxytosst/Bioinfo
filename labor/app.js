@@ -63,6 +63,12 @@
     alignment: I('<path d="M3 8h18M3 16h18M6 8v8M10 8v8M14 8v3M14 13v3M18 8v8"/>'),
     varianten: I('<path d="M3 12h5l2-6 4 12 2-6h5"/>'),
     struktur: I('<path d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.3z"/><path d="M12 12l8.5-4.7M12 12v9.5M12 12L3.5 7.3"/>'),
+    pfeil: I('<path d="M6 9l6 6 6-6"/>'),
+    gross: I('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>'),
+    klein: I('<path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/>'),
+    sonne: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+    mond: I('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
+    weg: I('<path d="M5 12h14M13 6l6 6-6 6"/>'),
     stammbaum: I('<path d="M3 5h5M3 11h5M8 5v6M8 8h6M3 19h11M14 8v11M14 13.5h7"/>'),
   };
   ICON.protein_typ = ICON.protein;
@@ -89,7 +95,7 @@
     ansicht: { art: "start" },
     projekte: [], daten: {}, threads: {}, profil: {}, plan: {}, geladen: {},
     beispiele: null, beispielFilter: { text: "", kat: "" },
-    einst: { kiAuto: true, kiStufe: "default", kiFreigegeben: false, fensterGesetzt: false },
+    einst: { kiAuto: true, kiStufe: "default", kiFreigegeben: false, fensterGesetzt: false, thema: null, breiten: {}, module: {}, zu: [], kiZu: false },
     desktop: null, installZustand: null, rechte: null, entwurf: {},
   };
   const projekt = (pid) => Z.projekte.find((p) => p.id === pid);
@@ -206,6 +212,9 @@
       Ablage.mem = new Map();
       const gespeichert = await Ablage.lesenJSON("app.json", {});
       Z.einst = { ...Z.einst, ...gespeichert };
+      Z.einst.breiten ||= {}; Z.einst.module ||= {}; Z.einst.zu ||= [];
+      modusAnwenden();
+      breitenAnwenden();
       return true;
     } catch (f) {
       meldung("Der Projektordner ließ sich nicht anlegen: " + f.message, "fehler");
@@ -829,13 +838,21 @@ So antwortest du:
           if (!t.ergebnis) return { status: t.status, hinweis: t.hinweis || t.fehler || "noch kein Ergebnis" };
           return { titel: t.titel, status: t.status, text: berichtKuerzen(t.ergebnis.text, 7000) };
         } },
+      { name: "analyse_zeigen", description: "Zeigt der Person unter deiner Antwort einen Knopf, mit dem sie eine Analyse (Reiter) oder die Projekt-Übersicht öffnen kann. Nutze das, um sie Schritt für Schritt durch die Module zu führen. analyse = Thread-ID, Typ (uebersicht, alignment, varianten, protein, struktur, stammbaum) oder 'projekt' für die Übersicht mit den Daten.",
+        inputSchema: { type: "object", properties: { analyse: { type: "string" } }, required: ["analyse"] },
+        execute: ({ analyse }) => {
+          if (analyse === "projekt") return { pid, titel: "Übersicht" };
+          const t = threadsVon(pid).find((x) => x.id === analyse) || threadsVon(pid).filter((x) => x.typ === analyse).pop();
+          if (!t) throw new Error("Keine solche Analyse im Projekt. Mit analyse_starten kannst du sie anlegen.");
+          return { pid, tid: t.id, titel: t.titel, status: t.status };
+        } },
       { name: "analyse_starten", description: "Startet eine neue Analyse in diesem Projekt (öffnet einen Thread). typ: uebersicht | alignment | varianten | protein | struktur | stammbaum. einstellungen optional, z. B. {\"REFERENZ\": \"Name\"}, {\"AUSSENGRUPPE\": [\"Name\"]}, {\"STRUKTUR\": \"4HHB\"}, {\"UNIPROT\": \"P68871\"}, {\"ORF_MIN_AMINOSAEUREN\": 50}, {\"NUR_CDS\": true}. Nur starten, wenn die Person das möchte.",
         inputSchema: { type: "object", properties: { typ: { type: "string", enum: TYP_REIHE }, einstellungen: { type: "object" }, titel: { type: "string" } }, required: ["typ"] },
         execute: async ({ typ, einstellungen = {}, titel }) => {
           if (!TYP[typ]) throw new Error("Unbekannter Typ");
           const t = await threadAnlegen(pid, typ, { einstellungen, titel: titel ? kuerze(titel, 60) : null, grund: "Von der KI gestartet" });
           einreihen(pid, t.id);
-          renderProjektTeile(pid);
+          aktualisiere(pid, t.id);
           return { id: t.id, titel: t.titel, status: "gestartet" };
         } },
     ];
@@ -846,7 +863,7 @@ So antwortest du:
     if (!p || !KI.kann() || p.laufendeKi) return;
     p.chat = p.chat || [];
     p.chat.push({ rolle: "du", text: frage, zeit: jetzt() });
-    const antwort = { rolle: "ki", text: "", zeit: jetzt(), laeuft: true, werkzeuge: [] };
+    const antwort = { rolle: "ki", text: "", zeit: jetzt(), laeuft: true, werkzeuge: [], links: [] };
     p.chat.push(antwort);
     const ctrl = new AbortController();
     p.laufendeKi = ctrl;
@@ -854,8 +871,14 @@ So antwortest du:
     const threads = threadsVon(pid).map((t) => `- ${t.titel} [${t.typ}, ${STATUS_TEXT[t.status] || t.status}]` +
       (t.ergebnis?.kennzahlen?.length ? ": " + t.ergebnis.kennzahlen.map((k) => `${k.name} ${k.wert}`).join(", ") : "") +
       (t.einordnung?.text ? `\n  Einordnung: ${kuerze(t.einordnung.text.replace(/\s+/g, " "), 500)}` : "")).join("\n");
-    const kontext = `${projektKontext(pid)}\n\nANALYSEN IM PROJEKT:\n${threads || "(noch keine)"}\n\nDu kannst mit Werkzeugen Ergebnisse lesen und neue Analysen starten. Lies ein Ergebnis, bevor du Details daraus nennst.`;
+    const kontext = `${projektKontext(pid)}\n\nANALYSEN IM PROJEKT:\n${threads || "(noch keine)"}\n\nDu bist der KI-Koordinator dieses Projekts. Die App zeigt oben Reiter: Übersicht (Daten und Module), je Analyse ein Reiter, und dich. Führe die Person durch Daten, Module und Analysen: sag, womit sie anfangen soll und warum, und biete mit analyse_zeigen die passende Analyse zum Öffnen an (höchstens drei pro Antwort). Du kannst Ergebnisse lesen und neue Analysen starten. Lies ein Ergebnis, bevor du Details daraus nennst.`;
     const werkzeuge = projektWerkzeuge(pid).map((w) => ({ ...w, execute: async (eingabe) => {
+      if (w.name === "analyse_zeigen") {
+        const r = w.execute(eingabe || {});
+        if (!antwort.links.some((l) => l.tid === r.tid && l.titel === r.titel)) antwort.links.push({ pid: r.pid, tid: r.tid || null, titel: r.titel });
+        renderProjektChat(pid);
+        return { gezeigt: true, titel: r.titel, status: r.status };
+      }
       antwort.werkzeuge.push(w.name === "analyse_starten" ? `Analyse gestartet: ${TYP[eingabe?.typ]?.titel || eingabe?.typ}` :
         w.name === "ergebnis_lesen" ? `Ergebnis gelesen: ${eingabe?.analyse}` : "Analysen angesehen");
       renderProjektChat(pid);
@@ -921,25 +944,19 @@ So antwortest du:
       const t = i / 160;
       return `${(x0 + (x1 - x0) * t).toFixed(1)},${(cy + amp * Math.sin(t * wellen + phase)).toFixed(1)}`;
     }).join(" ");
-    const farben = ["var(--a)", "var(--t)", "var(--c)", "var(--g)"];
-    const partner = [1, 0, 3, 2];
-    const folge = [0, 2, 3, 1, 0, 0, 2, 1, 3, 2, 0, 1, 3, 3, 2, 0, 1, 2, 0, 3, 1, 2, 2, 0, 3, 1];
     let sprossen = "";
     for (let k = 0; k < n; k++) {
       const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, ph = t * wellen;
-      const y1 = cy + amp * Math.sin(ph), y2 = cy + amp * Math.sin(ph + Math.PI), ym = (y1 + y2) / 2;
-      const tiefe = 0.35 + 0.65 * Math.abs(Math.cos(ph));
-      const b = folge[k % folge.length];
-      sprossen += `<line x1="${x.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x.toFixed(1)}" y2="${ym.toFixed(1)}" stroke="${farben[b]}" stroke-width="7" stroke-linecap="round" opacity="${tiefe.toFixed(2)}"/>`;
-      sprossen += `<line x1="${x.toFixed(1)}" y1="${ym.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${farben[partner[b]]}" stroke-width="7" stroke-linecap="round" opacity="${tiefe.toFixed(2)}"/>`;
+      const y1 = cy + amp * Math.sin(ph), y2 = cy + amp * Math.sin(ph + Math.PI);
+      const tiefe = 0.25 + 0.6 * Math.abs(Math.cos(ph));
+      const markiert = k === 11;
+      sprossen += `<line x1="${x.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${markiert ? "var(--akzent)" : "var(--ink)"}" stroke-width="${markiert ? 3 : 1.4}" opacity="${markiert ? 1 : tiefe.toFixed(2)}"/>`;
     }
-    return `<svg class="helix" viewBox="0 0 ${W} ${H}" role="img" aria-label="DNA-Doppelhelix mit farbigen Basenpaaren">
-      <defs><linearGradient id="hx-licht" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--akzent)" stop-opacity=".10"/><stop offset="1" stop-color="var(--akzent)" stop-opacity="0"/></linearGradient></defs>
-      <rect x="8" y="22" width="${W - 16}" height="${H - 44}" rx="28" fill="url(#hx-licht)"/>
-      <polyline points="${strang(Math.PI)}" fill="none" stroke="var(--leise)" stroke-opacity=".45" stroke-width="11" stroke-linecap="round"/>
+    return `<svg class="helix" viewBox="0 0 ${W} ${H}" role="img" aria-label="DNA-Doppelhelix, ein Basenpaar hervorgehoben">
+      <polyline points="${strang(Math.PI)}" fill="none" stroke="var(--leise)" stroke-opacity=".55" stroke-width="2"/>
       ${sprossen}
-      <polyline points="${strang(0)}" fill="none" stroke="var(--akzent)" stroke-width="12" stroke-linecap="round"/>
-      <g font-family="var(--mono)" font-size="15" fill="var(--leise)"><text x="${x0}" y="${H - 18}">5′</text><text x="${x1 - 16}" y="${H - 18}">3′</text></g></svg>`;
+      <polyline points="${strang(0)}" fill="none" stroke="var(--ink)" stroke-width="2.6"/>
+      <g font-family="var(--mono)" font-size="13" fill="var(--leise)"><text x="${x0}" y="${H - 18}">5′</text><text x="${x1 - 16}" y="${H - 18}">3′</text></g></svg>`;
   }
 
   function appIcon() {
@@ -977,7 +994,7 @@ So antwortest du:
     const liste = [...Z.projekte].sort((x, y) => String(y.geaendert).localeCompare(String(x.geaendert)));
     $("#seite").innerHTML = `
       <div class="seite-oben">
-        <div class="logo">${LOGO}<span>BioLabor</span></div>
+        <div class="logo"><i></i><span>BioLabor</span></div>
         <button class="knopf haupt" data-a="neues-projekt">${ICON.plus} Neues Projekt</button>
         <nav>
           <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${ICON.start} Start</button>
@@ -991,23 +1008,18 @@ So antwortest du:
       <div class="seite-unten">
         <div class="motor" id="motor"></div>
         <div class="leise">${Ablage.modus === "desktop" ? "Gespeichert in " + esc(Ablage.basis.split("/").slice(-2).join("/")) : "Nur für diese Sitzung"}</div>
-        <button class="nav ${a.art === "einstellungen" ? "an" : ""}" data-a="zeige" data-art="einstellungen">${ICON.einstellungen} Einstellungen</button>
+        <div class="unten-zeile"><button class="nav ${a.art === "einstellungen" ? "an" : ""}" data-a="zeige" data-art="einstellungen">${ICON.einstellungen} Einstellungen</button>
+          <button class="modus-knopf" id="modus-knopf" data-a="modus"></button></div>
       </div>`;
     renderMotor();
+    modusAnwenden();
   }
 
   function projektEintrag(p) {
     const offen = Z.ansicht.pid === p.id;
-    let h = `<button class="p-eintrag ${offen && Z.ansicht.art === "projekt" ? "an" : ""}" data-a="projekt" data-pid="${esc(p.id)}">
-      ${ICON.ordner}<span>${esc(p.name)}</span></button>`;
-    if (offen) {
-      const ts = threadsVon(p.id);
-      if (ts.length) {
-        h += `<div class="t-liste">${ts.map((t) => `<button class="t-eintrag ${Z.ansicht.tid === t.id ? "an" : ""}" data-a="thread" data-pid="${esc(p.id)}" data-tid="${esc(t.id)}">
-          <i class="punkt ${esc(t.status)}"></i><span>${esc(t.titel)}</span></button>`).join("")}</div>`;
-      }
-    }
-    return h;
+    const n = (p.threads || []).length;
+    return `<button class="p-eintrag ${offen ? "an" : ""}" data-a="projekt" data-pid="${esc(p.id)}">
+      ${ICON.ordner}<span>${esc(p.name)}</span>${n ? `<small class="leise">${n}</small>` : ""}</button>`;
   }
 
   function renderMotor() {
@@ -1031,14 +1043,56 @@ So antwortest du:
     const a = Z.ansicht;
     const haupt = $("#haupt");
     const menue = `<button class="knopf menue-knopf" data-a="menue" aria-label="Menü">${ICON.menue}</button>`;
-    if (a.art === "thread") return renderThread(a.pid, a.tid, menue);
+    if (["projekt", "thread", "koordinator"].includes(a.art) && a.pid) return renderProjektRahmen(a);
     let html = "";
     if (a.art === "beispiele") html = ansichtBeispiele();
-    else if (a.art === "projekt" && projekt(a.pid)) html = ansichtProjekt(a.pid);
     else if (a.art === "einstellungen") html = ansichtEinstellungen();
     else html = ansichtStart();
     haupt.innerHTML = menue + html;
-    if (a.art === "projekt") nachProjektRender(a.pid);
+  }
+
+  // Projekt: Rahmen mit Reitern oben (Übersicht, Analysen, KI-Koordinator)
+  function renderProjektRahmen(a) {
+    const haupt = $("#haupt");
+    const pid = a.pid;
+    if (!projekt(pid)) { Z.ansicht = { art: "start" }; return render(); }
+    let rahmen = $(".p-rahmen", haupt);
+    if (!rahmen || rahmen.dataset.pid !== pid) {
+      haupt.innerHTML = `<div class="p-rahmen" data-pid="${esc(pid)}"><div class="reiterleiste" id="reiter"></div><div id="p-inhalt"></div></div>`;
+    }
+    renderReiter();
+    const inhalt = $("#p-inhalt");
+    if (!Z.geladen[pid]) {
+      inhalt.dataset.art = "laden";
+      inhalt.innerHTML = `<div class="projekt"><div class="leer"><div class="dreh"></div><p>Projekt wird geöffnet …</p></div></div>`;
+      projektOeffnenDaten(pid).then(() => { if (Z.ansicht.pid === pid) render(); });
+      return;
+    }
+    if (a.art === "thread") return renderThread(pid, a.tid);
+    if (a.art === "koordinator") return renderKoordinator(pid);
+    inhalt.dataset.art = "projekt";
+    inhalt.innerHTML = ansichtProjekt(pid);
+    nachProjektRender(pid);
+  }
+
+  function renderReiter() {
+    const el = $("#reiter");
+    const a = Z.ansicht;
+    const p = projekt(a.pid);
+    if (!el || !p) return;
+    const pid = esc(p.id);
+    const ts = threadsVon(p.id);
+    el.innerHTML = `<button class="knopf still menue-knopf" data-a="menue" aria-label="Menü">${ICON.menue}</button>
+      <div class="reiter" role="tablist" aria-label="Bereiche des Projekts">
+        <button role="tab" class="reiter-knopf" aria-selected="${a.art === "projekt"}" data-a="projekt" data-pid="${pid}" title="Projekt-Übersicht: ${esc(p.name)}">${ICON.start}<span class="r-titel">Übersicht</span></button>
+        ${ts.map((t) => `<button role="tab" class="reiter-knopf" aria-selected="${a.art === "thread" && a.tid === t.id}" data-a="thread" data-pid="${pid}" data-tid="${esc(t.id)}" title="${esc(t.titel)} · ${esc(STATUS_TEXT[t.status] || t.status)}">
+          <i class="punkt ${esc(t.status)}"></i><span class="r-titel">${esc(t.titel)}</span></button>`).join("")}
+        <button class="reiter-plus" data-a="analyse-menue" data-pid="${pid}" aria-label="Analyse hinzufügen" title="Analyse hinzufügen">${ICON.plus}</button>
+      </div>
+      <button class="reiter-knopf koord-knopf" aria-selected="${a.art === "koordinator"}" data-a="koordinator" data-pid="${pid}">${ICON.ki}<span>KI-Koordinator</span></button>`;
+    const sel = $('.reiter [aria-selected="true"]', el);
+    if (sel) { const r = $(".reiter", el); const l = sel.offsetLeft, w = sel.offsetWidth;
+      if (l < r.scrollLeft || l + w > r.scrollLeft + r.clientWidth) r.scrollLeft = Math.max(0, l - 40); }
   }
 
   function hinweisBand() {
@@ -1145,15 +1199,27 @@ So antwortest du:
   }
 
   // ---------------------------------------------------------------- Projekt
+  function modul(id, titel, inhalt, extra = "") {
+    const st = Z.einst.module?.[id] || {};
+    return `<section class="modul ${st.weit ? "weit" : ""} ${st.zu ? "zu" : ""}" data-modul="${id}" aria-label="${esc(titel)}">
+      <div class="modul-kopf"><button class="modul-titel" data-a="modul-zu" data-modul="${id}" aria-expanded="${!st.zu}"><span class="pfeil">${ICON.pfeil}</span><h2>${esc(titel)}</h2></button>
+        <div class="aktionen">${extra}<button class="knopf still mini" data-a="modul-weit" data-modul="${id}" aria-label="${st.weit ? "Normale Breite" : "Volle Breite"}" title="${st.weit ? "Normale Breite" : "Volle Breite"}">${st.weit ? ICON.klein : ICON.gross}</button></div></div>
+      <div class="modul-inhalt">${inhalt}</div></section>`;
+  }
+
   function ansichtProjekt(pid) {
     const p = projekt(pid);
-    if (!Z.geladen[pid]) {
-      projektOeffnenDaten(pid).then(() => { if (Z.ansicht.pid === pid) render(); });
-      return `<div class="projekt"><div class="leer"><div class="dreh"></div><p>Projekt wird geöffnet …</p></div></div>`;
-    }
+    const daten = modul("daten", "Daten", `<div class="datenzone" id="p-daten" data-pid="${esc(pid)}"></div>
+        <input type="file" id="datei-wahl" multiple hidden accept=".fasta,.fa,.fna,.fas,.ffn,.faa,.txt,.gb,.gbk,.genbank,.embl,.seq,.json,.md">`,
+      `<button class="knopf mini" data-a="datei-waehlen">${ICON.hoch} Dateien</button>
+        <button class="knopf mini" data-a="einfuegen" data-pid="${esc(pid)}">${ICON.einfuegen} Einfügen</button>
+        <button class="knopf mini" data-a="ncbi" data-pid="${esc(pid)}">${ICON.netz} NCBI</button>`);
+    const analysen = modul("analysen", "Analysen", `<div id="p-threads"></div>`,
+      `<button class="knopf mini" data-a="analyse-menue" data-pid="${esc(pid)}">${ICON.plus} Analyse</button>`);
+    const koord = modul("koordinator", "KI-Koordinator", `<div class="koord-modul" id="p-koord"></div>`);
+    const reihe = threadsVon(pid).length ? [analysen, koord, daten] : [daten, koord, analysen];
     return `<div class="projekt">
       ${Ablage.modus === "desktop" ? "" : hinweisBand()}
-      <div class="pfad"><button data-a="zeige" data-art="start">Start</button><span>›</span><span>Projekt</span></div>
       <div class="p-kopf"><div style="flex:1 1 420px">
           <h1 contenteditable="true" spellcheck="false" data-a="titel" data-pid="${esc(pid)}" title="Zum Umbenennen klicken">${esc(p.name)}</h1>
           <p class="p-meta" id="p-meta"></p></div>
@@ -1163,31 +1229,28 @@ So antwortest du:
           <button class="knopf still gefahr" data-a="projekt-loeschen" data-pid="${esc(pid)}" aria-label="Projekt löschen">${ICON.muell}</button>
         </div></div>
       ${p.beschreibung ? `<p class="leise" style="max-width:75ch;margin:12px 0 0">${esc(kuerze(p.beschreibung, 420))}</p>` : ""}
-      <section class="bereich"><div class="bereich-kopf"><h2>Daten</h2>
-        <div class="aktionen"><button class="knopf mini" data-a="datei-waehlen">${ICON.hoch} Dateien</button>
-        <button class="knopf mini" data-a="einfuegen" data-pid="${esc(pid)}">${ICON.einfuegen} Einfügen</button>
-        <button class="knopf mini" data-a="ncbi" data-pid="${esc(pid)}">${ICON.netz} NCBI-Nummern</button></div></div>
-        <div class="datenzone" id="p-daten" data-pid="${esc(pid)}"></div>
-        <input type="file" id="datei-wahl" multiple hidden accept=".fasta,.fa,.fna,.fas,.ffn,.faa,.txt,.gb,.gbk,.genbank,.embl,.seq,.json,.md">
-      </section>
-      <section class="bereich"><div class="bereich-kopf"><h2>Analysen</h2>
-        <button class="knopf mini" data-a="analyse-menue" data-pid="${esc(pid)}">${ICON.plus} Analyse</button></div>
-        <div id="p-threads"></div></section>
-      <section class="chat" aria-label="Projekt-Chat">
-        <div class="chat-verlauf" id="p-chat-verlauf"></div>
-        ${KI.kann() ? `<div class="chips">${["Was zeigen die Ergebnisse insgesamt?", "Welche Analyse sollte ich als Nächstes machen?", "Erkläre mir die Daten in diesem Projekt."].map((c) =>
-          `<button class="chip" data-a="p-frage" data-pid="${esc(pid)}" data-text="${esc(c)}">${esc(c)}</button>`).join("")}</div>
-        <form class="eingabe" data-a="p-chat" data-pid="${esc(pid)}"><textarea rows="1" id="p-eingabe" placeholder="Frag die KI zu diesem Projekt oder bitte sie, eine Analyse zu starten …" aria-label="Frage an die KI"></textarea>
-          <button class="knopf haupt" type="submit" aria-label="Senden">${ICON.senden}</button></form>`
-          : `<p class="leise" style="padding:14px 18px;margin:0">${ICON.ki.replace("<svg", '<svg width="16" height="16"')} Die KI ist in dieser Ansicht nicht verfügbar. Die Analysen funktionieren trotzdem.</p>`}
-      </section></div>`;
+      <div class="module" id="module">${reihe.join("")}</div></div>`;
+  }
+
+  function renderKoordModul(pid) {
+    const el = $("#p-koord");
+    if (!el) return;
+    const p = projekt(pid);
+    if (!KI.kann()) {
+      el.innerHTML = `<p class="leise klein" style="margin:0">Die KI ist in dieser Ansicht nicht verfügbar. Die Analysen funktionieren trotzdem.</p>`;
+      return;
+    }
+    const letzte = [...(p.chat || [])].reverse().find((m) => m.rolle === "ki" && m.text && !m.laeuft);
+    el.innerHTML = (letzte
+      ? `<div class="leise klein" style="margin-bottom:4px">Zuletzt</div><div class="text">${md(kuerze(letzte.text, 420))}</div>`
+      : `<p class="klein" style="margin:0">Der Koordinator kennt alle Daten und Analysen dieses Projekts. Er führt dich durch die Ergebnisse, erklärt Zusammenhänge und startet auf Wunsch neue Analysen.</p>`) +
+      `<div class="chips">${["Wo fange ich an?", "Führe mich durch die Ergebnisse"].map((c) =>
+        `<button class="chip" data-a="p-frage" data-pid="${esc(pid)}" data-text="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+      <button class="knopf haupt" data-a="koordinator" data-pid="${esc(pid)}">${ICON.ki} Koordinator öffnen</button>`;
   }
 
   function nachProjektRender(pid) {
     renderProjektTeile(pid);
-    renderProjektChat(pid);
-    const ein = $("#p-eingabe");
-    if (ein) { ein.value = Z.entwurf["p:" + pid] || ""; groesse(ein); }
   }
 
   function renderProjektTeile(pid) {
@@ -1249,6 +1312,11 @@ So antwortest du:
     }
     daten.innerHTML = h;
 
+    const m = $("#module");
+    const soll = threadsVon(pid).length ? ["analysen", "koordinator", "daten"] : ["daten", "koordinator", "analysen"];
+    if (m && [...m.children].map((x) => x.dataset.modul).join() !== soll.join()) soll.forEach((id) => m.appendChild($(`[data-modul=${id}]`, m)));
+    renderKoordModul(pid);
+    renderReiter();
     const raster = $("#p-threads");
     const ts = threadsVon(pid);
     raster.innerHTML = ts.length ? `<div class="thread-raster">${ts.map(threadKarte).join("")}</div>`
@@ -1304,7 +1372,9 @@ So antwortest du:
   function nachrichtHtml(m, id = "") {
     if (m.rolle === "du") return `<div class="nachricht du"><div class="text">${esc(m.text)}</div></div>`;
     const werkzeuge = (m.werkzeuge || []).map((w) => `<div class="werkzeug">${ICON.regler.replace("<svg", '<svg width="13" height="13"')} ${esc(w)}</div>`).join("");
-    return `<div class="nachricht ki"><div class="wer">KI</div>${werkzeuge}<div class="text ${m.laeuft ? "tippen" : ""}" ${id ? `id="${id}"` : ""}>${m.text ? md(m.text) : m.laeuft ? "" : ""}</div></div>`;
+    const links = (m.links || []).filter((l) => !l.tid || threadVon(l.pid, l.tid)).map((l) =>
+      `<button class="chip" data-a="${l.tid ? "thread" : "projekt"}" data-pid="${esc(l.pid)}" ${l.tid ? `data-tid="${esc(l.tid)}"` : ""}>${ICON.weg} ${esc(l.titel)} öffnen</button>`).join("");
+    return `<div class="nachricht ki"><div class="wer">KI-Koordinator</div>${werkzeuge}<div class="text ${m.laeuft ? "tippen" : ""}" ${id ? `id="${id}"` : ""}>${m.text ? md(m.text) : ""}</div>${links ? `<div class="links">${links}</div>` : ""}</div>`;
   }
 
   function renderProjektChat(pid) {
@@ -1312,7 +1382,8 @@ So antwortest du:
     if (!el || Z.ansicht.pid !== pid) return;
     const p = projekt(pid);
     const chat = p.chat || [];
-    el.innerHTML = chat.map((m, i) => nachrichtHtml(m, i === chat.length - 1 ? "p-letzte" : "")).join("");
+    el.innerHTML = chat.length ? chat.map((m, i) => nachrichtHtml(m, i === chat.length - 1 ? "p-letzte" : "")).join("")
+      : `<div class="koord-leer">Frag zum Beispiel, womit du anfangen sollst. Der Koordinator liest die Ergebnisse und zeigt dir, welche Analyse du als Nächstes öffnen kannst.</div>`;
     el.scrollTop = el.scrollHeight;
     const knopf = $("form[data-a=p-chat] button[type=submit]");
     if (knopf) {
@@ -1326,23 +1397,20 @@ So antwortest du:
   }
 
   // ---------------------------------------------------------------- Thread
-  function renderThread(pid, tid, menue) {
-    const p = projekt(pid);
-    const haupt = $("#haupt");
-    if (!p) { Z.ansicht = { art: "start" }; return render(); }
-    if (!Z.geladen[pid]) {
-      haupt.innerHTML = menue + `<div class="projekt"><div class="leer"><div class="dreh"></div><p>Wird geöffnet …</p></div></div>`;
-      projektOeffnenDaten(pid).then(() => { if (Z.ansicht.tid === tid) render(); });
-      return;
-    }
+  function renderThread(pid, tid) {
+    const inhalt = $("#p-inhalt");
     const t = threadVon(pid, tid);
     if (!t) { Z.ansicht = { art: "projekt", pid }; return render(); }
-    let huelle = $(".t-ansicht", haupt);
+    let huelle = $(".t-ansicht", inhalt);
     if (!huelle || huelle.dataset.tid !== tid) {
-      haupt.innerHTML = menue + `<div class="t-ansicht" data-tid="${esc(tid)}">
+      inhalt.dataset.art = "thread";
+      inhalt.innerHTML = `<div class="t-ansicht ${Z.einst.kiZu ? "ki-zu" : ""}" data-tid="${esc(tid)}">
         <div class="t-inhalt"><div id="t-kopf"></div><div id="t-ergebnis"></div></div>
+        <div class="griff" data-var="--k" data-seite="rechts" data-min="300" data-max="680" role="separator" aria-orientation="vertical" aria-label="Breite der KI-Spalte" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
         <aside class="ki-leiste" id="ki-leiste" aria-label="KI-Assistent">
-          <div class="ki-kopf"><b>${ICON.ki} KI-Assistent</b><button class="knopf still mini" data-a="ki-zu" aria-label="KI-Leiste schließen">${ICON.zu}</button></div>
+          <div class="ki-kopf"><b>${ICON.ki} KI zu dieser Analyse</b><div class="aktionen">
+            <button class="knopf still mini" data-a="koordinator" data-pid="${esc(pid)}" title="Zum KI-Koordinator des Projekts">Koordinator</button>
+            <button class="knopf still mini" data-a="ki-zu" aria-label="KI-Spalte einklappen" title="Einklappen">${ICON.zu}</button></div></div>
           <div class="ki-verlauf" id="ki-verlauf"></div>
           <div class="ki-fuss">${KI.kann() ? `<div class="chips">${["Was bedeutet das Ergebnis?", "Wie sicher ist das?", "Erkläre die Methode", "Was als Nächstes?"].map((c) =>
             `<button class="chip" data-a="t-frage" data-text="${esc(c)}">${esc(c)}</button>`).join("")}</div>
@@ -1360,6 +1428,7 @@ So antwortest du:
     if (erg.dataset.schluessel !== schluessel) {
       erg.dataset.schluessel = schluessel;
       erg.innerHTML = threadErgebnisHtml(pid, t);
+      abschnitteBauen(erg, t);
       if (t.ergebnis?.viewer?.length && t.status !== "laeuft") zeichne3D(erg, t.ergebnis.viewer);
     }
     renderKi(pid, tid);
@@ -1370,8 +1439,7 @@ So antwortest du:
     const el = $("#t-kopf");
     if (!el) return;
     const e = t.ergebnis;
-    el.innerHTML = `<div class="pfad"><button data-a="projekt" data-pid="${esc(pid)}">${esc(p.name)}</button><span>›</span><span>${esc(t.titel)}</span></div>
-      <div class="t-kopf"><div><h1><span class="t-icon">${TYP[t.typ].icon}</span>${esc(t.titel)}</h1>
+    el.innerHTML = `<div class="t-kopf"><div><h1><span class="t-icon">${TYP[t.typ].icon}</span>${esc(t.titel)}</h1>
         <div class="t-status" style="margin-top:8px"><i class="punkt ${esc(t.status)}"></i>${esc(STATUS_TEXT[t.status] || t.status)}${e && t.status !== "laeuft" ? ` · ${esc(seit(e.zeit))} · Rechenzeit ${String(e.dauer).replace(".", ",")} s` : ""}${t.status === "veraltet" ? " · neu berechnen empfohlen" : ""}</div></div>
         <div class="aktionen">
           <button class="knopf" data-a="neu-rechnen" ${["laeuft", "wartet"].includes(t.status) ? "disabled" : ""}>${ICON.neu} Neu berechnen</button>
@@ -1399,6 +1467,104 @@ So antwortest du:
       if (t.ergebnis.dateien?.length) h += `<p class="leise klein" style="margin-top:14px">Ergebnisdateien${Ablage.modus === "desktop" ? "" : " (in der installierten App gespeichert)"}: ${esc(t.ergebnis.dateien.join(", "))}</p>`;
     }
     return h;
+  }
+
+  // Ergebnis in einklappbare Abschnitte gliedern: je Überschrift einer, sonst nach Art des Blocks
+  const BLOCK_TITEL = { kette: "Sequenz", abb: "Abbildung", tabelle: "Tabelle", kacheln: "Kennzahlen", details: "Details", viewer: "3D-Ansicht" };
+  function blockArt(k) {
+    if (k.nodeType !== 1) return null;
+    const c = k.classList;
+    if (c.contains("kette")) return "kette";
+    if (c.contains("abb")) return "abb";
+    if (c.contains("tabelle-huelle")) return "tabelle";
+    if (c.contains("kacheln")) return "kacheln";
+    if (c.contains("viewer3d")) return "viewer";
+    if (k.nodeName === "DETAILS") return "details";
+    return null;
+  }
+  function abschnitteBauen(erg, t) {
+    const box = $(".ergebnis", erg);
+    if (!box) return;
+    const teile = [];
+    let ziel = null;
+    for (const k of [...box.childNodes]) {
+      if (k.nodeType === 3 && !k.textContent.trim()) { (ziel?.knoten || []).push(k); continue; }
+      if (k.nodeName === "H3") { ziel = { titel: k.textContent.trim(), auto: false, arten: new Set(), knoten: [] }; teile.push(ziel); continue; }
+      const art = blockArt(k);
+      const neu = !ziel || (art && (ziel.auto ? ziel.art && ziel.art !== art : ziel.arten.has(art)));
+      if (neu) { ziel = { titel: art ? BLOCK_TITEL[art] : "Überblick", auto: true, art, arten: new Set(), knoten: [] }; teile.push(ziel); }
+      if (art) { ziel.arten.add(art); if (ziel.auto && !ziel.art) ziel.art = art; }
+      ziel.knoten.push(k);
+    }
+    if (teile.length < 2) return;
+    const zaehler = {};
+    const frag = document.createDocumentFragment();
+    for (const teil of teile) {
+      zaehler[teil.titel] = (zaehler[teil.titel] || 0) + 1;
+      const key = `${t.typ}|${teil.titel}|${zaehler[teil.titel]}`;
+      const zu = (Z.einst.zu || []).includes(key);
+      const sek = document.createElement("section");
+      sek.className = "abschnitt" + (zu ? " zu" : "");
+      sek.dataset.key = key;
+      sek.innerHTML = `<button class="abschnitt-kopf" data-a="abschnitt" aria-expanded="${!zu}"><span class="pfeil">${ICON.pfeil}</span><h3></h3></button><div class="abschnitt-inhalt"></div>`;
+      $("h3", sek).textContent = teil.titel;
+      $(".abschnitt-inhalt", sek).append(...teil.knoten);
+      frag.appendChild(sek);
+    }
+    box.replaceChildren(frag);
+  }
+
+  function renderKoordinator(pid) {
+    const inhalt = $("#p-inhalt");
+    const p = projekt(pid);
+    if (inhalt.dataset.art !== "koordinator" || !$(".koord", inhalt)) {
+      inhalt.dataset.art = "koordinator";
+      inhalt.innerHTML = `<div class="koord">
+        <aside class="wegweiser" id="wegweiser" aria-label="Module und Analysen"></aside>
+        <section class="koord-chat" aria-label="KI-Koordinator">
+          <div class="koord-kopf"><h1>KI-Koordinator</h1>
+            <p class="leise">Kennt alle Daten und Analysen von „${esc(p.name)}“. Er führt dich durch die Module, erklärt Zusammenhänge und startet auf Wunsch neue Analysen.</p></div>
+          <div class="chat-verlauf" id="p-chat-verlauf"></div>
+          ${KI.kann() ? `<div class="chips">${["Wo fange ich an?", "Führe mich durch die Ergebnisse", "Was zeigen die Ergebnisse insgesamt?", "Welche Analyse fehlt noch?"].map((c) =>
+            `<button class="chip" data-a="p-frage" data-pid="${esc(pid)}" data-text="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+          <form class="eingabe" data-a="p-chat" data-pid="${esc(pid)}"><textarea rows="1" id="p-eingabe" placeholder="Frag den Koordinator oder bitte ihn, eine Analyse zu starten …" aria-label="Frage an den KI-Koordinator"></textarea>
+            <button class="knopf haupt" type="submit" aria-label="Senden">${ICON.senden}</button></form>`
+            : `<p class="leise" style="padding:14px 0">Die KI ist in dieser Ansicht nicht verfügbar. Die Analysen funktionieren trotzdem.</p>`}
+        </section></div>`;
+      const ein = $("#p-eingabe");
+      if (ein) { ein.value = Z.entwurf["p:" + pid] || ""; groesse(ein); }
+    }
+    renderWegweiser(pid);
+    renderProjektChat(pid);
+  }
+
+  function renderWegweiser(pid) {
+    const el = $("#wegweiser");
+    if (!el) return;
+    const pr = Z.profil[pid];
+    const ts = threadsVon(pid);
+    el.innerHTML = `<div class="seite-titel">Projekt</div>
+      <button class="weg" data-a="projekt" data-pid="${esc(pid)}"><span class="zeile1">${ICON.start.replace("<svg", '<svg width="15" height="15"')} Übersicht</span>
+        <span class="zeile2">${pr ? `${pr.dna.length} DNA · ${pr.proteine.length} Protein(e)` : "Daten und Module"}</span></button>
+      <div class="seite-titel">Analysen</div>
+      ${ts.map((t) => `<button class="weg" data-a="thread" data-pid="${esc(pid)}" data-tid="${esc(t.id)}">
+        <span class="zeile1"><i class="punkt ${esc(t.status)}"></i>${esc(t.titel)}</span>
+        <span class="zeile2">${esc((t.ergebnis?.kennzahlen || []).slice(0, 2).map((k) => `${k.name} ${k.wert}`).join(" · ") || STATUS_TEXT[t.status] || "")}</span></button>`).join("") ||
+        '<p class="leise klein" style="padding:0 10px">Noch keine Analysen.</p>'}
+      <button class="weg" data-a="analyse-menue" data-pid="${esc(pid)}"><span class="zeile1 leise">${ICON.plus.replace("<svg", '<svg width="15" height="15"')} Analyse hinzufügen</span></button>`;
+  }
+
+  function kiAuf() {
+    const h = $(".t-ansicht");
+    if (!h) return;
+    if (window.innerWidth <= 1180) h.classList.add("ki-offen");
+    else if (Z.einst.kiZu) { Z.einst.kiZu = false; h.classList.remove("ki-zu"); einstSpeichern(); }
+  }
+  function kiZu() {
+    const h = $(".t-ansicht");
+    if (!h) return;
+    if (window.innerWidth <= 1180) h.classList.remove("ki-offen");
+    else { Z.einst.kiZu = true; h.classList.add("ki-zu"); einstSpeichern(); }
   }
 
   function renderKi(pid, tid) {
@@ -1441,8 +1607,11 @@ So antwortest du:
   // Nur das Nötige neu zeichnen, wenn sich ein Thread ändert
   function aktualisiere(pid, tid) {
     const a = Z.ansicht;
-    if (a.art === "projekt" && a.pid === pid) renderProjektTeile(pid);
-    else if (a.art === "thread" && a.tid === tid) renderHaupt();
+    if (a.pid === pid) {
+      if (a.art === "projekt") renderProjektTeile(pid);
+      else if (a.art === "thread" && a.tid === tid) renderHaupt();
+      else { renderReiter(); if (a.art === "koordinator") renderWegweiser(pid); }
+    }
     renderSeite();
   }
 
@@ -1715,9 +1884,40 @@ So antwortest du:
         case "einordnen": await einordnen(pid, tid); break;
         case "ki-stopp": threadVon(pid, tid)?.laufendeKi?.abort(); break;
         case "t-frage": await threadChat(pid, tid, el.dataset.text); break;
-        case "p-frage": await projektChat(pid, el.dataset.text); break;
-        case "ki-auf": $(".t-ansicht")?.classList.add("ki-offen"); break;
-        case "ki-zu": $(".t-ansicht")?.classList.remove("ki-offen"); break;
+        case "p-frage":
+          if (Z.ansicht.art !== "koordinator") zeige({ art: "koordinator", pid });
+          await projektChat(pid, el.dataset.text);
+          break;
+        case "koordinator": zeige({ art: "koordinator", pid: el.dataset.pid || pid }); break;
+        case "ki-auf": kiAuf(); break;
+        case "ki-zu": kiZu(); break;
+        case "modus": modusWechseln(); break;
+        case "modul-zu": case "modul-weit": {
+          const id = el.dataset.modul;
+          const st = (Z.einst.module[id] ||= {});
+          const sek = el.closest(".modul");
+          if (a === "modul-zu") { st.zu = !st.zu; sek.classList.toggle("zu", st.zu); el.setAttribute("aria-expanded", String(!st.zu)); }
+          else {
+            st.weit = !st.weit; sek.classList.toggle("weit", st.weit);
+            el.innerHTML = st.weit ? ICON.klein : ICON.gross;
+            el.title = st.weit ? "Normale Breite" : "Volle Breite"; el.setAttribute("aria-label", el.title);
+          }
+          einstSpeichern();
+          break;
+        }
+        case "abschnitt": {
+          const sek = el.closest(".abschnitt");
+          const zu = !sek.classList.contains("zu");
+          sek.classList.toggle("zu", zu);
+          el.setAttribute("aria-expanded", String(!zu));
+          const liste = new Set(Z.einst.zu || []);
+          if (zu) liste.add(sek.dataset.key); else liste.delete(sek.dataset.key);
+          Z.einst.zu = [...liste].slice(-300);
+          einstSpeichern();
+          const t = threadVon(pid, tid);
+          if (!zu && $(".viewer3d", sek) && t?.ergebnis?.viewer) zeichne3D(sek, t.ergebnis.viewer);
+          break;
+        }
         case "motor-neu": await Motor.start(); break;
         case "rechte": {
           const r = await Z.desktop.permissions.request(["full-access"]);
@@ -1883,13 +2083,82 @@ So antwortest du:
       erklaerKnopf.onmousedown = (e) => e.preventDefault();
       erklaerKnopf.onclick = () => {
         erklaerKnopf.remove(); erklaerKnopf = null;
-        $(".t-ansicht")?.classList.add("ki-offen");
+        kiAuf();
         threadChat(Z.ansicht.pid, Z.ansicht.tid, `Erkläre „${text}“ im Zusammenhang dieses Ergebnisses.`);
       };
       document.body.appendChild(erklaerKnopf);
     }, 10);
   });
   $("#haupt").addEventListener("scroll", () => { erklaerKnopf?.remove(); erklaerKnopf = null; }, { passive: true });
+
+  // ================================================================ Hell/Dunkel und Breiten
+  const systemDunkel = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  const istDunkel = () => (Z.einst.thema || (systemDunkel() ? "dark" : "light")) === "dark";
+  function modusAnwenden() {
+    const wurzel = document.documentElement;
+    if (Z.einst.thema) wurzel.dataset.modus = Z.einst.thema; else delete wurzel.dataset.modus;
+    const k = $("#modus-knopf");
+    if (k) {
+      const d = istDunkel();
+      k.innerHTML = d ? ICON.sonne : ICON.mond;
+      k.setAttribute("aria-label", d ? "Hellen Modus einschalten" : "Dunklen Modus einschalten");
+      k.title = k.getAttribute("aria-label");
+    }
+  }
+  function modusWechseln() {
+    Z.einst.thema = istDunkel() ? "light" : "dark";
+    try { localStorage.setItem("biolabor-modus", Z.einst.thema); } catch (_) { /* egal */ }
+    modusAnwenden();
+    einstSpeichern();
+  }
+  window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", modusAnwenden);
+
+  function breitenAnwenden() {
+    for (const [v, px] of Object.entries(Z.einst.breiten || {})) document.documentElement.style.setProperty(v, px + "px");
+  }
+  function breiteSetzen(g, px) {
+    const v = g.dataset.var;
+    px = Math.round(Math.max(+g.dataset.min, Math.min(+g.dataset.max, px)));
+    document.documentElement.style.setProperty(v, px + "px");
+    (Z.einst.breiten ||= {})[v] = px;
+    g.setAttribute("aria-valuenow", String(px));
+  }
+  const breiteJetzt = (v) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(v)) || 300;
+  document.addEventListener("pointerdown", (ev) => {
+    const g = ev.target.closest?.(".griff");
+    if (!g || ev.button !== 0) return;
+    ev.preventDefault();
+    g.setPointerCapture?.(ev.pointerId);
+    g.classList.add("zieht");
+    document.body.classList.add("zieht-gerade");
+    const bewegen = (e) => breiteSetzen(g, g.dataset.seite === "rechts" ? window.innerWidth - e.clientX : e.clientX - $("#app").getBoundingClientRect().left);
+    const ende = () => {
+      g.classList.remove("zieht");
+      document.body.classList.remove("zieht-gerade");
+      g.removeEventListener("pointermove", bewegen);
+      g.removeEventListener("pointerup", ende);
+      g.removeEventListener("pointercancel", ende);
+      einstSpeichern();
+    };
+    g.addEventListener("pointermove", bewegen);
+    g.addEventListener("pointerup", ende);
+    g.addEventListener("pointercancel", ende);
+  });
+  document.addEventListener("dblclick", (ev) => {
+    const g = ev.target.closest?.(".griff");
+    if (!g) return;
+    delete Z.einst.breiten[g.dataset.var];
+    document.documentElement.style.removeProperty(g.dataset.var);
+    einstSpeichern();
+  });
+  document.addEventListener("keydown", (ev) => {
+    const g = ev.target.closest?.(".griff");
+    if (!g || !["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+    ev.preventDefault();
+    const schritt = (ev.key === "ArrowRight" ? 16 : -16) * (g.dataset.seite === "rechts" ? -1 : 1);
+    breiteSetzen(g, breiteJetzt(g.dataset.var) + schritt);
+    einstSpeichern();
+  });
 
   // ================================================================ Start
   async function fensterEinrichten() {
@@ -1906,6 +2175,8 @@ So antwortest du:
   }
 
   async function start() {
+    try { Z.einst.thema = localStorage.getItem("biolabor-modus") || null; } catch (_) { /* egal */ }
+    modusAnwenden();
     let desktopFertig = null;
     Z.desktopBereit = new Promise((r) => { desktopFertig = r; });
     render();
