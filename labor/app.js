@@ -85,10 +85,12 @@
       methode: "Translation des Gens (längster ORF ab ATG), Protein-Alignment mit BLOSUM62 (Lücken 11/1 wie BLASTP), Identität und Ähnlichkeit (BLOSUM62 > 0), Kennzahlen wie ProtParam: Masse, isoelektrischer Punkt, Ladung bei pH 7,4, GRAVY, Instabilitätsindex, aliphatischer Index." },
     struktur: { titel: "3D-Struktur", icon: Deko.sprite("wuerfel", 2),
       methode: "Passende Struktur aus der PDB (Sequenzsuche bei RCSB) oder AlphaFold-Modell; Zuordnung des Proteins zu einer Kette; relative Lösungsmittel-Zugänglichkeit (Shrake-Rupley); Liganden-Kontakte bis 4 Å; bekannte Stellen und Varianten aus UniProt; Lage der Unterschiede zwischen den Proteinen des Projekts." },
+    primer: { titel: "Primer & Klonierung", icon: Deko.sprite("vergleich", 2),
+      methode: "PCR-Primer für einen Zielbereich (längster ORF, falls nicht anders eingestellt): Schmelztemperatur nach dem Nächste-Nachbarn-Modell (SantaLucia 1998, Salzkorrektur mit Magnesium als einwertigem Äquivalent nach von Ahsen 2001), GC-Gehalt, GC-Klammer am 3'-Ende, Haarnadeln und Dimere als Zahl zusammenhängender Basenpaarungen, Bindestellen mit höchstens einer Fehlpaarung in den Sequenzen des Projekts; dazu eine Restriktionskarte aus 49 Enzymen und die Enzyme, die im Amplikon nicht schneiden." },
     stammbaum: { titel: "Stammbaum", icon: Deko.sprite("baum", 2),
       methode: "Distanzen: Jukes-Cantor aus den paarweisen Alignments oder alignment-freie k-mer-Distanz (Mash) bei langen Sequenzen (bei reinen Proteinprojekten Poisson-korrigierte p-Distanz); Bäume mit UPGMA und Neighbor-Joining (bewurzelt mit Außengruppe, falls angegeben)." },
   };
-  const TYP_REIHE = ["uebersicht", "alignment", "varianten", "protein", "struktur", "stammbaum"];
+  const TYP_REIHE = ["uebersicht", "alignment", "varianten", "protein", "struktur", "primer", "stammbaum"];
   const STATUS_TEXT = { wartet: "wartet", laeuft: "rechnet …", fertig: "fertig", fehler: "Fehler", netz: "braucht Internet", veraltet: "Daten geändert" };
 
   // ================================================================ Zustand
@@ -857,7 +859,7 @@ So antwortest du:
           if (!t) throw new Error("Keine solche Analyse im Projekt. Mit analyse_starten kannst du sie anlegen.");
           return { pid, tid: t.id, titel: t.titel, status: t.status };
         } },
-      { name: "analyse_starten", description: "Startet eine neue Analyse in diesem Projekt (öffnet einen Thread). typ: uebersicht | alignment | varianten | protein | struktur | stammbaum. einstellungen optional, z. B. {\"REFERENZ\": \"Name\"}, {\"AUSSENGRUPPE\": [\"Name\"]}, {\"STRUKTUR\": \"4HHB\"}, {\"UNIPROT\": \"P68871\"}, {\"ORF_MIN_AMINOSAEUREN\": 50}, {\"NUR_CDS\": true}. Nur starten, wenn die Person das möchte.",
+      { name: "analyse_starten", description: "Startet eine neue Analyse in diesem Projekt (öffnet einen Thread). typ: uebersicht | alignment | varianten | protein | struktur | primer | stammbaum. einstellungen optional, z. B. {\"REFERENZ\": \"Name\"}, {\"AUSSENGRUPPE\": [\"Name\"]}, {\"STRUKTUR\": \"4HHB\"}, {\"UNIPROT\": \"P68871\"}, {\"ORF_MIN_AMINOSAEUREN\": 50}, {\"NUR_CDS\": true}. Nur starten, wenn die Person das möchte.",
         inputSchema: { type: "object", properties: { typ: { type: "string", enum: TYP_REIHE }, einstellungen: { type: "object" }, titel: { type: "string" } }, required: ["typ"] },
         execute: async ({ typ, einstellungen = {}, titel }) => {
           if (!TYP[typ]) throw new Error("Unbekannter Typ");
@@ -1701,6 +1703,18 @@ So antwortest du:
     varianten: [["REFERENZ", "Referenz", "name"], ["MIN_IDENTITAET_VARIANTEN", "Mindest-Identität zur Referenz (%)", "zahl"], ["CDS", "Gen in der Referenz (Start–Ende, leer = automatisch)", "bereich"], ["NUR_CDS", "Nur die Gene (CDS) vergleichen", "schalter"]],
     protein: [["REFERENZ", "Referenzprotein", "name"]],
     struktur: [["STRUKTUR", "Struktur: PDB-ID (z. B. 4HHB) oder UniProt-Nummer für AlphaFold; leer = automatisch suchen", "text"], ["UNIPROT", "UniProt-Nummer für bekannte Stellen (leer = aus der PDB)", "text"], ["REFERENZ", "Protein, das gezeigt wird", "name"]],
+    primer: [["ZIEL", "Sequenz, für die Primer entworfen werden", "name"],
+      ["BEREICH", "Zielbereich (Start–Ende, leer = längster ORF)", "bereich"],
+      ["SPIEL", "Spielraum um den Zielbereich (bp)", "zahl"],
+      ["PRIMER_MIN", "Kürzester Primer (nt)", "zahl"], ["PRIMER_MAX", "Längster Primer (nt)", "zahl"],
+      ["TM_MIN", "Tm mindestens (°C)", "zahl"], ["TM_MAX", "Tm höchstens (°C)", "zahl"],
+      ["TM_UNTERSCHIED", "Erlaubter Tm-Unterschied im Paar (°C)", "zahl"],
+      ["GC_MIN", "GC mindestens (%)", "zahl"], ["GC_MAX", "GC höchstens (%)", "zahl"],
+      ["PRODUKT_MIN", "Produkt mindestens (bp, 0 = automatisch)", "zahl"],
+      ["PRODUKT_MAX", "Produkt höchstens (bp, 0 = automatisch)", "zahl"],
+      ["PAARE", "Wie viele Paare vorgeschlagen werden", "zahl"],
+      ["ENZYM_VORWAERTS", "Schnittstelle an den Vorwärts-Primer (Enzymname, z. B. EcoRI)", "text"],
+      ["ENZYM_RUECKWAERTS", "Schnittstelle an den Rückwärts-Primer (z. B. BamHI)", "text"]],
     stammbaum: [["AUSSENGRUPPE", "Außengruppe (für Neighbor-Joining)", "namen"], ["NUR_CDS", "Nur die Gene (CDS) vergleichen", "schalter"], ["KMER_K", "k für die k-mer-Distanz (leer = automatisch)", "zahl"]],
   };
 

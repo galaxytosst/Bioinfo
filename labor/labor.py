@@ -32,6 +32,7 @@ TYPEN = {
     "protein": {"titel": "Proteine", "schritte": "protein"},
     "struktur": {"titel": "3D-Struktur", "schritte": "struktur"},
     "stammbaum": {"titel": "Stammbaum", "schritte": "stammbaum"},
+    "primer": {"titel": "Primer & Klonierung", "schritte": "primer"},
 }
 TEXT_ENDUNGEN = (".csv", ".txt", ".fasta", ".nwk", ".pdb", ".tsv", ".html")
 
@@ -549,6 +550,10 @@ def plane(pid):
         if E["STRUKTUR"] or E["UNIPROT"] or laenge <= 1500:
             dazu("struktur", ("Struktur " + str(E["STRUKTUR"]) + " ist im Projekt eingestellt") if E["STRUKTUR"]
                  else f"Protein mit {laenge} Aminosäuren: passende 3D-Struktur in der PDB suchen", netz=True)
+    if dna:
+        kurz = [x for x in dna if x["laenge"] <= 300_000]
+        if kurz:
+            dazu("primer", f"{len(kurz)} DNA-Sequenz(en): PCR-Primer für ein Ziel entwerfen und Restriktionskarte zeichnen")
     if len(dna) >= 3:
         dazu("stammbaum", f"{len(dna)} Sequenzen: Verwandtschaft als Stammbaum (UPGMA und Neighbor-Joining)")
     elif len(prot) >= 3 and not dna:
@@ -690,6 +695,15 @@ def _kennzahlen(typ, R):
                 k.append(("Bindestellen", len(T["bindestellen"])))
         else:
             k = [("Struktur", "keine")]
+    elif typ == "primer":
+        paare = R.get("paare") or []
+        if paare:
+            b = paare[0]
+            k = [("Paare", len(paare)), ("Produkt", f"{b['produkt']:,} bp".replace(",", ".")),
+                 ("Tm", f"{b['f']['tm']:.1f} / {b['r']['tm']:.1f} °C".replace(".", ",")),
+                 ("Einzelschneider", len(R.get("einzelschneider") or []))]
+        else:
+            k = [("Paare", 0)]
     elif typ == "stammbaum":
         T = R.get("baum")
         k = [("Blätter", len((T or {}).get("distanzen", {}))), ("Methode", "Alignment" if T and
@@ -716,6 +730,193 @@ def _dateien(ordner, max_bytes=8_000_000):
     return liste
 
 
+# ======================================================================
+# Primer-Design und Restriktionskarte
+# ======================================================================
+
+def _primer_einstellungen(einstellungen_json):
+    import primer as pm
+    roh = json.loads(einstellungen_json or "{}")
+    E = {}
+    for k, v in roh.items():
+        if k not in pm.STANDARD or v in (None, ""):
+            continue
+        if k == "BEREICH" and isinstance(v, (list, tuple)) and len(v) == 2:
+            E[k] = [int(v[0]), int(v[1])]
+        elif k in ("PRIMER_MIN", "PRIMER_MAX", "SPIEL", "PRODUKT_MIN", "PRODUKT_MAX", "PAARE"):
+            E[k] = int(v)
+        elif k in ("TM_MIN", "TM_MAX", "TM_UNTERSCHIED", "GC_MIN", "GC_MAX"):
+            E[k] = float(v)
+        else:
+            E[k] = v
+    return E
+
+
+def _primer_analyse(daten, aus, einstellungen_json, proteine):
+    """Entwirft Primer für eine Sequenz des Projekts und baut die Restriktionskarte."""
+    import primer as pm
+    from werkzeuge import lese_ordner
+    sequenzen, _herkunft = lese_ordner(daten)
+    sequenzen = {n: s for n, s in sequenzen.items() if s and art_der_sequenz(s) == "dna"}
+    if not sequenzen:
+        return {"name": "", "laenge": 0, "paare": [], "namen": [], "einstellungen": {},
+                "warnungen": ["Im Projekt ist keine DNA-Sequenz. Primer lassen sich nur für DNA entwerfen."],
+                "text": "Keine DNA-Sequenz vorhanden."}
+    E = _primer_einstellungen(einstellungen_json)
+    namen = list(sequenzen)
+    ziel = E.get("ZIEL") if E.get("ZIEL") in sequenzen else namen[0]
+    andere = {n: s for n, s in sequenzen.items() if n != ziel}
+    R = pm.entwirf_primer(sequenzen[ziel], E, weitere_sequenzen=andere, name=ziel)
+    R["namen"] = namen
+    R["text"] = pm.text_bericht(R)
+    R["einstellungen"] = {k: v for k, v in R.get("einstellungen", {}).items() if v not in (None, "")}
+    R["einstellungen"]["ZIEL"] = ziel
+    # Dateien zum Mitnehmen
+    if R.get("paare"):
+        zeilen = ["Paar;Richtung;Sequenz 5'->3';Laenge;Tm (C);GC (%);Position;Produkt (bp)"]
+        for i, p in enumerate(R["paare"], 1):
+            for rolle, kurz in (("f", "vorwaerts"), ("r", "rueckwaerts")):
+                x = p[rolle]
+                zeilen.append(f"{i};{kurz};{x['seq']};{x['laenge']};{x['tm']:.1f};{x['gc']:.0f};"
+                              f"{x['von']}-{x['bis']};{p['produkt']}")
+        with open(os.path.join(aus, "primer.csv"), "w", encoding="utf-8") as f:
+            f.write("\n".join(zeilen) + "\n")
+        with open(os.path.join(aus, "amplikon.fasta"), "w", encoding="utf-8") as f:
+            f.write(f">{ziel}_Amplikon_{R['paare'][0]['f']['von']}-{R['paare'][0]['r']['bis']}\n")
+            amp = R.get("amplikon", "")
+            for i in range(0, len(amp), 70):
+                f.write(amp[i:i + 70] + "\n")
+    if R.get("schnittstellen"):
+        zeilen = ["Enzym;Erkennungsstelle;Schnitte;Positionen"]
+        import primer as pm2
+        for name, pos in sorted(R["schnittstellen"].items()):
+            zeilen.append(f"{name};{pm2.ENZYME[name][0]};{len(pos)};" + " ".join(str(x) for x in pos[:200]))
+        with open(os.path.join(aus, "restriktionskarte.csv"), "w", encoding="utf-8") as f:
+            f.write("\n".join(zeilen) + "\n")
+    return R
+
+
+def _primer_karte_svg(R, breite=760, hoehe=92):
+    """Einfache Karte: Sequenz als Balken, Zielbereich, Amplikon und Einzelschneider."""
+    from bericht import _e
+    L = max(1, R.get("laenge", 1))
+    x = lambda p: 10 + (breite - 20) * min(max(p, 0), L) / L
+    t = [f'<svg class="primer-karte" viewBox="0 0 {breite} {hoehe}" width="100%" height="{hoehe}" role="img" '
+         f'aria-label="Karte der Sequenz mit Zielbereich und Schnittstellen">']
+    t.append(f'<rect x="10" y="44" width="{breite - 20}" height="8" rx="4" fill="currentColor" opacity="0.18"/>')
+    z = R.get("ziel")
+    if z:
+        t.append(f'<rect x="{x(z["start"]):.1f}" y="40" width="{max(2, x(z["ende"]) - x(z["start"])):.1f}" '
+                 f'height="16" rx="4" fill="var(--akzent, #e2572c)" opacity="0.65"/>')
+    if R.get("paare"):
+        p = R["paare"][0]
+        t.append(f'<rect x="{x(p["f"]["von"]):.1f}" y="34" width="{max(2, x(p["r"]["bis"]) - x(p["f"]["von"])):.1f}" '
+                 f'height="28" rx="5" fill="none" stroke="var(--akzent, #e2572c)" stroke-width="1.5"/>')
+        t.append(f'<text x="{x(p["f"]["von"]):.1f}" y="30" font-size="11" fill="currentColor">Amplikon '
+                 f'{p["produkt"]} bp</text>')
+    for name in (R.get("einzelschneider") or [])[:14]:
+        pos = R["schnittstellen"][name][0]
+        t.append(f'<line x1="{x(pos):.1f}" y1="56" x2="{x(pos):.1f}" y2="70" stroke="currentColor" opacity="0.6"/>')
+        t.append(f'<text x="{x(pos):.1f}" y="82" font-size="9" text-anchor="middle" fill="currentColor" '
+                 f'opacity="0.75">{_e(name)}</text>')
+    t.append(f'<text x="10" y="18" font-size="10" fill="currentColor" opacity="0.6">1</text>')
+    t.append(f'<text x="{breite - 10}" y="18" font-size="10" text-anchor="end" fill="currentColor" opacity="0.6">'
+             f'{L:,} bp</text>'.replace(",", "."))
+    t.append("</svg>")
+    return "".join(t)
+
+
+def _primer_html(R):
+    import primer as pm
+    from bericht import _e, _tabelle
+    h = []
+    for w in R.get("warnungen", []):
+        h.append(f'<div class="warnung">⚠️ {_e(w)}</div>')
+    if not R.get("paare"):
+        h.append('<div class="box">Es konnte kein Primerpaar entworfen werden. '
+                 'Über „Einstellungen“ lassen sich Tm-Bereich, GC-Bereich, Primerlänge und der erlaubte '
+                 'Spielraum um den Zielbereich ändern.</div>')
+        return "\n".join(h)
+    z = R["ziel"]
+    tsd = pm._tausend
+    h.append(f'<p class="leise">Sequenz <b>{_e(R["name"])}</b> ({tsd(R["laenge"])} bp). Zielbereich: '
+             f'{z["start"]}–{z["ende"]} ({tsd(z["laenge"])} bp), {_e(z["beschreibung"])}.</p>')
+    if R.get("gelockert"):
+        h.append(f'<div class="box">{_e(R["gelockert"])}</div>')
+    if R.get("eingerueckt"):
+        v, hi = R["eingerueckt"]
+        h.append(f'<div class="box">Am Rand des Zielbereichs gab es keine brauchbaren Primer. Das Produkt lässt '
+                 f'vorn {v} bp und hinten {hi} bp des Zielbereichs aus. Zum Klonieren eines vollständigen Gens '
+                 f'ist das nicht geeignet: dafür den Zielbereich von Hand setzen oder eine Sequenz mit '
+                 f'flankierenden Bereichen nehmen.</div>')
+    h.append(_primer_karte_svg(R))
+
+    kopf = ["Paar", "Richtung", "Sequenz 5'→3'", "nt", "Tm (°C)", "GC (%)", "3'-Klammer", "Position", "Produkt (bp)"]
+    zeilen = []
+    for i, p in enumerate(R["paare"], 1):
+        for rolle, kurz in (("f", "vorwärts"), ("r", "rückwärts")):
+            x = p[rolle]
+            zeilen.append([i if rolle == "f" else "", kurz, f'<span class="mono">{_e(x["seq"])}</span>',
+                           x["laenge"], f'{x["tm"]:.1f}'.replace(".", ","), f'{x["gc"]:.0f}',
+                           x["klammer"], f'{x["von"]}–{x["bis"]}', p["produkt"] if rolle == "f" else ""])
+    h.append(_tabelle(kopf, zeilen, zahlspalten=(3, 4, 5, 6, 8)))
+
+    # Einzelheiten zum besten Paar
+    p = R["paare"][0]
+    teile = []
+    for rolle, kurz in (("f", "Vorwärts")        , ("r", "Rückwärts")):
+        x = p[rolle]
+        eigen, fremd = x.get("treffer_eigen", 0), x.get("treffer_fremd", 0)
+        teile.append(f"<li><b>{kurz}:</b> Haarnadel {x['haarnadel']} bp, Selbstdimer {x['selbstdimer']} bp "
+                     f"(am 3'-Ende {x['selbstdimer3']} bp), Bindestellen mit höchstens einer Fehlpaarung: "
+                     f"{eigen} in dieser Sequenz"
+                     + (f", {fremd} in anderen Sequenzen des Projekts" if fremd else "") + "</li>")
+    teile.append(f"<li><b>Paar:</b> Kreuzdimer {p['kreuzdimer']} bp (am 3'-Ende {p['kreuzdimer3']} bp), "
+                 f"Tm-Unterschied {abs(p['f']['tm'] - p['r']['tm']):.1f} °C</li>".replace(".", ","))
+    h.append('<div class="box"><b>Bestes Paar im Detail</b><ul class="liste">' + "".join(teile) + "</ul>"
+             '<p class="leise klein">Faustregeln: Haarnadel und Dimer über 4–5 zusammenhängende Basen stören, '
+             'am 3\'-Ende schon ab 3. Die Werte sind Basenpaarungen, keine freien Energien.</p></div>')
+
+    if any(p[r].get("klonierung") for r in ("f", "r")):
+        kl = []
+        for rolle, kurz in (("f", "vorwärts"), ("r", "rückwärts")):
+            k = p[rolle].get("klonierung")
+            if k:
+                kl.append(f'<li>{kurz} mit {_e(k["enzym"])} ({_e(k["stelle"])}): '
+                          f'<span class="mono">5\'-{_e(k["seq"])}-3\'</span></li>')
+        h.append('<div class="box"><b>Primer mit Schnittstelle für die Klonierung</b><ul class="liste">'
+                 + "".join(kl) + '</ul><p class="leise klein">Vorn stehen Schutzbasen, damit das Enzym am Ende '
+                 'des PCR-Produkts schneiden kann. Die Schmelztemperatur oben gilt für den Teil, der an die '
+                 'Matrize bindet; im ersten Zyklus bindet der Überhang nicht.</p></div>')
+
+    # Restriktionskarte
+    S = R.get("schnittstellen") or {}
+    if S:
+        zeilen = []
+        for name in sorted(S, key=lambda n: (len(S[n]), n)):
+            pos = S[name]
+            zeilen.append([name, f'<span class="mono">{_e(pm.ENZYME[name][0])}</span>', len(pos),
+                           ", ".join(str(x) for x in pos[:12]) + (" …" if len(pos) > 12 else "")])
+        h.append("<h4>Restriktionskarte (Enzyme mit 6–8 bp Erkennungsstelle)</h4>")
+        h.append(_tabelle(["Enzym", "Erkennt", "Schnitte", "Positionen"], zeilen, zahlspalten=(2,)))
+        if R.get("einzelschneider"):
+            h.append(f'<p class="leise">Einzelschneider (schneiden genau einmal, gut zum Linearisieren): '
+                     f'<b>{_e(", ".join(R["einzelschneider"]))}</b>.</p>')
+    frei = R.get("schneidet_nicht") or []
+    if frei:
+        h.append(f'<div class="box"><b>Im Amplikon schneiden diese Enzyme nicht</b> ({len(frei)} von '
+                 f'{len([n for n in pm.ENZYME if n not in pm.HAEUFIGE])}): '
+                 f'{_e(", ".join(frei[:40]))}{" …" if len(frei) > 40 else ""}.'
+                 f'<p class="leise klein">Eins davon kann man als Überhang an die Primer hängen, ohne das '
+                 f'Produkt selbst zu zerschneiden (Einstellung „Schnittstelle vorwärts/rückwärts“).</p></div>')
+    amp = R.get("amplikon") or ""
+    if amp:
+        h.append('<details><summary>Amplikon-Sequenz ({} bp)</summary><div class="kette mono">{}</div></details>'
+                 .format(f"{len(amp):,}".replace(",", "."),
+                         "<br>".join(_e(amp[i:i + 60]) for i in range(0, len(amp), 60))))
+    return "\n".join(h)
+
+
 def starte(pid, typ, tid, einstellungen_json="{}"):
     """Führt eine Analyse aus. Ergebnis: {status: fertig|netz|fehler, html, text, kennzahlen, viewer, dateien, …}."""
     import analyse
@@ -735,6 +936,17 @@ def starte(pid, typ, tid, einstellungen_json="{}"):
         if typ in ("protein", "struktur", "stammbaum") else None
     _VIEWER.clear()
     start = time.time()
+    if typ == "primer":
+        try:
+            R = _primer_analyse(daten, aus, einstellungen_json, proteine)
+        except Exception as fehler:
+            return json.dumps({"status": "fehler", "fehler": f"{type(fehler).__name__}: {fehler}",
+                               "spur": traceback.format_exc()[-4000:]}, ensure_ascii=False)
+        return json.dumps({
+            "status": "fertig", "html": _primer_html(R), "text": R.get("text", ""),
+            "kennzahlen": _kennzahlen("primer", R), "viewer": [], "warnungen": R.get("warnungen", []),
+            "dauer": round(time.time() - start, 2), "namen": R.get("namen", []),
+            "einstellungen": R.get("einstellungen", {}), "dateien": _dateien(aus)}, ensure_ascii=False, default=str)
     try:
         schritte = TYPEN[typ]["schritte"]
         protein_baum = False

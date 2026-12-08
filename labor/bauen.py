@@ -24,6 +24,7 @@ MODULE = {
     "analyse.py": os.path.join(REPO, "analyse.py"),
     "bericht.py": os.path.join(REPO, "bericht.py"),
     "struktur.py": os.path.join(REPO, "struktur.py"),
+    "primer.py": os.path.join(REPO, "primer.py"),
     "labor.py": os.path.join(HIER, "labor.py"),
 }
 OBERFLAECHE = ["index.html", "app.js", "lernen.js", "diagramme.js", "struktur3d.js", "deko.js", "worker.js"]
