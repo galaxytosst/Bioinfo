@@ -155,6 +155,19 @@ window.Deko = (function () {
     orf: ["......a...", "......a...", "...k..a...", "...k..a.k.", ".k.k..a.k.", ".k.k..a.k.", ".k.k..a.k.", "kkkkkkkkkk"],
     vergleich: ["ACGTACGTA", ".........", "kkkk.kkkk", ".........", "ACGTaCGTA"],
     wuerfel: ["....kk....", "..kkaakk..", "kkaaaaaakk", "k.kkaakk.k", "k...kk...k", "k...kk...k", "k...kk...k", ".kk.kk.kk.", "...kkkk..."],
+    // Maskottchen: Bakteriophage (Kopf mit Gesicht, Schwanz, Basisplatte, Beinchen) in drei Stimmungen
+    phage: [
+      "....kkk....", "...kaaak...", "..kaaaaak..", "..kakakak..", "..kaaaaak..", "...kaaak...", "....kkk....", "....klk....", "....klk....",
+      "....klk....", "...kkkkk...", "..k.k.k.k..", ".k..k.k..k.", "k...k.k...k",
+    ],
+    phageFroh: [
+      "....kkk..G.", "...kaaak...", "..kaaaaak.G", "..kakakak..", "..kaakaak..", "...kaaak...", "....kkk....", "....klk....", "....klk....",
+      "....klk....", "...kkkkk...", ".kk.k.k.kk.", "k...k.k...k", "...........",
+    ],
+    phageTraurig: [
+      "...........", "....kkk....", "...kaaak...", "..kaaaaak..", "..kalalak..", "..kaakaak..", "...kkkkk...", "....klk....", "....klk....",
+      "....klk....", "...kkkkk...", "...kkkkk...", "..k.k.k.k..", "..k.k.k.k..",
+    ],
     mikroskop: [
       "....kk.....", "....kk.....", "...kaak....", "...kaak....", "...kkkk.k..", "....kk..k..", "....kk...k.", "..kkkkkk.k.", "........k..", "...kkk.kk..", "..kkkkkkkk.",
     ],
@@ -218,13 +231,204 @@ window.Deko = (function () {
     t.finished.finally(() => wurzel.classList.remove("vt-modus"));
   }
 
+  // ------------------------------------------------------------ Pixelbild als Daten-URL (Favicon, App-Symbol, CSS)
+  const FEST = { k: "#1d1d1f", l: "#9d9ea3", a: "#e2572c", A: "#2e9e5b", C: "#2f6fd6", G: "#d99a00", T: "#d1495b", w: "#ffffff" };
+  function spriteUrl(name, farben = FEST) {
+    const z = SPRITES[name], w = Math.max(...z.map((r) => r.length));
+    let r = "";
+    z.forEach((zeile, y) => [...zeile].forEach((c, x) => { if (farben[c]) r += `<rect x="${x}" y="${y}" width="1" height="1" fill="${farben[c]}"/>`; }));
+    return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${z.length}" shape-rendering="crispEdges">${r}</svg>`);
+  }
+  // App-Symbol und Favicon: Pixel-Helix auf dunklem, abgerundetem Quadrat (16 × 16 Zellen)
+  function symbolCanvas(groesse) {
+    const c = document.createElement("canvas"), n = 16, z = groesse / n;
+    c.width = c.height = groesse;
+    const g = c.getContext("2d");
+    g.fillStyle = "#141416";
+    const r = groesse * 0.22;
+    g.beginPath(); g.moveTo(r, 0); g.arcTo(groesse, 0, groesse, groesse, r); g.arcTo(groesse, groesse, 0, groesse, r); g.arcTo(0, groesse, 0, 0, r); g.arcTo(0, 0, groesse, 0, r); g.fill();
+    const px = (x, y, f) => { g.fillStyle = f; g.fillRect(Math.round(x * z), Math.round(y * z), Math.ceil(z), Math.ceil(z)); };
+    const farben = ["#3fbf74", "#4c8df0", "#f2b519", "#e0566b"];
+    for (let y = 2; y <= 13; y++) {
+      const ph = ((y - 2) / 12) * 2 * Math.PI, x1 = Math.round(7.5 + 4 * Math.sin(ph)), x2 = Math.round(7.5 - 4 * Math.sin(ph));
+      if (y % 2 === 0 && Math.abs(x1 - x2) > 1) for (let x = Math.min(x1, x2) + 1; x < Math.max(x1, x2); x++) px(x, y, farben[(y / 2) % 4]);
+      px(x2, y, Math.cos(ph) < 0 ? "#f2f1ee" : "#6b6b70");
+      px(x1, y, Math.cos(ph) >= 0 ? "#f2f1ee" : "#6b6b70");
+    }
+    return c;
+  }
+  function favicon() {
+    try {
+      let l = document.querySelector('link[rel="icon"]');
+      if (!l) { l = document.createElement("link"); l.rel = "icon"; document.head.appendChild(l); }
+      l.href = symbolCanvas(64).toDataURL("image/png");
+    } catch (_) { /* ohne Favicon */ }
+  }
+
+  // ------------------------------------------------------------ Kennzahlen zählen beim ersten Zeigen kurz hoch
+  function zaehle(root) {
+    if (!root || ruhig()) return;
+    const ziele = root.querySelectorAll(".zahl-kachel b, .zahlen b, .kachel .zahl");
+    for (const el of ziele) {
+      const t = el.textContent.trim(), m = t.match(/^(\d{1,3}(?:\.\d{3})+|\d+)(\s*%)?$/);
+      if (!m) continue;                                     // nur ganze Zahlen (deutsche Tausenderpunkte); Spannen und Kommazahlen bleiben
+      const ziel = Number(m[1].replace(/\./g, "")), rest = m[2] || "";
+      if (!ziel || ziel > 1e9) continue;
+      const start = performance.now(), dauer = 650;
+      const schreibe = (v) => { el.textContent = v.toLocaleString("de-DE") + rest; };
+      schreibe(0);
+      const schritt = (jetzt) => {
+        if (!el.isConnected) return;
+        const f = Math.min(1, (jetzt - start) / dauer), e = 1 - Math.pow(1 - f, 3);
+        if (f < 1) { schreibe(Math.round(ziel * e)); requestAnimationFrame(schritt); } else el.textContent = t;
+      };
+      requestAnimationFrame(schritt);
+    }
+  }
+
+  // ------------------------------------------------------------ Status-Wechsel: „fertig“-Moment und Meldung mit froher Phage
+  const statusAlt = new Map();
+  function statusWechsel(root, melden = false) {
+    if (!root) return;
+    for (const el of root.querySelectorAll("[data-tid]")) {
+      const punkt = el.querySelector(".punkt");
+      if (!punkt) continue;
+      const st = [...punkt.classList].find((k) => k !== "punkt") || "";
+      const schluessel = (root.id || "x") + "|" + el.dataset.tid, vorher = statusAlt.get(schluessel);
+      statusAlt.set(schluessel, st);
+      if (st === "fertig" && (vorher === "laeuft" || vorher === "wartet")) {
+        el.classList.add("frisch");
+        setTimeout(() => el.classList.remove("frisch"), 1600);
+        if (melden) erfolg(((el.querySelector(".r-titel, h3") || {}).textContent || "Analyse") + " ist fertig");
+      }
+    }
+  }
+  function erfolg(text) {
+    const ziel = document.getElementById("meldungen");
+    if (!ziel) return;
+    const el = document.createElement("div");
+    el.className = "meldung erfolg";
+    el.innerHTML = sprite("phageFroh", 2, "hopst") + "<span></span>";
+    el.querySelector("span").textContent = text;
+    ziel.appendChild(el);
+    setTimeout(() => el.remove(), 3800);
+  }
+
+  // ------------------------------------------------------------ Sequenz-Band: echte Basen der ersten Sequenz als Pixelzeile
+  function erstesRecord(texte) {
+    for (const t of texte) {
+      if (typeof t !== "string") continue;
+      const m = t.match(/^>[^\n]*\n([\s\S]*?)(?=^>|$(?![\s\S]))/m);
+      if (m) {
+        const seq = m[1].replace(/[^A-Za-z]/g, "").toUpperCase();
+        if (seq.length >= 20 && /^[ACGTUN]+$/.test(seq.slice(0, 200))) return { name: (t.match(/^>([^\n]*)/m) || [])[1] || "", seq };
+      }
+      const roh = t.replace(/\s/g, "").toUpperCase();
+      if (roh.length >= 20 && /^[ACGTUN]+$/.test(roh)) return { name: "", seq: roh };
+    }
+    return null;
+  }
+  function sequenzBand(el, texte) {
+    if (!el) return;
+    const r = erstesRecord(texte || []);
+    if (!r) { el.hidden = true; return; }
+    const n = Math.min(r.seq.length, 240), farbe = { A: "var(--a)", C: "var(--c)", G: "var(--g)", T: "var(--t)", U: "var(--t)" };
+    let rects = "";
+    for (let i = 0; i < n; i++) {
+      const b = r.seq[Math.floor(i * r.seq.length / n)];
+      if (farbe[b]) rects += `<rect x="${i}" y="0" width="1" height="1" fill="${farbe[b]}"/>`;
+    }
+    el.hidden = false;
+    const titel = `${r.name.split(" ")[0] || "Erste Sequenz"}: ${r.seq.length.toLocaleString("de-DE")} Basen` + (r.seq.length > n ? `, jede ${(r.seq.length / n).toFixed(1).replace(".", ",")}. Base gezeigt` : "");
+    el.innerHTML = `<svg viewBox="0 0 ${n} 1" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg><span class="seq-band-text">${titel.replace(/[<>&]/g, "")}</span>`;
+    el.title = titel;
+  }
+
+  // ------------------------------------------------------------ Begrüßung nach Tageszeit
+  function gruss(name) {
+    const h = new Date().getHours();
+    const t = h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 17 ? "Guten Tag" : h < 22 ? "Guten Abend" : "Gute Nacht";
+    const nacht = h < 6 || h >= 19;
+    return `${sprite(nacht ? "mond" : "sonne", 2, "gruss-pix")}<span>${t}${name ? ", " + String(name).replace(/[<>&"]/g, "") : ""}</span>`;
+  }
+
+  // ------------------------------------------------------------ Befehlspalette (Strg+K / ⌘K)
+  // quelle() liefert Einträge { titel, sub, art, sprite, a: { a: "...", pid, tid, ... } }. Ausgeführt wird über einen
+  // unsichtbaren Knopf mit denselben data-Attributen, also über die normale Klick-Weiche der App.
+  let paletteQuelle = null;
+  function palette(quelle) {
+    paletteQuelle = quelle;
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "k") { ev.preventDefault(); paletteAuf(); }
+    });
+    document.addEventListener("click", (ev) => { if (ev.target.closest?.("#such-knopf")) paletteAuf(); });
+  }
+  function ausfuehren(attr) {
+    const b = document.createElement("button");
+    b.hidden = true;
+    for (const [k, v] of Object.entries(attr)) b.dataset[k] = v;
+    document.body.appendChild(b);
+    b.click();
+    b.remove();
+  }
+  function paletteAuf() {
+    if (!paletteQuelle) return;
+    let huelle = document.getElementById("palette");
+    if (huelle) { huelle.querySelector("input").focus(); return; }
+    const alle = paletteQuelle();
+    huelle = document.createElement("div");
+    huelle.id = "palette";
+    huelle.className = "palette-huelle";
+    huelle.innerHTML = `<div class="palette" role="dialog" aria-modal="true" aria-label="Suchen und öffnen">
+      <div class="palette-feld">${sprite("lupe", 2)}<input type="text" placeholder="Projekt, Analyse, Beispiel oder Bereich …" aria-label="Suchen" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+      <div class="palette-liste" role="listbox"></div></div>`;
+    document.body.appendChild(huelle);
+    const feld = huelle.querySelector("input"), liste = huelle.querySelector(".palette-liste");
+    let treffer = [], wahl = 0;
+    const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const zeige = () => {
+      const woerter = feld.value.toLowerCase().split(/\s+/).filter(Boolean);
+      treffer = alle.filter((e) => woerter.every((w) => (e.titel + " " + (e.sub || "") + " " + e.art).toLowerCase().includes(w))).slice(0, 40);
+      wahl = Math.min(wahl, Math.max(0, treffer.length - 1));
+      liste.innerHTML = treffer.length ? treffer.map((e, i) => `<button class="palette-eintrag ${i === wahl ? "an" : ""}" role="option" aria-selected="${i === wahl}" data-i="${i}">
+          <span class="palette-pix">${sprite(e.sprite || "helix", 2)}</span><span class="palette-titel">${esc(e.titel)}${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span><span class="palette-art">${esc(e.art)}</span></button>`).join("")
+        : `<div class="palette-leer">${sprite("phageTraurig", 3)}<span>Nichts gefunden.</span></div>`;
+      liste.querySelector(".an")?.scrollIntoView({ block: "nearest" });
+    };
+    const zu = () => huelle.remove();
+    const los = (i) => { const e = treffer[i]; zu(); if (e) ausfuehren(e.a); };
+    feld.addEventListener("input", () => { wahl = 0; zeige(); });
+    feld.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown") { ev.preventDefault(); wahl = Math.min(treffer.length - 1, wahl + 1); zeige(); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); wahl = Math.max(0, wahl - 1); zeige(); }
+      else if (ev.key === "Enter") { ev.preventDefault(); los(wahl); }
+      else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); zu(); }
+    });
+    liste.addEventListener("click", (ev) => { const b = ev.target.closest(".palette-eintrag"); if (b) los(Number(b.dataset.i)); });
+    huelle.addEventListener("mousedown", (ev) => { if (ev.target === huelle) zu(); });
+    zeige();
+    feld.focus();
+  }
+
+  // beim Laden: Favicon und Pixelbild für das Hineinziehen
+  favicon();
+  document.documentElement.style.setProperty("--pix-schale", `url("${spriteUrl("schale")}")`);
+
   return {
-    reiterStrich,
+    reiterStrich: (leiste) => { reiterStrich(leiste); statusWechsel(leiste, true); },
+    statusWechsel,
+    zaehle,
+    erfolg,
+    sequenzBand,
+    gruss,
+    palette,
+    appIcon: () => symbolCanvas(256).toDataURL("image/png"),
     uebergang,
     helixBand: () => '<canvas class="helix-band" role="img" aria-label="DNA-Doppelhelix als Pixelbild, die langsam von rechts nach links läuft"></canvas>',
     starte(container) { container?.querySelectorAll("canvas.helix-band").forEach((c) => { if (!c._laeuft) { c._laeuft = true; helix(c); } }); },
     sprite,
     kategorie: (k, px = 2) => sprite(KATEGORIE[k] || "helix", px, "kat"),
+    kategorieName: (k) => KATEGORIE[k] || "helix",
     alle: () => Object.keys(SPRITES),
   };
 })();

@@ -947,32 +947,7 @@ So antwortest du:
 
   // ================================================================ Bild: App-Icon
 
-  function appIcon() {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const g = c.getContext("2d");
-    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-    const verlauf = g.createLinearGradient(0, 0, 256, 256);
-    verlauf.addColorStop(0, "#0e7178"); verlauf.addColorStop(1, "#08474c");
-    rr(8, 8, 240, 240, 56); g.fillStyle = verlauf; g.fill();
-    const farben = ["#3fbf74", "#e0566b", "#4c8df0", "#f2b519"];
-    for (let k = 0; k < 7; k++) {
-      const y = 52 + k * 26, ph = (y - 40) / 176 * 2 * Math.PI;
-      const a = 128 + 52 * Math.sin(ph), b = 128 - 52 * Math.sin(ph);
-      g.lineCap = "round"; g.lineWidth = 11;
-      g.strokeStyle = farben[k % 4]; g.beginPath(); g.moveTo(a, y); g.lineTo((a + b) / 2, y); g.stroke();
-      g.strokeStyle = farben[[1, 0, 3, 2][k % 4]]; g.beginPath(); g.moveTo((a + b) / 2, y); g.lineTo(b, y); g.stroke();
-    }
-    for (const [phase, farbe] of [[Math.PI, "rgba(255,255,255,.55)"], [0, "#ffffff"]]) {
-      g.beginPath();
-      for (let i = 0; i <= 80; i++) {
-        const y = 40 + 176 * i / 80, x = 128 + 52 * Math.sin((y - 40) / 176 * 2 * Math.PI + phase);
-        if (i) g.lineTo(x, y); else g.moveTo(x, y);
-      }
-      g.strokeStyle = farbe; g.lineWidth = 14; g.stroke();
-    }
-    return c.toDataURL("image/png");
-  }
+  function appIcon() { return Deko.appIcon(); }    // Pixel-Helix, siehe deko.js
 
   // ================================================================ Darstellung: Seitenleiste
   function render() { renderSeite(); renderHaupt(); }
@@ -984,6 +959,7 @@ So antwortest du:
       <div class="seite-oben">
         <div class="logo">${Deko.sprite("marke", 2, "logo-marke")}<span>BioLabor</span></div>
         <button class="knopf haupt" data-a="neues-projekt">${ICON.plus} Neues Projekt</button>
+        <button class="such-knopf" id="such-knopf" type="button">${Deko.sprite("lupe", 2)}<span>Suchen</span><kbd>Strg K</kbd></button>
         <nav>
           <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${Deko.sprite("haus", 2, "nav-pix")} Start</button>
           <button class="nav ${a.art === "beispiele" ? "an" : ""}" data-a="zeige" data-art="beispiele">${Deko.sprite("kolben", 2, "nav-pix")} Beispiele</button>
@@ -993,7 +969,7 @@ So antwortest du:
       </div>
       <div class="seite-liste">
         <div class="seite-titel">Projekte</div>
-        ${liste.length ? liste.map(projektEintrag).join("") : '<div class="leer-klein">' + Deko.sprite("kolben", 3) + '<p class="leise klein">Noch keine Projekte. Leg eins an oder öffne ein Beispiel.</p></div>'}
+        ${liste.length ? liste.map(projektEintrag).join("") : '<div class="leer-klein">' + Deko.sprite("phage", 2, "wackelt") + '<p class="leise klein">Noch keine Projekte. Leg eins an oder öffne ein Beispiel.</p></div>'}
       </div>
       <div class="seite-unten">
         <div class="motor" id="motor"></div>
@@ -1016,7 +992,7 @@ So antwortest du:
     const el = $("#motor");
     if (!el) return;
     if (Motor.fehler) {
-      el.innerHTML = `<div class="motor-zeile"><i class="punkt fehler"></i><b>Python fehlt</b></div>
+      el.innerHTML = `<div class="motor-zeile">${Deko.sprite("phageTraurig", 2)}<b>Python fehlt</b></div>
         <div class="leise">${esc(kuerze(Motor.fehler, 160))}</div>
         <button class="knopf mini" data-a="motor-neu">${ICON.neu} Erneut versuchen</button>`;
       return;
@@ -1050,6 +1026,7 @@ So antwortest du:
     if (!el || document.body.dataset.wechsel === document.body.dataset.gezeigt) return;
     document.body.dataset.gezeigt = document.body.dataset.wechsel;
     el.classList.add("auftritt");
+    Deko.zaehle(el);
   }
 
   // Projekt: Rahmen mit Reitern oben (Übersicht, Analysen, KI-Koordinator)
@@ -1120,12 +1097,13 @@ So antwortest du:
       ${hinweisBand()}
       <section class="held">
         <div class="held-text">
-          <p class="vorzeile">Bioinformatik-Werkbank</p>
+          <p class="vorzeile gruss">${Deko.gruss(Z.einst.name)}</p>
           <h1>Dein Labor für DNA und Proteine</h1>
           <p>Leg ein Projekt an und gib Sequenzen hinein. BioLabor erkennt, was in den Daten steckt, und öffnet die passenden Analysen. Die KI ordnet die Ergebnisse ein und erklärt sie auf Nachfrage.</p>
           <div class="knoepfe">
             <button class="knopf haupt" data-a="neues-projekt">${ICON.plus} Neues Projekt</button>
             <button class="knopf" data-a="zeige" data-art="beispiele">${ICON.beispiele} Beispiel öffnen</button>
+            ${letzte[0] ? `<button class="knopf still weiter" data-a="projekt" data-pid="${esc(letzte[0].id)}">Weiter mit <b>${esc(kuerze(letzte[0].name, 40))}</b> →</button>` : ""}
           </div>
         </div>
       </section>
@@ -1164,7 +1142,7 @@ So antwortest du:
         ${Deko.kategorie(b.kategorie)}<h3>${esc(b.titel)}</h3><p>${esc(b.text)}</p>
         <div class="fuss"><span class="marke">${esc(b.kategorie)}</span><span class="marke">${esc(b.sequenzen)}${/^\d+$/.test(b.sequenzen) ? " Seq." : ""}</span>
         ${b.netz ? `<span class="marke ${Netz.kann() ? "" : "warn"}">${ICON.netz.replace("<svg", '<svg width="12" height="12"')} NCBI</span>` : ""}</div></button>`).join("") ||
-        '<p class="leise">Nichts gefunden.</p>'}</div></div>`;
+        '<div class="leer-klein">' + Deko.sprite("phageTraurig", 3) + '<p class="leise">Nichts gefunden. Versuch es mit einem anderen Wort.</p></div>'}</div></div>`;
   }
 
   async function beispieleLaden() {
@@ -1181,6 +1159,14 @@ So antwortest du:
   function ansichtEinstellungen() {
     const e = Z.einst;
     return `<div class="seite-inhalt einstellungen"><div class="kopfzeile"><h1>Einstellungen</h1></div>
+      <section><h2>Darstellung</h2>
+        <label class="zeile">Dein Name <span class="leise">für die Begrüßung auf der Startseite, optional</span>
+          <input class="feld" data-a="name" value="${esc(e.name || "")}" maxlength="40" autocomplete="off"></label>
+        <label class="zeile" style="margin:0">Farbthema
+          <select class="feld" data-a="farbe"><option value="studio" ${e.farbe !== "laborbuch" ? "selected" : ""}>Studio (Weiß/Schwarz, Orange)</option>
+          <option value="laborbuch" ${e.farbe === "laborbuch" ? "selected" : ""}>Laborbuch (Karopapier, Petrol)</option></select></label>
+        <p class="leise klein" style="margin:8px 0 0">Hell oder dunkel stellst du unten links um. Strg+K öffnet die Suche.</p>
+      </section>
       <section><h2>Speicherort</h2>
         ${Ablage.modus === "desktop" ? `<p>Projekte liegen in <span class="mono">${esc(Ablage.nativ(Ablage.basis))}</span>. Jedes Projekt ist ein Ordner mit <span class="mono">daten/</span>, den Analysen (<span class="mono">threads/</span>) und den Ergebnisdateien (<span class="mono">ergebnisse/</span>, z. B. CSV für Excel).</p>
           <button class="knopf" data-a="ordner-oeffnen">${ICON.ordner} Ordner öffnen</button>`
@@ -1226,7 +1212,7 @@ So antwortest du:
       ${Ablage.modus === "desktop" ? "" : hinweisBand()}
       <div class="p-kopf"><div style="flex:1 1 420px">
           <h1 contenteditable="true" spellcheck="false" data-a="titel" data-pid="${esc(pid)}" title="Zum Umbenennen klicken">${esc(p.name)}</h1>
-          <p class="p-meta" id="p-meta"></p></div>
+          <p class="p-meta" id="p-meta"></p><div class="seq-band" id="p-band" hidden></div></div>
         <div class="aktionen">
           <button class="knopf" data-a="gesamtbericht" data-pid="${esc(pid)}" ${Ablage.modus === "desktop" ? "" : "disabled title=\"nur in der installierten App\""}>${ICON.bericht} Gesamtbericht</button>
           ${Ablage.modus === "desktop" ? `<button class="knopf" data-a="projekt-ordner" data-pid="${esc(pid)}">${ICON.ordner} Ordner</button>` : ""}
@@ -1270,6 +1256,7 @@ So antwortest du:
       if (pr) teile.push(`${pr.dna.length} DNA-Sequenz(en)`, ...(pr.proteine.length ? [`${pr.proteine.length} Protein(e)`] : []));
       meta.textContent = teile.join(" · ");
     }
+    Deko.sequenzBand($("#p-band"), Object.values(d));
     const dateien = Object.keys(d).filter((k) => !k.endsWith("/accessions.txt")).sort();
     const acc = accessionListe(pid);
     const fehlend = fehlendeAccessions(pid);
@@ -1324,7 +1311,8 @@ So antwortest du:
     const raster = $("#p-threads");
     const ts = threadsVon(pid);
     raster.innerHTML = ts.length ? `<div class="thread-raster">${ts.map(threadKarte).join("")}</div>`
-      : `<p class="leise">${dateien.length ? "Noch keine Analysen. Mit „Analyse“ kannst du eine starten." : "Sobald Daten da sind, öffnen sich hier die passenden Analysen."}</p>`;
+      : `<div class="leer-klein">${Deko.sprite("phage", 2)}<p class="leise">${dateien.length ? "Noch keine Analysen. Mit „Analyse“ kannst du eine starten." : "Sobald Daten da sind, öffnen sich hier die passenden Analysen."}</p></div>`;
+    Deko.statusWechsel(raster);
     renderSeite();
   }
 
@@ -1974,6 +1962,13 @@ So antwortest du:
       Z.einst.kiAuto = el.checked; einstSpeichern();
     } else if (el.dataset.a === "ki-stufe") {
       Z.einst.kiStufe = el.value; einstSpeichern();
+    } else if (el.dataset.a === "name") {
+      Z.einst.name = el.value.trim(); einstSpeichern();
+      try { localStorage.setItem("biolabor-name", Z.einst.name); } catch (_) { /* egal */ }
+    } else if (el.dataset.a === "farbe") {
+      Z.einst.farbe = el.value; einstSpeichern();
+      try { localStorage.setItem("biolabor-farbe", Z.einst.farbe); } catch (_) { /* egal */ }
+      Deko.uebergang(modusAnwenden, el);
     }
   });
 
@@ -2157,6 +2152,7 @@ So antwortest du:
   function modusAnwenden() {
     const wurzel = document.documentElement;
     if (Z.einst.thema) wurzel.dataset.modus = Z.einst.thema; else delete wurzel.dataset.modus;
+    wurzel.dataset.farbe = Z.einst.farbe === "laborbuch" ? "laborbuch" : "studio";
     const k = $("#modus-knopf");
     if (k) {
       const d = istDunkel();
@@ -2234,8 +2230,32 @@ So antwortest du:
     }
   }
 
+  // Einträge der Befehlspalette (Strg+K); ausgeführt über die normale Klick-Weiche
+  function paletteEintraege() {
+    if (!Z.beispiele) beispieleLaden();
+    const e = [
+      { titel: "Neues Projekt", art: "Aktion", sprite: "kolben", a: { a: "neues-projekt" } },
+      { titel: "Start", art: "Bereich", sprite: "haus", a: { a: "zeige", art: "start" } },
+      { titel: "Beispiele", art: "Bereich", sprite: "kolben", a: { a: "zeige", art: "beispiele" } },
+      { titel: "Lernen", art: "Bereich", sprite: "buch", a: { a: "zeige", art: "lernen" } },
+      { titel: "Einstellungen", art: "Bereich", sprite: "zelle", a: { a: "zeige", art: "einstellungen" } },
+      { titel: "Hell/Dunkel umschalten", art: "Aktion", sprite: istDunkel() ? "sonne" : "mond", a: { a: "modus" } },
+    ];
+    for (const p of Z.projekte) {
+      e.push({ titel: p.name, sub: p.beschreibung ? kuerze(p.beschreibung, 60) : "", art: "Projekt", sprite: "schale", a: { a: "projekt", pid: p.id } });
+      for (const t of threadsVon(p.id)) e.push({ titel: t.titel, sub: p.name, art: "Analyse", sprite: "lupe", a: { a: "thread", pid: p.id, tid: t.id } });
+    }
+    for (const b of Z.beispiele || []) e.push({ titel: b.titel, sub: b.kategorie, art: "Beispiel", sprite: Deko.kategorieName(b.kategorie), a: { a: "beispiel", ordner: b.ordner } });
+    return e;
+  }
+
   async function start() {
-    try { Z.einst.thema = localStorage.getItem("biolabor-modus") || null; } catch (_) { /* egal */ }
+    try {
+      Z.einst.thema = localStorage.getItem("biolabor-modus") || null;
+      Z.einst.farbe = localStorage.getItem("biolabor-farbe") || Z.einst.farbe;
+      Z.einst.name = localStorage.getItem("biolabor-name") ?? Z.einst.name;
+    } catch (_) { /* egal */ }
+    Deko.palette(paletteEintraege);
     modusAnwenden();
     let desktopFertig = null;
     Z.desktopBereit = new Promise((r) => { desktopFertig = r; });

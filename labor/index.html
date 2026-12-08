@@ -679,6 +679,76 @@ h2.abschnitt{font-size:20px;margin:40px 0 14px}
 @keyframes hupf{50%{transform:translateY(-2px)}}
 .koord-knopf:hover svg.pixel{animation:funkeln .8s steps(2) infinite}
 @keyframes funkeln{50%{opacity:.45}}
+/* 1 Rechnet: im Reiter tippt eine Mini-Helix Basenpaar für Basenpaar (statt pulsierendem Punkt) */
+.reiter-knopf .punkt.laeuft,.reiter-knopf .punkt.wartet,.t-status .punkt.laeuft{width:12px;height:8px;border-radius:0;background:none;position:relative;animation:none}
+.reiter-knopf .punkt.laeuft::before,.reiter-knopf .punkt.wartet::before,.t-status .punkt.laeuft::before{content:"";position:absolute;left:0;top:0;width:2px;height:8px;
+  background:linear-gradient(var(--a) 50%,var(--t) 50%);animation:tippen 1.2s steps(1) infinite}
+.reiter-knopf .punkt.wartet::before{opacity:.5}
+@keyframes tippen{
+  0%{box-shadow:none}
+  20%{box-shadow:3px 0 0 var(--c)}
+  40%{box-shadow:3px 0 0 var(--c),6px 0 0 var(--g)}
+  60%,80%{box-shadow:3px 0 0 var(--c),6px 0 0 var(--g),9px 0 0 var(--t)}
+  100%{box-shadow:none}}
+/* 2 Fertig-Moment */
+@keyframes punkt-pop{0%{transform:scale(.4)}60%{transform:scale(1.6)}100%{transform:scale(1)}}
+@keyframes icon-blitz{0%,100%{filter:none}30%{filter:brightness(1.6) drop-shadow(0 0 4px var(--gruen))}}
+.frisch .punkt{animation:punkt-pop .5s var(--weich)}
+.frisch .t-icon{animation:icon-blitz .9s ease-out}
+.frisch.t-karte{border-color:color-mix(in srgb,var(--gruen) 55%,var(--linie))}
+.meldung.erfolg{display:flex;align-items:center;gap:10px}
+.meldung.erfolg{background:var(--bg);color:var(--ink);border:1px solid var(--linie)}
+.pixel.hopst{animation:hopsen .5s steps(2) 3}
+@keyframes hopsen{50%{transform:translateY(-3px)}}
+/* 4 Hineinziehen: Pixel-Petrischale nimmt auf */
+.datenzone,.lernzone{position:relative}
+.datenzone.ziehen::after,.lernzone.ziehen::after{content:"Loslassen zum Hinzufügen";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:2;
+  padding:46px 22px 14px;min-width:220px;text-align:center;font-weight:600;font-size:14px;color:var(--ink);background:var(--pix-schale) center 14px/72px 30px no-repeat,var(--bg);
+  border:1px solid var(--akzent);border-radius:var(--r2);box-shadow:var(--schatten);image-rendering:pixelated;animation:aufnehmen .6s steps(2) infinite}
+@keyframes aufnehmen{50%{background-position:center 10px,0 0}}
+/* 6 Sequenz-Band */
+.seq-band{margin:12px 0 0;max-width:640px}
+.seq-band svg{display:block;width:100%;height:8px;border-radius:2px;image-rendering:pixelated}
+.seq-band-text{display:block;margin-top:5px;font:500 11px/1.2 var(--mono);color:var(--leise);letter-spacing:.02em}
+.auftritt .seq-band svg{animation:band-ein .9s var(--weich) both;clip-path:inset(0 0 0 0)}
+@keyframes band-ein{from{clip-path:inset(0 100% 0 0)}}
+/* 7 Begrüßung, Weiter-Knopf */
+.vorzeile.gruss{display:flex;align-items:center;gap:9px;letter-spacing:.04em!important;text-transform:none!important;font-size:13px!important}
+.weiter{color:var(--leise)}.weiter b{color:var(--ink);font-weight:600;margin:0 2px}
+/* 8 Befehlspalette */
+.such-knopf{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border:1px solid var(--linie);border-radius:8px;background:var(--bg);
+  color:var(--leise);cursor:pointer;font-size:13.5px;transition:border-color .15s,color .15s}
+.such-knopf:hover{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 25%,var(--linie))}
+.such-knopf span{flex:1;text-align:left}
+kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);border-bottom-width:2px;border-radius:5px;color:var(--leise);background:var(--flaeche)}
+.palette-huelle{position:fixed;inset:0;z-index:70;background:rgba(8,14,16,.4);backdrop-filter:blur(2px);display:grid;justify-items:center;align-items:start;padding:12vh 16px 16px;animation:schleier-ein .15s ease-out}
+.palette{width:min(620px,100%);background:var(--bg);border:1px solid var(--linie);border-radius:var(--r2);box-shadow:0 24px 70px rgba(0,0,0,.28);overflow:hidden;animation:dialog-ein .22s var(--weich)}
+.palette-feld{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--linie)}
+.palette-feld input{flex:1;border:0;outline:0;background:none;font-size:16px;padding:4px 0}
+.palette-liste{max-height:min(420px,56vh);overflow:auto;padding:6px}
+.palette-eintrag{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;
+  cursor:pointer;text-align:left;color:var(--ink)}
+.palette-eintrag.an{background:var(--hover)}
+.palette-pix{display:grid;place-items:center}
+.palette-titel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.palette-titel small{color:var(--leise);font-size:12.5px;margin-left:8px}
+.palette-art{font:500 10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--leise)}
+.palette-leer{display:flex;align-items:center;gap:12px;padding:18px 12px;color:var(--leise)}
+/* 9 Maskottchen */
+.pixel.wackelt{animation:wackeln 2.4s steps(1) infinite;transform-origin:50% 100%}
+@keyframes wackeln{0%,70%,100%{transform:none}75%{transform:rotate(-6deg)}85%{transform:rotate(6deg)}}
+.motor-zeile .pixel{flex:none}
+/* 10 Farbthema Laborbuch: warmes Papier mit feinem Karo, Petrol als Akzent */
+:root[data-farbe=laborbuch]{
+  --bg:light-dark(#fbf8f1,#10171a);--flaeche:light-dark(#f4efe3,#152024);--flaeche2:light-dark(#ebe4d4,#1b2a2f);--hover:light-dark(#efe8da,#1a272b);
+  --linie:light-dark(#e0d8c6,#26363b);--ink:light-dark(#1c2a2e,#e9e4d8);--leise:light-dark(#6a6f66,#93a39f);
+  --akzent:light-dark(#0e7178,#3fb3b9);--akzent-text:light-dark(#0b5f65,#6cc9cd);--akzent-ink:light-dark(#ffffff,#0b1416);--akzent-zart:light-dark(#e3f0ee,#13292b)}
+:root[data-farbe=laborbuch] .hauptbereich{background-image:linear-gradient(color-mix(in srgb,var(--akzent) 7%,transparent) 1px,transparent 1px),
+  linear-gradient(90deg,color-mix(in srgb,var(--akzent) 7%,transparent) 1px,transparent 1px);background-size:24px 24px;background-attachment:local}
+:root[data-farbe=laborbuch] h1,:root[data-farbe=laborbuch] .serif{letter-spacing:-.01em}
+@media (prefers-reduced-motion:reduce){
+  .reiter-knopf .punkt::before,.t-status .punkt::before,.frisch .punkt,.frisch .t-icon,.pixel.hopst,.pixel.wackelt,.datenzone.ziehen::after,.lernzone.ziehen::after,
+  .palette,.palette-huelle,.auftritt .seq-band svg{animation:none!important}}
 /* schmale Fenster */
 @media (max-width:820px){.schritt,.schritt+.schritt{padding:16px 0 10px;border-left:0}.schritt+.schritt{border-top:1px solid var(--linie)}}
 @media (prefers-reduced-motion:reduce){
