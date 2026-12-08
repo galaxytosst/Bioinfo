@@ -8,6 +8,7 @@ herunterladen oder weitergeben. In Colab wird sie direkt unter der Zelle angezei
 import base64
 import html
 import io
+import json
 import os
 from datetime import datetime
 
@@ -41,6 +42,68 @@ def wirkung_kategorie(v):
 
 def _e(text):
     return html.escape(str(text))
+
+
+INTERAKTIV = False   # True in der App: Diagramme als Daten (interaktiv gezeichnet) statt als Bild
+
+
+def _abbildung(art, daten, bild, alt):
+    """Im Bericht ein Bild (matplotlib). In der App ein Platzhalter mit den Daten, den die App
+    als interaktives Diagramm zeichnet; die matplotlib-Grafik wird dann gar nicht erst berechnet."""
+    if INTERAKTIV:
+        js = json.dumps(daten, ensure_ascii=False, default=str).replace("</", "<\\/")
+        return (f'<div class="diagramm" data-art="{art}" role="img" aria-label="{_e(alt)}">'
+                f'<script type="application/json">{js}</script></div>')
+    fig = bild()
+    return _bild(fig, alt) if fig is not None else ""
+
+
+def daten_laenge_gc(R):
+    return [{"name": s["name"], "laenge": s["laenge"], "gc": round(s["gc"], 2)} for s in R["sequenzen"]]
+
+
+def daten_orfs(R, max_sequenzen=8):
+    return [{"name": s["name"], "laenge": s["laenge"],
+             "orfs": [{"strang": o["strang"], "rahmen": o["rahmen"], "von": min(o["start"], o["ende"]),
+                       "bis": max(o["start"], o["ende"]), "as": o.get("laenge_as")} for o in s["orfs"]]}
+            for s in R["sequenzen"] if s.get("orfs")][:max_sequenzen]
+
+
+def daten_heatmap(namen, paare, wert="identitaet", titel="Paarweise Identität (%)"):
+    index = {n: i for i, n in enumerate(namen)}
+    return {"titel": titel, "namen": namen,
+            "werte": [[index[p["a"]], index[p["b"]], round(p[wert], 2)] for p in paare
+                      if p["a"] in index and p["b"] in index]}
+
+
+def daten_varianten(V):
+    zeilen = []
+    for e in V.get("ergebnisse") or []:
+        zeilen.append({"name": e["name"], "varianten": [
+            {"kat": wirkung_kategorie(v), "pos": v.get("position", v.get("start")), "art": v.get("art", ""),
+             "aenderung": v.get("aenderung") or f"{v.get('ref', '')}>{v.get('alt', '')}",
+             "c": v.get("c", ""), "p": v.get("p", ""), "wirkung": v.get("wirkung", "")} for v in e["varianten"][:400]]})
+    return {"farben": WIRKUNG_FARBEN, "zeilen": zeilen}
+
+
+def daten_protein_unterschiede(P):
+    ref_laenge = next((len(e["protein"]) for e in P.get("proteine", []) if e["name"] == P.get("referenz")), None)
+    return {"referenz": P.get("referenz"), "laenge": ref_laenge,
+            "zeilen": [{"name": v["name"], "identitaet": round(v["identitaet"], 2), "unterschiede": [
+                {"pos": d["position"], "art": d["art"], "ref": d["ref"], "alt": d["alt"], "punkte": d["punkte"],
+                 "bewertung": d.get("bewertung", "")} for d in v["unterschiede"]]}
+                for v in P.get("vergleiche", []) if v["unterschiede"]][:15]}
+
+
+def _baum_daten(k):
+    if not k["kinder"]:
+        return {"name": k["name"]}
+    return {"kinder": [{**_baum_daten(kind), "laenge": round(max(laenge, 0.0), 6)} for kind, laenge in k["kinder"]]}
+
+
+def daten_baum(T):
+    return {"methode": T.get("methode", ""), "upgma": _baum_daten(T["upgma"]), "nj": _baum_daten(T["nj"]),
+            "gattungen": _gattungsfarben(_blaetter(T["upgma"]))}
 
 
 def _bild(fig, alt):
@@ -376,14 +439,13 @@ def _projekt_html(R, nr):
                       [[_e(s["name"]), _e(s["datei"]), f"{s['laenge']:,}", f"{s['gc']:.1f}", f"{s['N']:,}",
                         len(s.get("orfs", [])), s.get("laengster_orf", 0), f"{s.get('orf_anteil', 0):.0f} %"]
                        for s in seqs], zahlspalten=(2, 3, 4, 5, 6, 7)))
-    h.append(_bild(laenge_gc_abbildung(R), "Länge und GC-Gehalt"))
+    h.append(_abbildung("laenge_gc", daten_laenge_gc(R), lambda: laenge_gc_abbildung(R), "Länge und GC-Gehalt"))
     E = R["einstellungen"]
-    karte = orf_karte_abbildung(R) if "orfs" in S else None
-    if karte:
+    if "orfs" in S and any(s.get("orfs") for s in seqs):
         h.append(f'<p class="leise">ORF-Karte: jedes Kästchen ist ein offenes Leseraster ab '
                  f'{E["ORF_MIN_AMINOSAEUREN"]} Aminosäuren (Startcodon {"/".join(E["STARTCODONS"])}), '
                  f'aufgeteilt auf die 6 Leseraster. Nicht jeder ORF ist ein echtes Gen.</p>')
-        h.append(_bild(karte, "ORF-Karte"))
+        h.append(_abbildung("orfs", daten_orfs(R), lambda: orf_karte_abbildung(R), "ORF-Karte"))
 
     # Alignments
     if "alignment" in S:
@@ -405,9 +467,9 @@ def _alignment_html(R):
     h = ["<h3>Paarweiser Vergleich (Alignment)</h3>"]
     if R.get("alignment_hinweis"):
         h.append(f'<div class="box">{_e(R["alignment_hinweis"])}</div>')
-    hm = identitaet_heatmap(R)
-    if hm:
-        h.append(_bild(hm, "Identitäts-Heatmap"))
+    if len(R["namen"]) >= 2 and R.get("paare"):
+        h.append(_abbildung("heatmap", daten_heatmap(R["namen"], R["paare"], titel="DNA: paarweise Identität (%)"),
+                            lambda: identitaet_heatmap(R), "Identitäts-Heatmap"))
         zeilen = [[_e(p["a"]), _e(p["b"]), "Gegenstrang" if p["strang"] == "−" else "gleich",
                    f"{p['identitaet']:.1f}", p["mismatches"], p["luecken"]] for p in R["paare"]]
         h.append(f"<details><summary>Tabelle aller {len(zeilen)} Paare</summary>"
@@ -441,9 +503,8 @@ def _varianten_html(R, E):
                      f'Protein              {_e(aminos)} …</div>')
         else:
             h.append("</p>")
-        abb = varianten_abbildung(V)
-        if abb:
-            h.append(_bild(abb, "Varianten nach Wirkung"))
+        if any(e["varianten"] for e in V.get("ergebnisse") or []):
+            h.append(_abbildung("varianten", daten_varianten(V), lambda: varianten_abbildung(V), "Varianten nach Wirkung"))
         uebersicht = []
         for e in V["ergebnisse"]:
             kat = {}
@@ -485,7 +546,7 @@ def _stammbaum_html(R):
                     if T.get("aussengruppe") else "") + "</p>")
         for w in T["warnungen"]:
             h.append(f'<div class="warnung">⚠️ {_e(w)}</div>')
-        h.append(_bild(baum_abbildung(T), "Stammbaum"))
+        h.append(_abbildung("baum", daten_baum(T), lambda: baum_abbildung(T), "Stammbaum"))
         from werkzeuge import newick
         h.append("<details><summary>Newick-Format (z. B. für iTOL)</summary>"
                  f'<div class="kette mono">{_e(newick(T["upgma"]))};\n\n{_e(newick(T["nj"]))};</div></details>')
@@ -619,13 +680,14 @@ def _protein_html(P):
                  'Alle Werte auch in protein_kennzahlen.csv.</p>')
     if P.get("hinweis"):
         h.append(f'<div class="box">{_e(P["hinweis"])}</div>')
-    abb = protein_unterschiede_abbildung(P)
-    if abb:
-        h.append(_bild(abb, "Unterschiede entlang des Proteins"))
+    if any(v["unterschiede"] for v in P.get("vergleiche", [])):
+        h.append(_abbildung("protein_unterschiede", daten_protein_unterschiede(P),
+                            lambda: protein_unterschiede_abbildung(P), "Unterschiede entlang des Proteins"))
     namen = [e["name"] for e in P.get("proteine", []) if e["protein"]]
     if len(namen) >= 2 and P.get("paare"):
-        hm = identitaet_heatmap({"namen": namen, "paare": P["paare"]}, "Protein: paarweise Identität (%)")
-        h.append(_bild(hm, "Protein-Identität"))
+        h.append(_abbildung("heatmap", daten_heatmap(namen, P["paare"], titel="Protein: paarweise Identität (%)"),
+                            lambda: identitaet_heatmap({"namen": namen, "paare": P["paare"]},
+                                                       "Protein: paarweise Identität (%)"), "Protein-Identität"))
     for v in P.get("vergleiche", []):
         if not v["unterschiede"]:
             continue

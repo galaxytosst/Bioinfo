@@ -562,7 +562,8 @@ def plane(pid):
 # ======================================================================
 
 def _uebersicht_html(R, proteine):
-    from bericht import _e, _tabelle, _bild, laenge_gc_abbildung, orf_karte_abbildung
+    from bericht import (_e, _tabelle, _abbildung, laenge_gc_abbildung, orf_karte_abbildung, daten_laenge_gc,
+                         daten_orfs)
     h = []
     seqs = R.get("sequenzen") or []
     if R.get("beschreibung"):
@@ -584,14 +585,13 @@ def _uebersicht_html(R, proteine):
                           [[_e(s["name"]), _e(s["datei"]), f"{s['laenge']:,}".replace(",", "."), f"{s['gc']:.1f}",
                             f"{s['N']:,}".replace(",", "."), len(s.get("orfs", [])), s.get("laengster_orf", 0),
                             f"{s.get('orf_anteil', 0):.0f} %"] for s in seqs], zahlspalten=(2, 3, 4, 5, 6, 7)))
-        h.append(_bild(laenge_gc_abbildung(R), "Länge und GC-Gehalt"))
-        karte = orf_karte_abbildung(R)
-        if karte:
+        h.append(_abbildung("laenge_gc", daten_laenge_gc(R), lambda: laenge_gc_abbildung(R), "Länge und GC-Gehalt"))
+        if any(s.get("orfs") for s in seqs):
             E = R["einstellungen"]
             h.append(f'<p class="leise">ORF-Karte: jedes Kästchen ist ein offenes Leseraster ab '
                      f'{E["ORF_MIN_AMINOSAEUREN"]} Aminosäuren (Startcodon {"/".join(E["STARTCODONS"])}), '
                      f'aufgeteilt auf die 6 Leseraster. Nicht jeder ORF ist ein echtes Gen.</p>')
-            h.append(_bild(karte, "ORF-Karte"))
+            h.append(_abbildung("orfs", daten_orfs(R), lambda: orf_karte_abbildung(R), "ORF-Karte"))
     if proteine:
         h.append("<h3>Proteinsequenzen</h3>")
         h.append(_tabelle(["Name", "Datei", "Länge (AS)"],
@@ -785,6 +785,7 @@ def _eigene_einstellungen(einstellungen_json):
 
 def _html(typ, R, proteine):
     import bericht
+    bericht.INTERAKTIV = True                      # Diagramme zeichnet die App selbst (interaktiv)
     if typ == "uebersicht":
         return _uebersicht_html(R, proteine)
     kopf = []
@@ -808,7 +809,9 @@ def gesamtbericht(pid, titel, schritte_json, einstellungen_json="{}"):
     """HTML-Bericht wie in Colab mit allen gewählten Schritten, zum Öffnen im Browser oder Weitergeben."""
     import analyse
     import struktur
+    import bericht
     from bericht import erstelle_html_bericht
+    bericht.INTERAKTIV = False                     # der Bericht zum Weitergeben braucht echte Bilder
     o = _ordner(pid)
     aus = os.path.join(o, "ergebnisse", "gesamt")
     shutil.rmtree(aus, ignore_errors=True)

@@ -808,7 +808,7 @@ So antwortest du:
     }));
   }
 
-  async function threadChat(pid, tid, frage) {
+  async function threadChat(pid, tid, frage, zusatz = "") {
     const t = threadVon(pid, tid);
     if (!t || !KI.kann() || t.laufendeKi) return;
     t.chat.push({ rolle: "du", text: frage, zeit: jetzt() });
@@ -819,6 +819,7 @@ So antwortest du:
     renderKi(pid, tid);
     let kontext = t.ergebnis ? threadKontext(pid, t) : projektKontext(pid) + `\n\nANALYSE: ${t.titel} (noch kein Ergebnis, Status: ${STATUS_TEXT[t.status] || t.status})`;
     if (t.einordnung?.text) kontext += "\n\nDEINE EINORDNUNG DAZU (schon gezeigt):\n" + t.einordnung.text;
+    if (zusatz) kontext += "\n\nDIE FRAGE BEZIEHT SICH AUF DIESES DIAGRAMM:\n" + zusatz;
     try {
       antwort.text = await KI.frage(chatNachrichten(kontext, t.chat), {
         signal: ctrl.signal,
@@ -941,29 +942,7 @@ So antwortest du:
     return html;
   }
 
-  // ================================================================ Bilder: Helix, App-Icon
-
-  function helixSvg() {
-    const W = 560, H = 400, cy = H / 2, amp = 118, wellen = 2.6 * Math.PI, n = 26;
-    const x0 = 36, x1 = W - 36;
-    const strang = (phase) => Array.from({ length: 161 }, (_, i) => {
-      const t = i / 160;
-      return `${(x0 + (x1 - x0) * t).toFixed(1)},${(cy + amp * Math.sin(t * wellen + phase)).toFixed(1)}`;
-    }).join(" ");
-    let sprossen = "";
-    for (let k = 0; k < n; k++) {
-      const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, ph = t * wellen;
-      const y1 = cy + amp * Math.sin(ph), y2 = cy + amp * Math.sin(ph + Math.PI);
-      const tiefe = 0.25 + 0.6 * Math.abs(Math.cos(ph));
-      const markiert = k === 11;
-      sprossen += `<line x1="${x.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${markiert ? "var(--akzent)" : "var(--ink)"}" stroke-width="${markiert ? 3 : 1.4}" opacity="${markiert ? 1 : tiefe.toFixed(2)}"/>`;
-    }
-    return `<svg class="helix" viewBox="0 0 ${W} ${H}" role="img" aria-label="DNA-Doppelhelix, ein Basenpaar hervorgehoben">
-      <polyline points="${strang(Math.PI)}" fill="none" stroke="var(--leise)" stroke-opacity=".55" stroke-width="2"/>
-      ${sprossen}
-      <polyline points="${strang(0)}" fill="none" stroke="var(--ink)" stroke-width="2.6"/>
-      <g font-family="var(--mono)" font-size="13" fill="var(--leise)"><text x="${x0}" y="${H - 18}">5′</text><text x="${x1 - 16}" y="${H - 18}">3′</text></g></svg>`;
-  }
+  // ================================================================ Bild: App-Icon
 
   function appIcon() {
     const c = document.createElement("canvas");
@@ -1010,7 +989,7 @@ So antwortest du:
       </div>
       <div class="seite-liste">
         <div class="seite-titel">Projekte</div>
-        ${liste.length ? liste.map(projektEintrag).join("") : '<p class="leise klein" style="padding:0 10px;margin:0">Noch keine Projekte. Leg eins an oder öffne ein Beispiel.</p>'}
+        ${liste.length ? liste.map(projektEintrag).join("") : '<div class="leer-klein">' + Deko.sprite("kolben", 3) + '<p class="leise klein">Noch keine Projekte. Leg eins an oder öffne ein Beispiel.</p></div>'}
       </div>
       <div class="seite-unten">
         <div class="motor" id="motor"></div>
@@ -1040,7 +1019,7 @@ So antwortest du:
     }
     const anteil = [6, 30, 62, 85, 100][Math.min(4, Motor.stufe)];
     const fertig = Motor.stufe >= 4;
-    el.innerHTML = `<div class="motor-zeile"><i class="punkt ${fertig ? "fertig" : "laeuft"}"></i>
+    el.innerHTML = `<div class="motor-zeile">${fertig ? '<i class="punkt fertig"></i>' : Deko.sprite("kolben", 2, "blubbert")}
       <span>${fertig ? "Python bereit" : esc(Motor.text)}</span></div>
       ${fertig ? "" : `<div class="balken"><i style="width:${anteil}%"></i></div>`}`;
   }
@@ -1057,6 +1036,15 @@ So antwortest du:
     else if (a.art === "einstellungen") html = ansichtEinstellungen();
     else html = ansichtStart();
     haupt.innerHTML = menue + html;
+    auftritt(haupt.lastElementChild);
+    Deko.starte(haupt);
+  }
+
+  // kurze Einblende-Animation nur beim Wechsel der Ansicht, nicht bei jeder Aktualisierung
+  function auftritt(el) {
+    if (!el || document.body.dataset.wechsel === document.body.dataset.gezeigt) return;
+    document.body.dataset.gezeigt = document.body.dataset.wechsel;
+    el.classList.add("auftritt");
   }
 
   // Projekt: Rahmen mit Reitern oben (Übersicht, Analysen, KI-Koordinator)
@@ -1080,6 +1068,7 @@ So antwortest du:
     if (a.art === "koordinator") return renderKoordinator(pid);
     inhalt.dataset.art = "projekt";
     inhalt.innerHTML = ansichtProjekt(pid);
+    auftritt(inhalt.firstElementChild);
     nachProjektRender(pid);
   }
 
@@ -1124,7 +1113,8 @@ So antwortest du:
     return `<div class="start">
       ${hinweisBand()}
       <section class="held">
-        <div>
+        <div class="held-text">
+          <p class="vorzeile">${Deko.sprite("helix", 2)} BioLabor</p>
           <h1>Dein Labor für DNA und Proteine</h1>
           <p>Leg ein Projekt an und gib Sequenzen hinein. BioLabor erkennt, was in den Daten steckt, und öffnet die passenden Analysen. Die KI ordnet die Ergebnisse ein und erklärt sie auf Nachfrage.</p>
           <div class="knoepfe">
@@ -1132,8 +1122,8 @@ So antwortest du:
             <button class="knopf" data-a="zeige" data-art="beispiele">${ICON.beispiele} Beispiel öffnen</button>
           </div>
         </div>
-        ${helixSvg()}
       </section>
+      <div class="helix-buehne">${Deko.helixBand()}</div>
       ${letzte.length ? `<h2 class="abschnitt">Zuletzt bearbeitet</h2><div class="karten">${letzte.map((p) => {
         const ts = threadsVon(p.id);
         return `<button class="karte" data-a="projekt" data-pid="${esc(p.id)}"><h3>${esc(p.name)}</h3>
@@ -1142,9 +1132,9 @@ So antwortest du:
       }).join("")}</div>` : ""}
       <h2 class="abschnitt">So funktioniert es</h2>
       <div class="schritte">
-        <div class="schritt"><div class="nr">1</div><b>Daten hinzufügen</b><span class="leise">FASTA- oder GenBank-Dateien hineinziehen, Sequenzen einfügen oder NCBI-Nummern eintippen.</span></div>
-        <div class="schritt"><div class="nr">2</div><b>Analysen öffnen sich</b><span class="leise">Je nach Daten: Übersicht und ORFs, DNA-Vergleich, Mutationen, Proteine, 3D-Struktur, Stammbaum.</span></div>
-        <div class="schritt"><div class="nr">3</div><b>Die KI erklärt</b><span class="leise">Sie ordnet jedes Ergebnis ein, trennt Befund und Deutung und beantwortet deine Fragen.</span></div>
+        <div class="schritt">${Deko.sprite("schale", 3, "ecke")}<div class="nr">1</div><b>Daten hinzufügen</b><span class="leise">FASTA- oder GenBank-Dateien hineinziehen, Sequenzen einfügen oder NCBI-Nummern eintippen.</span></div>
+        <div class="schritt">${Deko.sprite("lupe", 3, "ecke")}<div class="nr">2</div><b>Analysen öffnen sich</b><span class="leise">Je nach Daten: Übersicht und ORFs, DNA-Vergleich, Mutationen, Proteine, 3D-Struktur, Stammbaum.</span></div>
+        <div class="schritt">${Deko.sprite("zelle", 3, "ecke")}<div class="nr">3</div><b>Die KI erklärt</b><span class="leise">Sie ordnet jedes Ergebnis ein, trennt Befund und Deutung und beantwortet deine Fragen.</span></div>
       </div></div>`;
   }
 
@@ -1426,6 +1416,7 @@ So antwortest du:
             <button class="knopf haupt" type="submit" aria-label="Senden">${ICON.senden}</button></form>` : ""}</div>
         </aside>
         <button class="knopf haupt ki-knopf-schwebend" data-a="ki-auf">${ICON.ki} KI</button></div>`;
+      auftritt(inhalt.firstElementChild);
       huelle = $(".t-ansicht", haupt);
       const ein = $("#t-eingabe");
       if (ein) { ein.value = Z.entwurf["t:" + tid] || ""; groesse(ein); }
@@ -1437,6 +1428,7 @@ So antwortest du:
       erg.dataset.schluessel = schluessel;
       erg.innerHTML = threadErgebnisHtml(pid, t);
       abschnitteBauen(erg, t);
+      Diagramme.zeichneAlle(erg);
       if (t.ergebnis?.viewer?.length && t.status !== "laeuft") zeichne3D(erg, t.ergebnis.viewer);
     }
     renderKi(pid, tid);
@@ -1483,7 +1475,7 @@ So antwortest du:
     if (k.nodeType !== 1) return null;
     const c = k.classList;
     if (c.contains("kette")) return "kette";
-    if (c.contains("abb")) return "abb";
+    if (c.contains("abb") || c.contains("diagramm")) return "abb";
     if (c.contains("tabelle-huelle")) return "tabelle";
     if (c.contains("kacheln")) return "kacheln";
     if (c.contains("viewer3d")) return "viewer";
@@ -1756,6 +1748,7 @@ So antwortest du:
   // ================================================================ Aktionen
   function zeige(ansicht) {
     Z.ansicht = ansicht;
+    document.body.dataset.wechsel = String(Date.now());          // löst die kurze Einblende-Animation aus
     document.body.classList.remove("menue-offen");
     $("#app").classList.remove("menue-offen");
     render();
@@ -1916,6 +1909,7 @@ So antwortest du:
           einstSpeichern();
           const t = threadVon(pid, tid);
           if (!zu && $(".viewer3d", sek) && t?.ergebnis?.viewer) zeichne3D(sek, t.ergebnis.viewer);
+          if (!zu) Diagramme.zeichneAlle(sek);
           break;
         }
         case "motor-neu": await Motor.start(); break;
@@ -2109,6 +2103,12 @@ So antwortest du:
   $("#haupt").addEventListener("scroll", () => { erklaerKnopf?.remove(); erklaerKnopf = null; }, { passive: true });
 
   // ================================================================ Lernen (Fächer, Folien, Lernstand), siehe lernen.js
+  const Diagramme = window.DiagrammModul({ esc, kiFragen: (frage, zusatz) => {
+    const z = Z.ansicht;
+    if (z?.art !== "thread") return;
+    kiAuf();
+    threadChat(z.pid, z.tid, frage, zusatz);
+  } });
   const Lernen = window.LernenModul({ Z, Ablage, KI, Motor, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, zahl,
     nachrichtHtml, chatNachrichten, zeige, groesse, renderHaupt, renderSeite });
 

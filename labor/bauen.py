@@ -26,7 +26,7 @@ MODULE = {
     "struktur.py": os.path.join(REPO, "struktur.py"),
     "labor.py": os.path.join(HIER, "labor.py"),
 }
-OBERFLAECHE = ["index.html", "app.js", "lernen.js", "worker.js"]
+OBERFLAECHE = ["index.html", "app.js", "lernen.js", "diagramme.js", "deko.js", "worker.js"]
 
 # Kurze Titel für die Beispielkarten (Ordnernummer -> Titel)
 TITEL = {
