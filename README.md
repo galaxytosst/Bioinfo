@@ -15,7 +15,10 @@ Schritt für Schritt Bioinformatik mit Python lernen, an echten biologischen Bei
 | `bericht.py` | Gemeinsamer HTML-Bericht mit Tabellen und Diagrammen |
 | `App.ipynb` | Bioinformatik-App: alle Werkzeuge als Colab-Formulare (Auswahllisten, Textfelder), Code ausgeblendet. Box 1 = Analyse mit Auswahl der Analyseart (inkl. 3D-Struktur), Box 6 = Protein-Vergleich und Eigenschaften, Box 7 = 3D-Struktur |
 | `struktur.py` | 3D-Strukturen: laden (PDB, AlphaFold), Bindestellen, Oberfläche je Aminosäure (Shrake-Rupley), UniProt-Stellen |
+| `labor/` | **BioLabor**, die Desktop-App (Claude-App): Projekte mit Datenbereich, automatisch geöffnete Analyse-Threads und KI-Assistent. `labor.py` verbindet die Module mit der Oberfläche (`index.html`, `app.js`, `worker.js`); `python labor/bauen.py` baut daraus `labor/dist/` |
 | `oberflaeche.py` | Klick-Oberfläche für Colab: Analyse, Sequenz umwandeln, ORFs, Vergleichen (DNA und Protein), Mutations-Labor, NCBI-Download |
+
+**BioLabor als App:** [BioLabor öffnen](https://claude.ai/artifact/EkJ75sHaZzZpXLU4JP8JNU), in der Claude-Desktop-App über das Menü der App *Als App installieren* wählen und in der App einmal *Zugriff erlauben*. Projekte liegen dann in `Dokumente/BioLabor`. Python läuft im Browser (Pyodide), die KI über das eigene Claude-Konto.
 
 **Bedienung ohne Code (Formulare):** [App.ipynb in Colab öffnen](https://colab.research.google.com/github/galaxytosst/Bioinfo/blob/main/App.ipynb)
 

@@ -189,7 +189,9 @@ class _Bericht:
 # Hauptfunktion für einen Ordner
 # ======================================================================
 
-def analysiere_ordner(ordner, ausgabe_ordner="ergebnisse", html=True, **einstellungen):
+def analysiere_ordner(ordner, ausgabe_ordner="ergebnisse", html=True, fertige_proteine=None, **einstellungen):
+    """Analysiert alle FASTA-Dateien eines Ordners. fertige_proteine: {Name: (Proteinsequenz, Herkunft)} für
+    Proteine, die schon als Aminosäuren vorliegen (z. B. aus der App); sie kommen in Protein-Vergleich und 3D-Struktur."""
     E = _einstellungen(einstellungen, ordner)
     os.makedirs(ausgabe_ordner, exist_ok=True)
     B = _Bericht(E["TEXT_AUSGABE"])
@@ -256,13 +258,15 @@ def analysiere_ordner(ordner, ausgabe_ordner="ergebnisse", html=True, **einstell
     if E["AUSSENGRUPPE"]:
         E["AUSSENGRUPPE"] = [finde_namen(a, namen) for a in E["AUSSENGRUPPE"]]
     R["namen"] = namen
-    if not namen:
+    fertige_proteine = dict(fertige_proteine or {})
+    if not namen and not fertige_proteine:
         B(f"⚠️ Keine FASTA-Sequenzen in '{ordner}' gefunden. Erlaubte Endungen: .fasta .fa .fna .fas .ffn .txt")
         R["sequenzen"] = []
         return R
 
-    B.titel(f"1. ÜBERSICHT: {len(namen)} Sequenz(en) aus '{ordner}'")
-    B(f"{'Name':<48} {'Datei':<22} {'Länge':>11} {'GC %':>6} {'N':>7}")
+    if namen:                                         # ohne DNA (nur fertige Proteine) keine Übersicht und ORFs
+        B.titel(f"1. ÜBERSICHT: {len(namen)} Sequenz(en) aus '{ordner}'")
+        B(f"{'Name':<48} {'Datei':<22} {'Länge':>11} {'GC %':>6} {'N':>7}")
     R["sequenzen"] = []
     for n in namen:
         s = sequenzen[n]
@@ -275,7 +279,9 @@ def analysiere_ordner(ordner, ausgabe_ordner="ergebnisse", html=True, **einstell
             f.write(f"{x['name']};{x['datei']};{x['laenge']};{x['gc']:.2f};{x['A']};{x['C']};{x['G']};{x['T']};{x['N']}\n")
 
     # ------------------------------------------------------------ 2. ORFs
-    B.titel(f"2. ORF-SUCHE (6 Leseraster, Start {'/'.join(E['STARTCODONS'])}, mind. {E['ORF_MIN_AMINOSAEUREN']} Aminosäuren)")
+    if namen:
+        B.titel(f"2. ORF-SUCHE (6 Leseraster, Start {'/'.join(E['STARTCODONS'])}, mind. {E['ORF_MIN_AMINOSAEUREN']} "
+                f"Aminosäuren)")
     with open(os.path.join(ausgabe_ordner, "orfs.csv"), "w") as csv, \
             open(os.path.join(ausgabe_ordner, "orf_proteine.fasta"), "w") as faa:
         csv.write("sequenz;nr;strang;rahmen;start;ende;laenge_bp;laenge_as\n")
@@ -294,7 +300,8 @@ def analysiere_ordner(ordner, ausgabe_ordner="ergebnisse", html=True, **einstell
             x["orf_anteil"] = min(100.0, sum(len(o["dna"]) for o in orfs) / len(sequenzen[n]) * 100)
             B(f"{n[:48]:<48} {len(orfs):>6} ORFs   längster: {x['laengster_orf']:>6} AS   "
               f"Anteil der Sequenz in ORFs: {x['orf_anteil']:.0f} %")
-    B("→ Alle ORFs: orfs.csv, Proteinsequenzen: orf_proteine.fasta")
+    if namen:
+        B("→ Alle ORFs: orfs.csv, Proteinsequenzen: orf_proteine.fasta")
 
     # ------------------------------------------------------------ 3. Paarweise Alignments
     paare = [(namen[i], namen[j]) for i in range(len(namen)) for j in range(i + 1, len(namen))]
@@ -363,7 +370,9 @@ def analysiere_ordner(ordner, ausgabe_ordner="ergebnisse", html=True, **einstell
     R["protein"] = None
     if "protein" in S:
         B.titel("5. PROTEIN-VERGLEICH (Translation, Alignment mit BLOSUM62)")
-        R["protein"] = _proteinvergleich(sequenzen, namen, E, ausgabe_ordner, B, gen_cds=R.get("rezept_cds"))
+        R["protein"] = _proteinvergleich(sequenzen, namen + [n for n in fertige_proteine if n not in sequenzen], E,
+                                         ausgabe_ordner, B, gen_cds=R.get("rezept_cds"),
+                                         fertige_proteine=fertige_proteine)
 
     # ------------------------------------------------------------ 6. 3D-Struktur
     R["struktur"] = None
@@ -697,11 +706,17 @@ def _variantenanalyse(sequenzen, namen, identitaeten, E, ausgabe_ordner, B):
 # Stammbaum
 # ======================================================================
 
-def _proteinvergleich(sequenzen, namen, E, ausgabe_ordner, B, max_proteine=40, gen_cds=None):
+def _proteinvergleich(sequenzen, namen, E, ausgabe_ordner, B, max_proteine=40, gen_cds=None, fertige_proteine=None):
     """Übersetzt das Gen jeder Sequenz und vergleicht die Proteine (BLOSUM62, affine Lücken wie BLASTP).
-    gen_cds: bekannte Genpositionen {Name: (start, ende)}, z. B. für eingebaute Mutationen mit Stoppcodon."""
+    gen_cds: bekannte Genpositionen {Name: (start, ende)}, z. B. für eingebaute Mutationen mit Stoppcodon.
+    fertige_proteine: {Name: (Proteinsequenz, Herkunft)} für Sequenzen, die schon Proteine sind."""
     P = {"proteine": [], "paare": [], "referenz": None, "vergleiche": [], "hinweis": ""}
     for n in namen:
+        if fertige_proteine and n in fertige_proteine:
+            protein, quelle = fertige_proteine[n]
+            P["proteine"].append({"name": n, "protein": protein, "quelle": quelle})
+            B(f"{n[:48]:<48} {len(protein):>6} AS   {quelle}")
+            continue
         s = sequenzen[n]
         if gen_cds and n in gen_cds:
             cds = gen_cds[n]
