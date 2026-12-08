@@ -640,11 +640,22 @@ h2.abschnitt{font-size:20px;margin:40px 0 14px}
 .modul .datenzone.ziehen:has(.datei-liste){outline:1.5px dashed var(--akzent);outline-offset:6px;background:var(--akzent-zart)}
 .datei{transition:border-color .15s,background .15s}.datei:hover{border-color:color-mix(in srgb,var(--ink) 18%,var(--linie))}
 .schritt .nr{min-height:24px}
+/* Pixelart: Helix-Canvas und Pixel-Icons statt Linien-Icons */
+.helix-band{image-rendering:pixelated}
+.t-icon svg.pixel,.nav svg.pixel,.modus-knopf svg.pixel,.koord-knopf svg.pixel{width:auto;height:auto;color:inherit;opacity:1}
+.t-icon{background:var(--flaeche)}
+.nav svg.nav-pix{opacity:.7;transition:opacity .15s,transform .25s var(--weich)}
+.nav:hover svg.nav-pix,.nav.an svg.nav-pix{opacity:1}.nav:hover svg.nav-pix{transform:translateY(-1px)}
+.nav{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px}.nav>svg{justify-self:center}
+.t-karte:hover .t-icon svg.pixel{animation:hupf .5s steps(2) 1}
+@keyframes hupf{50%{transform:translateY(-2px)}}
+.koord-knopf:hover svg.pixel{animation:funkeln .8s steps(2) infinite}
+@keyframes funkeln{50%{opacity:.45}}
 /* schmale Fenster */
 @media (max-width:820px){.schritt,.schritt+.schritt{padding:16px 0 10px;border-left:0}.schritt+.schritt{border-top:1px solid var(--linie)}}
 @media (prefers-reduced-motion:reduce){
   .reiter-strich,.modul-inhalt,.abschnitt-inhalt,.pfeil,.logo-marke,.modus-knopf{transition:none!important}
-  .dreh::before,.dialog,.dialog-huelle,.meldung{animation:none!important}
+  .dreh::before,.dialog,.dialog-huelle,.meldung,.t-icon svg,.koord-knopf svg{animation:none!important}
   .auftritt :is(.karte,.t-karte,.schritt,.modul){animation:none!important}}
 </style>
 </head>

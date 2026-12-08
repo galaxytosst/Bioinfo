@@ -35,68 +35,62 @@ window.Deko = (function () {
     return f;
   }
 
+  // Gezeichnet wird als Pixelart: ein kleines Raster aus Zellen (PX CSS-Pixel je Zelle), jede Zelle hat genau eine Farbe.
+  // Das Canvas hat die Größe des Rasters und wird mit image-rendering: pixelated hochskaliert.
+  const PX = 4;
   function helix(canvas) {
     const g = canvas.getContext("2d");
-    let breite = 0, hoehe = 0, F = farben(canvas), farbZeit = 0, letzte = performance.now(), weg = 0, laeuft = true, stand = farbStand;
+    let B = 0, H = 0, F = farben(canvas), farbZeit = 0, letzte = performance.now(), weg = 0, laeuft = true, stand = farbStand, zuletzt = null;
     function groesse() {
-      const r = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
-      breite = r.width; hoehe = r.height;
-      canvas.width = Math.round(breite * dpr); canvas.height = Math.round(hoehe * dpr);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const r = canvas.getBoundingClientRect();
+      B = Math.max(1, Math.ceil(r.width / PX)); H = Math.max(1, Math.ceil(r.height / PX));
+      canvas.width = B; canvas.height = H; zuletzt = null;
     }
-    function strang(phase, cy, A, vorne) {
-      // Abschnitte gleicher Tiefe (6 Stufen) als ein Pfad: Breite und Deckkraft folgen der Tiefe,
-      // ohne dass sich halbdurchsichtige Linienenden überlagern
-      const schritt = 3, stufe = (z) => Math.round(((z + 1) / 2) * 5);
-      let pfad = null, aktuell = -1;
-      const zeichne = () => {
-        if (!pfad) return;
-        g.globalAlpha = 0.3 + 0.7 * aktuell / 5;
-        g.lineWidth = 1.2 + 2.0 * aktuell / 5;
-        g.stroke(pfad);
-      };
-      for (let x = -schritt; x < breite + schritt; x += schritt) {
-        const p1 = ((x + weg) / LAMBDA) * 2 * Math.PI + phase, p2 = p1 + (schritt / LAMBDA) * 2 * Math.PI;
-        const z = Math.cos((p1 + p2) / 2);
-        if ((z >= 0) !== vorne) { zeichne(); pfad = null; aktuell = -1; continue; }
-        const st = stufe(z), y1 = cy + A * Math.sin(p1), y2 = cy + A * Math.sin(p2);
-        if (st !== aktuell) { zeichne(); pfad = new Path2D(); pfad.moveTo(x, y1); aktuell = st; }
-        pfad.lineTo(x + schritt, y2);
+    const zelle = (x, y, farbe, alpha) => { g.globalAlpha = alpha; g.fillStyle = farbe; g.fillRect(x, y, 1, 1); };
+    // Deckkraft in 4 festen Stufen, damit es wie eine kleine Palette wirkt und nicht weich verläuft
+    const stufe = (z, min, max) => min + (max - min) * Math.round(((z + 1) / 2) * 3) / 3;
+    function strang(phase, cy, A, L, versatz, vorne, farbe) {
+      let yAlt = null;
+      for (let x = -1; x <= B; x++) {
+        const phi = ((x + versatz) / L) * 2 * Math.PI + phase, z = Math.cos(phi);
+        const y = Math.round(cy + A * Math.sin(phi));
+        if ((z >= 0) === vorne) {
+          const a = vorne ? stufe(z, 0.75, 1) : stufe(z, 0.25, 0.5);
+          const von = yAlt === null ? y : Math.min(y, yAlt + (y > yAlt ? 1 : -1)), bis = yAlt === null ? y : Math.max(y, yAlt + (y > yAlt ? 1 : -1));
+          for (let yy = Math.min(von, bis); yy <= Math.max(von, bis); yy++) zelle(x, yy, farbe, a);   // Lücken an steilen Stellen füllen
+        }
+        yAlt = y;
       }
-      zeichne();
     }
     function bild(jetzt) {
       if (!canvas.isConnected) { laeuft = false; return; }
       const dt = Math.min(0.1, (jetzt - letzte) / 1000);
       letzte = jetzt;
       if (!ruhig()) weg += TEMPO * dt;
-      if (jetzt - farbZeit > 600 || stand !== farbStand) { F = farben(canvas); farbZeit = jetzt; stand = farbStand; }
+      if (jetzt - farbZeit > 600 || stand !== farbStand) { F = farben(canvas); farbZeit = jetzt; stand = farbStand; zuletzt = null; }
       const r = canvas.getBoundingClientRect();
-      if (Math.abs(r.width - breite) > 1 || Math.abs(r.height - hoehe) > 1) groesse();
-      g.clearRect(0, 0, breite, hoehe);
-      const cy = hoehe / 2, A = Math.min(hoehe * 0.36, 74);
-      g.lineCap = "butt"; g.lineJoin = "round";
-      g.strokeStyle = F.leise; strang(FURCHE, cy, A, false); strang(0, cy, A, false);    // hintere Hälften
-      const abstand = LAMBDA / PRO_WINDUNG;
-      const erstes = Math.floor(weg / abstand) - 1;
-      for (let i = erstes; i * abstand - weg < breite + abstand; i++) {                 // Basenpaare
-        const x = i * abstand - weg, phi = (i * abstand / LAMBDA) * 2 * Math.PI;
-        const y1 = cy + A * Math.sin(phi), y2 = cy + A * Math.sin(phi + FURCHE);
-        const z = (Math.cos(phi) + Math.cos(phi + FURCHE)) / 2;
-        const tiefe = 0.18 + 0.62 * (z + 1) / 2;
-        const b = base(i), markiert = i % 47 === 0;
-        g.globalAlpha = markiert ? 0.95 : tiefe;
-        g.strokeStyle = markiert ? F.akzent : F.ink;
-        g.lineWidth = markiert ? 2.6 : 1.1 + 0.6 * (z + 1) / 2;
-        g.beginPath(); g.moveTo(x, y1); g.lineTo(x, y2); g.stroke();
-        for (const [y, n, zz] of [[y1, b, Math.cos(phi)], [y2, PARTNER[b], Math.cos(phi + FURCHE)]]) {
-          g.globalAlpha = 0.35 + 0.65 * (zz + 1) / 2;
-          g.fillStyle = F[n];
-          g.beginPath(); g.arc(x, y, 1.6 + 1.6 * (zz + 1) / 2, 0, 2 * Math.PI); g.fill();
+      if (Math.abs(Math.ceil(r.width / PX) - B) > 0 || Math.abs(Math.ceil(r.height / PX) - H) > 0) groesse();
+      const versatz = Math.round(weg / PX);              // ganze Zellen: die Helix rückt in Pixelschritten
+      if (versatz !== zuletzt) {
+        zuletzt = versatz;
+        g.clearRect(0, 0, B, H);
+        const L = LAMBDA / PX, cy = Math.floor(H / 2), A = Math.min(Math.floor(H * 0.36), Math.round(74 / PX));
+        strang(FURCHE, cy, A, L, versatz, false, F.leise); strang(0, cy, A, L, versatz, false, F.leise);   // hinten
+        const abstand = L / PRO_WINDUNG;
+        for (let i = Math.floor(versatz / abstand) - 1; i * abstand - versatz < B + abstand; i++) {          // Basenpaare
+          const x = Math.round(i * abstand - versatz), phi = (i * abstand / L) * 2 * Math.PI;
+          const y1 = Math.round(cy + A * Math.sin(phi)), y2 = Math.round(cy + A * Math.sin(phi + FURCHE));
+          const z = (Math.cos(phi) + Math.cos(phi + FURCHE)) / 2, a = stufe(z, 0.3, 0.95);
+          const b = base(i), markiert = i % 47 === 0;
+          const oben = Math.min(y1, y2), unten = Math.max(y1, y2), mitte = Math.round((y1 + y2) / 2);
+          for (let y = oben + 1; y < unten; y++) {        // Sprosse: zur Hälfte Base, zur Hälfte Partnerbase
+            const nah1 = (y1 < y2) === (y < mitte);
+            zelle(x, y, markiert ? F.akzent : F[nah1 ? b : PARTNER[b]], markiert ? 1 : a);
+          }
         }
+        strang(FURCHE, cy, A, L, versatz, true, F.ink); strang(0, cy, A, L, versatz, true, F.ink);           // vorne
+        g.globalAlpha = 1;
       }
-      g.strokeStyle = F.ink; strang(FURCHE, cy, A, true); strang(0, cy, A, true);       // vordere Hälften
-      g.globalAlpha = 1;
       if (laeuft && !ruhig() && !document.hidden) requestAnimationFrame(bild);
       else if (laeuft && !ruhig()) document.addEventListener("visibilitychange", () => { letzte = performance.now(); requestAnimationFrame(bild); }, { once: true });
     }
@@ -152,6 +146,15 @@ window.Deko = (function () {
     variante: [
       "k.....k", ".k...k.", "..CCG..", ".k...k.", "k.....k", ".k...k.", "..aaa..", ".k...k.", "k.....k", ".k...k.", "..TTA..",
     ],
+    // Navigation und Knöpfe (9 × 9)
+    haus: ["....k....", "...kak...", "..kaaak..", ".kkkkkkk.", "..k...k..", "..k.l.k..", "..k.kkk..", "..k.k.k..", "..kkkkk.."],
+    sonne: ["....k....", ".k.....k.", "...kkk...", "..kaaak..", "k.kaaak.k", "..kaaak..", "...kkk...", ".k.....k.", "....k...."],
+    mond: ["...kkkk..", ".kkk.....", ".kk......", "kk....a..", "kk.......", "kk..a....", ".kk....kk", ".kkk..kk.", "...kkkk.."],
+    funke: ["....a....", "....a....", "...aaa...", "aaaaaaaaa", "...aaa...", "....a....", "....a..k.", "......kkk", ".......k."],
+    // Analyse-Arten
+    orf: ["......a...", "......a...", "...k..a...", "...k..a.k.", ".k.k..a.k.", ".k.k..a.k.", ".k.k..a.k.", "kkkkkkkkkk"],
+    vergleich: ["ACGTACGTA", ".........", "kkkk.kkkk", ".........", "ACGTaCGTA"],
+    wuerfel: ["....kk....", "..kkaakk..", "kkaaaaaakk", "k.kkaakk.k", "k...kk...k", "k...kk...k", "k...kk...k", ".kk.kk.kk.", "...kkkk..."],
     mikroskop: [
       "....kk.....", "....kk.....", "...kaak....", "...kaak....", "...kkkk.k..", "....kk..k..", "....kk...k.", "..kkkkkk.k.", "........k..", "...kkk.kk..", "..kkkkkkkk.",
     ],
@@ -218,7 +221,7 @@ window.Deko = (function () {
   return {
     reiterStrich,
     uebergang,
-    helixBand: () => '<canvas class="helix-band" role="img" aria-label="DNA-Doppelhelix, die langsam von rechts nach links läuft"></canvas>',
+    helixBand: () => '<canvas class="helix-band" role="img" aria-label="DNA-Doppelhelix als Pixelbild, die langsam von rechts nach links läuft"></canvas>',
     starte(container) { container?.querySelectorAll("canvas.helix-band").forEach((c) => { if (!c._laeuft) { c._laeuft = true; helix(c); } }); },
     sprite,
     kategorie: (k, px = 2) => sprite(KATEGORIE[k] || "helix", px, "kat"),

@@ -75,17 +75,17 @@
   ICON.protein_typ = ICON.protein;
 
   const TYP = {
-    uebersicht: { titel: "Übersicht & ORFs", icon: ICON.uebersicht,
+    uebersicht: { titel: "Übersicht & ORFs", icon: Deko.sprite("orf", 2),
       methode: "Übersicht: Länge, GC-Gehalt, Basenzusammensetzung; ORF-Suche in allen 6 Leserastern (Startcodon ATG, falls nicht anders eingestellt; Mindestlänge in Aminosäuren)." },
-    alignment: { titel: "DNA-Vergleich", icon: ICON.alignment,
+    alignment: { titel: "DNA-Vergleich", icon: Deko.sprite("vergleich", 2),
       methode: "Paarweises globales Alignment (Gotoh, affine Lückenstrafe; Punkte wie NCBI BLASTN: Match 2, Mismatch −3, Lücke öffnen 5, verlängern 2). Identität = gleiche Positionen geteilt durch Alignmentlänge. Bei Bedarf wird der Gegenstrang (Reverse Complement) aligniert." },
-    varianten: { titel: "Mutationen", icon: ICON.varianten,
+    varianten: { titel: "Mutationen", icon: Deko.sprite("variante", 2),
       methode: "Varianten gegenüber einer Referenz: Alignment, Benennung nach HGVS (c. und p.), Einordnung der Wirkung (stumm, Missense, Nonsense, Frameshift, In-frame) im Gen (CDS); Austausche bewertet mit BLOSUM62. Bei Mutations-Rezepten werden bekannte Mutationen in die echte Referenz eingebaut." },
-    protein: { titel: "Proteine", icon: ICON.protein,
+    protein: { titel: "Proteine", icon: Deko.sprite("protein", 2),
       methode: "Translation des Gens (längster ORF ab ATG), Protein-Alignment mit BLOSUM62 (Lücken 11/1 wie BLASTP), Identität und Ähnlichkeit (BLOSUM62 > 0), Kennzahlen wie ProtParam: Masse, isoelektrischer Punkt, Ladung bei pH 7,4, GRAVY, Instabilitätsindex, aliphatischer Index." },
-    struktur: { titel: "3D-Struktur", icon: ICON.struktur,
+    struktur: { titel: "3D-Struktur", icon: Deko.sprite("wuerfel", 2),
       methode: "Passende Struktur aus der PDB (Sequenzsuche bei RCSB) oder AlphaFold-Modell; Zuordnung des Proteins zu einer Kette; relative Lösungsmittel-Zugänglichkeit (Shrake-Rupley); Liganden-Kontakte bis 4 Å; bekannte Stellen und Varianten aus UniProt; Lage der Unterschiede zwischen den Proteinen des Projekts." },
-    stammbaum: { titel: "Stammbaum", icon: ICON.stammbaum,
+    stammbaum: { titel: "Stammbaum", icon: Deko.sprite("baum", 2),
       methode: "Distanzen: Jukes-Cantor aus den paarweisen Alignments oder alignment-freie k-mer-Distanz (Mash) bei langen Sequenzen (bei reinen Proteinprojekten Poisson-korrigierte p-Distanz); Bäume mit UPGMA und Neighbor-Joining (bewurzelt mit Außengruppe, falls angegeben)." },
   };
   const TYP_REIHE = ["uebersicht", "alignment", "varianten", "protein", "struktur", "stammbaum"];
@@ -982,9 +982,9 @@ So antwortest du:
         <div class="logo">${Deko.sprite("marke", 2, "logo-marke")}<span>BioLabor</span></div>
         <button class="knopf haupt" data-a="neues-projekt">${ICON.plus} Neues Projekt</button>
         <nav>
-          <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${ICON.start} Start</button>
-          <button class="nav ${a.art === "beispiele" ? "an" : ""}" data-a="zeige" data-art="beispiele">${ICON.beispiele} Beispiele</button>
-          <button class="nav ${Lernen.istLernen(a) ? "an" : ""}" data-a="zeige" data-art="lernen">${ICON.lernen} Lernen</button>
+          <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${Deko.sprite("haus", 2, "nav-pix")} Start</button>
+          <button class="nav ${a.art === "beispiele" ? "an" : ""}" data-a="zeige" data-art="beispiele">${Deko.sprite("kolben", 2, "nav-pix")} Beispiele</button>
+          <button class="nav ${Lernen.istLernen(a) ? "an" : ""}" data-a="zeige" data-art="lernen">${Deko.sprite("buch", 2, "nav-pix")} Lernen</button>
         </nav>
       </div>
       <div class="seite-liste">
@@ -1086,7 +1086,7 @@ So antwortest du:
           <i class="punkt ${esc(t.status)}"></i><span class="r-titel">${esc(t.titel)}</span></button>`).join("")}
         <button class="reiter-plus" data-a="analyse-menue" data-pid="${pid}" aria-label="Analyse hinzufügen" title="Analyse hinzufügen">${ICON.plus}</button>
       </div>
-      <button class="reiter-knopf koord-knopf" aria-selected="${a.art === "koordinator"}" data-a="koordinator" data-pid="${pid}">${ICON.ki}<span>KI-Koordinator</span></button>`;
+      <button class="reiter-knopf koord-knopf" aria-selected="${a.art === "koordinator"}" data-a="koordinator" data-pid="${pid}">${Deko.sprite("funke", 2)}<span>KI-Koordinator</span></button>`;
     const sel = $('.reiter [aria-selected="true"]', el);
     if (sel) { const r = $(".reiter", el); const l = sel.offsetLeft, w = sel.offsetWidth;
       if (l < r.scrollLeft || l + w > r.scrollLeft + r.clientWidth) r.scrollLeft = Math.max(0, l - 40); }
@@ -2128,7 +2128,7 @@ So antwortest du:
     const k = $("#modus-knopf");
     if (k) {
       const d = istDunkel();
-      k.innerHTML = d ? ICON.sonne : ICON.mond;
+      k.innerHTML = Deko.sprite(d ? "sonne" : "mond", 2);
       k.setAttribute("aria-label", d ? "Hellen Modus einschalten" : "Dunklen Modus einschalten");
       k.title = k.getAttribute("aria-label");
     }
