@@ -571,6 +571,15 @@ def _strukturanalyse(P, E, ausgabe_ordner, B):
         B(f"   {len(T['positionen'])} Positionen mit Unterschieden: {u['aussen']:.0f} % an der Oberfläche, "
           f"{u['innen']:.0f} % vergraben (alle Aminosäuren der Kette: {a['aussen']:.0f} % / {a['innen']:.0f} %); "
           f"{T['statistik']['an_ligand']} direkt am Liganden")
+    if uni:
+        T["funktion"] = {k: uni.get(k, "") for k in ("name", "gen", "organismus", "funktion", "nummer")}
+    if uniprot and E.get("WIRKSTOFFE", True):
+        try:
+            T["wirkstoffe"] = st.chembl_wirkstoffe(uniprot)
+            n = len(T["wirkstoffe"]["wirkstoffe"])
+            B(f"   ChEMBL: {n} gemessene Wirkstoffe mit pChEMBL ≥ 6 (≤ 1 µM)" if n else "   ChEMBL: keine gemessenen Wirkstoffe")
+        except Exception as fehler:              # Netzanfragen der App (BaseException) laufen hier durch
+            T["warnungen"].append(f"ChEMBL konnte nicht gelesen werden ({type(fehler).__name__}).")
     T["uni_merkmale"] = []
     if uni and uni["sequenz"]:
         zu = st.ordne_protein_zu(S, uni["sequenz"])

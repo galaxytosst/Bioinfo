@@ -783,6 +783,55 @@ def _eigene_einstellungen(einstellungen_json):
             if k in analyse.STANDARD and k not in _FESTE_SCHLUESSEL and v not in (None, "")}
 
 
+def _auswahl_aus_text(rest_texte):
+    """'B:His92' → 3Dmol-Auswahl {chain: 'B', resi: [92]} (nach Kette gruppiert)."""
+    nach_kette = {}
+    for t in rest_texte:
+        m = re.match(r"^([^:]*):\D*(-?\d+)", t or "")
+        if m:
+            nach_kette.setdefault(m.group(1), set()).add(int(m.group(2)))
+    return [{"chain": k if k != "_" else "", "resi": sorted(v)} for k, v in nach_kette.items()]
+
+
+def _struktur_app_html(T):
+    """Daten für die Struktur-Werkbank der App (struktur3d.js) statt des statischen Colab-Abschnitts."""
+    import struktur as st
+    from bericht import _abbildung, _e
+    if not T.get("S"):
+        return (f'<div class="box">{_e(T.get("hinweis") or "Keine Struktur gefunden.")}</div>'
+                + "".join(f'<div class="warnung">⚠️ {_e(w)}</div>' for w in T.get("warnungen", [])))
+    S, kette = T["S"], T["kette"]
+    _ansicht_3d_platzhalter(S, T["text"], None if T["alphafold"] else kette)
+    reste = S["ketten"][kette]["reste"]
+    bind, pos = set(T.get("bindestelle_indizes", [])), {p["index"] for p in T.get("positionen", [])}
+    daten = {
+        "protein": T.get("protein_name"), "kennung": T["kennung"], "quelle": T.get("quelle"), "titel": T.get("titel"),
+        "methode": T.get("methode"), "aufloesung": T.get("aufloesung"), "alphafold": bool(T.get("alphafold")),
+        "kette": kette, "identitaet": T.get("identitaet"), "abgedeckt": T.get("abgedeckt"),
+        "laenge_kette": len(reste), "uniprot": T.get("uniprot"),
+        "vorgegeben": bool((T.get("kandidat") or {}).get("vorgegeben")),
+        "funktion": T.get("funktion"), "wirkstoffe": T.get("wirkstoffe"), "warnungen": T.get("warnungen", []),
+        "liganden": sorted({S["reste"][j]["name"] for j in S["liganden"]} - set(st.ZUSAETZE)),
+        "bindestellen": [{**b, "sel": _auswahl_aus_text([c["rest"] for c in b["kontakte"]]),
+                          "ligand_sel": _auswahl_aus_text([b["ort"]])} for b in T.get("bindestellen", [])],
+        "merkmale": [{k: m[k] for k in ("art", "text", "start", "ende", "orte")} | {"sel": st._js_auswahl(S, m["indizes"])}
+                     for m in T.get("uni_merkmale", [])],
+        "positionen": [{k: p[k] for k in ("position", "ref", "aenderungen", "rest", "relativ", "lage", "ligand",
+                                           "andere_ketten", "hinweise", "bekannt")} | {"sel": st._js_auswahl(S, [p["index"]])}
+                       for p in T.get("positionen", [])],
+        "statistik": T.get("statistik"), "viewer": len(_VIEWER) - 1,
+    }
+    zug = [{"nr": S["reste"][j]["nr"], "kurz": S["reste"][j]["kurz"], "as": S["reste"][j]["buchstabe"],
+            "frei": None if S["reste"][j].get("relativ") is None else round(S["reste"][j]["relativ"], 1),
+            "bind": j in bind, "pos": j in pos,
+            "plddt": round(float(S["b"][S["reste"][j]["atome"]].mean()), 1) if T.get("alphafold") else None}
+           for j in reste]
+    daten["reste"] = zug
+    js = json.dumps(daten, ensure_ascii=False, default=str).replace("</", "<\\/")
+    return (f'<div class="struktur-app"><script type="application/json">{js}</script></div>'
+            + _abbildung("zugaenglichkeit", {"kette": kette, "reste": zug}, lambda: None, "Oberfläche je Aminosäure"))
+
+
 def _html(typ, R, proteine):
     import bericht
     bericht.INTERAKTIV = True                      # Diagramme zeichnet die App selbst (interaktiv)
@@ -798,7 +847,7 @@ def _html(typ, R, proteine):
     elif typ == "protein":
         teil = bericht._protein_html(R.get("protein")) or '<div class="box">Kein Protein erkannt.</div>'
     elif typ == "struktur":
-        teil = bericht._struktur_html(R.get("struktur")) or '<div class="box">Keine Struktur.</div>'
+        teil = _struktur_app_html(R.get("struktur") or {})
     else:
         teil = bericht._stammbaum_html(R)
     teil = re.sub(r"^\s*<h3>[^<]*</h3>", "", teil, count=1)      # Überschrift zeigt die App selbst

@@ -449,8 +449,54 @@ def uniprot_merkmale(nummer):
         varianten.append({"position": start, "ref": alt.get("originalSequence", ""),
                           "alt": "/".join(alt.get("alternativeSequences") or []) or "fehlt",
                           "text": re.sub(r";\s*dbSNP:\S+", "", m.get("description") or "")})
+    funktion = " ".join(t.get("value", "") for c in daten.get("comments", []) if c.get("commentType") == "FUNCTION"
+                        for t in c.get("texts", []))
+    gen = next((g["geneName"]["value"] for g in daten.get("genes", []) if g.get("geneName")), "")
     return {"name": name, "sequenz": (daten.get("sequence") or {}).get("value", ""), "merkmale": merkmale,
-            "varianten": varianten}
+            "varianten": varianten, "funktion": re.sub(r"\s*\(PubMed:[^)]*\)", "", funktion).strip(),
+            "gen": gen, "organismus": (daten.get("organism") or {}).get("scientificName", ""),
+            "nummer": daten.get("primaryAccession", nummer)}
+
+
+CHEMBL = "https://www.ebi.ac.uk/chembl/api/data"
+
+
+def chembl_wirkstoffe(uniprot, anzahl=12, min_pchembl=6.0):
+    """Gemessene Wirkstoffe gegen das Protein aus ChEMBL (echte Labordaten, keine Simulation).
+    pChEMBL = −log10 der molaren Wirkkonzentration (IC50, Ki, Kd, EC50): 6 = 1 µM, 9 = 1 nM.
+    Gibt {"ziel", "ziel_name", "wirkstoffe": [...], "zugelassen": [...]} zurück."""
+    ziele = json.loads(_hole(f"{CHEMBL}/target.json?target_components__accession={uniprot}&limit=20"))
+    ziele = [z for z in ziele.get("targets", []) if z.get("target_type") == "SINGLE PROTEIN"] or ziele.get("targets", [])
+    if not ziele:
+        return {"ziel": None, "ziel_name": "", "wirkstoffe": [], "zugelassen": []}
+    ziel = ziele[0]
+    zid = ziel["target_chembl_id"]
+    akt = json.loads(_hole(f"{CHEMBL}/activity.json?target_chembl_id={zid}&pchembl_value__gte={min_pchembl}"
+                           f"&order_by=-pchembl_value&limit=300"))
+    beste = {}
+    for a in akt.get("activities", []):
+        try:
+            wert = float(a.get("pchembl_value"))
+        except (TypeError, ValueError):
+            continue
+        mid = a.get("molecule_chembl_id")
+        if mid and (mid not in beste or wert > beste[mid]["pchembl"]):
+            beste[mid] = {"id": mid, "name": a.get("molecule_pref_name") or "", "pchembl": wert,
+                          "typ": a.get("standard_type") or "", "wert": a.get("standard_value"),
+                          "einheit": a.get("standard_units") or "", "smiles": a.get("canonical_smiles") or "",
+                          "anzahl": 0}
+        if mid:
+            beste[mid]["anzahl"] += 1
+    liste = sorted(beste.values(), key=lambda w: (-w["pchembl"], not w["name"]))[:anzahl]
+    zugelassen = []
+    try:
+        mech = json.loads(_hole(f"{CHEMBL}/mechanism.json?target_chembl_id={zid}&limit=50"))
+        for m in mech.get("mechanisms", []):
+            zugelassen.append({"id": m.get("molecule_chembl_id"), "wirkung": m.get("action_type") or "",
+                               "mechanismus": m.get("mechanism_of_action") or "", "phase": m.get("max_phase")})
+    except Exception:                               # Mechanismen sind eine Zugabe
+        pass
+    return {"ziel": zid, "ziel_name": ziel.get("pref_name", ""), "wirkstoffe": liste, "zugelassen": zugelassen}
 
 
 # ----------------------------------------------------------------------

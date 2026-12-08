@@ -1429,6 +1429,7 @@ So antwortest du:
       erg.innerHTML = threadErgebnisHtml(pid, t);
       abschnitteBauen(erg, t);
       Diagramme.zeichneAlle(erg);
+      Struktur.zeichneAlle(erg);
       if (t.ergebnis?.viewer?.length && t.status !== "laeuft") zeichne3D(erg, t.ergebnis.viewer);
     }
     renderKi(pid, tid);
@@ -1470,7 +1471,7 @@ So antwortest du:
   }
 
   // Ergebnis in einklappbare Abschnitte gliedern: je Überschrift einer, sonst nach Art des Blocks
-  const BLOCK_TITEL = { kette: "Sequenz", abb: "Abbildung", tabelle: "Tabelle", kacheln: "Kennzahlen", details: "Details", viewer: "3D-Ansicht" };
+  const BLOCK_TITEL = { kette: "Sequenz", abb: "Abbildung", tabelle: "Tabelle", kacheln: "Kennzahlen", details: "Details", viewer: "3D-Ansicht", werkbank: "Struktur, Funktion und Wirkstoffe" };
   function blockArt(k) {
     if (k.nodeType !== 1) return null;
     const c = k.classList;
@@ -1479,6 +1480,7 @@ So antwortest du:
     if (c.contains("tabelle-huelle")) return "tabelle";
     if (c.contains("kacheln")) return "kacheln";
     if (c.contains("viewer3d")) return "viewer";
+    if (c.contains("struktur-app")) return "werkbank";
     if (k.nodeName === "DETAILS") return "details";
     return null;
   }
@@ -1909,7 +1911,7 @@ So antwortest du:
           einstSpeichern();
           const t = threadVon(pid, tid);
           if (!zu && $(".viewer3d", sek) && t?.ergebnis?.viewer) zeichne3D(sek, t.ergebnis.viewer);
-          if (!zu) Diagramme.zeichneAlle(sek);
+          if (!zu) { Diagramme.zeichneAlle(sek); Struktur.zeichneAlle(sek); }
           break;
         }
         case "motor-neu": await Motor.start(); break;
@@ -2103,12 +2105,16 @@ So antwortest du:
   $("#haupt").addEventListener("scroll", () => { erklaerKnopf?.remove(); erklaerKnopf = null; }, { passive: true });
 
   // ================================================================ Lernen (Fächer, Folien, Lernstand), siehe lernen.js
-  const Diagramme = window.DiagrammModul({ esc, kiFragen: (frage, zusatz) => {
+  // Frage aus einem Diagramm oder der Struktur-Werkbank: KI-Spalte öffnen, Daten als Kontext mitgeben
+  function ergebnisFrage(frage, zusatz) {
     const z = Z.ansicht;
     if (z?.art !== "thread") return;
     kiAuf();
     threadChat(z.pid, z.tid, frage, zusatz);
-  } });
+  }
+  const Diagramme = window.DiagrammModul({ esc, kiFragen: ergebnisFrage });
+  const Struktur = window.StrukturModul({ esc, zahl, lade3Dmol, kiFragen: ergebnisFrage,
+    viewerSpec: (nr) => { const z = Z.ansicht; return threadVon(z.pid, z.tid)?.ergebnis?.viewer?.[nr]; } });
   const Lernen = window.LernenModul({ Z, Ablage, KI, Motor, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, zahl,
     nachrichtHtml, chatNachrichten, zeige, groesse, renderHaupt, renderSeite });
 

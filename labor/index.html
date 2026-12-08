@@ -39,6 +39,7 @@ h1,h2,h3,h4{line-height:1.15;margin:0;text-wrap:balance}
 .mono{font-family:var(--mono)}
 .leise{color:var(--leise)}
 .klein{font-size:13px}
+.knopf.klein{min-height:32px;padding:0 12px}
 [hidden]{display:none!important}
 
 /* Knöpfe und Felder */
@@ -487,9 +488,64 @@ section.abschnitt.zu .abschnitt-inhalt{display:none}
 @keyframes dg-strich{from{stroke-dashoffset:1}}
 @keyframes dg-auf{from{opacity:0;transform:translateY(2px)}}
 .dg .wachsen{transform-box:fill-box;transform-origin:left center;animation:dg-x .7s cubic-bezier(.2,.8,.2,1) var(--d,0ms) both}
+.dg .hoch{transform-box:fill-box;transform-origin:center bottom;animation:dg-y .6s cubic-bezier(.2,.8,.2,1) var(--d,0ms) both}
+@keyframes dg-y{from{transform:scaleY(0)}}
 .dg .einblenden{animation:dg-ein .45s ease-out var(--d,0ms) both}
 .dg .zeichnen{stroke-dasharray:1 1;animation:dg-strich 1s cubic-bezier(.3,.7,.2,1) var(--d,0ms) both}
-@media (prefers-reduced-motion:reduce){.dg .wachsen,.dg .einblenden,.dg .zeichnen,.dg-tip{animation:none}}
+@media (prefers-reduced-motion:reduce){.dg .wachsen,.dg .hoch,.dg .einblenden,.dg .zeichnen,.dg-tip{animation:none}}
+/* ---------- Struktur-Werkbank (struktur3d.js) ---------- */
+.struktur-app{margin:4px 0 10px;container-type:inline-size}
+.sw-kopf{margin:0 0 14px}
+.sw-zuordnung{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin:0 0 12px}
+.sw-kasten{display:grid;gap:2px;padding:8px 12px;border:1px solid var(--linie);border-radius:8px;background:var(--flaeche)}
+.sw-kasten small{font:600 10.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--leise)}
+.sw-kasten b{font-size:14px}
+.sw-pfeil{display:grid;place-items:center;min-width:150px;flex:1 1 150px;max-width:260px;position:relative;padding:0 10px}
+.sw-pfeil i{display:block;width:100%;height:2px;background:linear-gradient(90deg,var(--linie),var(--akzent));position:relative}
+.sw-pfeil i::after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left:7px solid var(--akzent);border-right:0}
+.sw-pfeil em{font-style:normal;font-size:12px;color:var(--leise);margin-top:-18px}
+.sw-titel{font:600 20px/1.2 var(--serif);margin:0 0 4px}
+.sw-unterzeile{margin:0;font-size:13px}
+.sw-warn{margin:8px 0 0;padding:8px 12px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:13px}
+.sw-raster{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:14px;align-items:start}
+.sw-buehne{border:1px solid var(--linie);border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 40%,var(--bg),var(--flaeche))}
+.sw-werkzeug{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--linie);background:var(--bg)}
+.sw-ebenen{display:flex;flex-wrap:wrap;gap:4px}
+.sw-ebene{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--linie);background:var(--bg);border-radius:999px;padding:3px 9px;font-size:12px;cursor:pointer;opacity:.55;transition:opacity .15s,background .15s}
+.sw-ebene[aria-pressed=true]{opacity:1;background:var(--flaeche)}
+.sw-ebene i{width:9px;height:9px;border-radius:50%}
+.sw-3d{position:relative;height:440px}
+.sw-3d .lade{display:grid;place-items:center;gap:10px;height:100%;color:var(--leise);font-size:13px;text-align:center;padding:20px}
+.sw-schild{position:absolute;left:10px;bottom:10px;z-index:3;background:var(--ink);color:var(--bg);font:500 12px/1 var(--mono);padding:6px 8px;border-radius:6px;pointer-events:none}
+.sw-legende{margin:0;padding:6px 10px;border-top:1px solid var(--linie);background:var(--bg)}
+.sw-seite{border:1px solid var(--linie);border-radius:10px;background:var(--bg);overflow:hidden}
+.sw-reiter{display:flex;flex-wrap:wrap;gap:2px;padding:6px;border-bottom:1px solid var(--linie)}
+.sw-reiter button{border:0;background:none;padding:6px 9px;border-radius:6px;font-size:13px;cursor:pointer;color:var(--leise);white-space:nowrap;transition:background .15s,color .15s}
+.sw-reiter button:hover{background:var(--hover)}
+.sw-reiter button[aria-selected=true]{background:var(--flaeche2);color:var(--ink);font-weight:600}
+.sw-reiter .zahl{font:500 11px/1 var(--mono);color:var(--leise)}
+.sw-liste{padding:10px;max-height:470px;overflow:auto;animation:auftritt .25s ease-out both}
+.sw-liste h4{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--leise);margin:6px 4px 6px}
+.sw-text{margin:2px 4px 10px;font-size:14px;line-height:1.6}
+.sw-eintrag{display:flex;gap:10px;width:100%;text-align:left;border:1px solid transparent;background:none;border-radius:8px;padding:8px;cursor:pointer;transition:background .15s,border-color .15s}
+.sw-eintrag:hover{background:var(--hover)}
+.sw-eintrag.aktiv{border-color:var(--akzent);background:var(--akzent-zart)}
+.sw-eintrag>span{display:grid;gap:2px;font-size:13.5px}
+.sw-eintrag small{color:var(--leise);font-size:12px}
+.sw-eintrag .sw-hinweis{color:var(--ink)}
+.sw-farbe{flex:none;width:10px;height:10px;border-radius:50%;margin-top:5px}
+.sw-wirkstoffe{display:grid;gap:4px;margin:8px 0}
+.sw-wirkstoff{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 34px;gap:8px;align-items:center;padding:5px 6px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:13px}
+.sw-wirkstoff:hover{background:var(--hover)}
+.sw-wirkstoff .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw-wirkstoff .balken{height:8px;border-radius:4px;background:var(--flaeche2);overflow:hidden}
+.sw-wirkstoff .balken i{display:block;height:100%;border-radius:4px;background:var(--dg-1,#257de0);transform-origin:left;animation:dg-x .7s cubic-bezier(.2,.8,.2,1) var(--d,0ms) both}
+.sw-wirkstoff .wert{font:500 12px/1 var(--mono);text-align:right;color:var(--leise)}
+.marke-klein{font-size:10.5px;padding:1px 6px;border-radius:999px;background:var(--akzent-zart);color:var(--akzent-text)}
+.sw-ki{margin:8px 4px 2px}
+.sw-fuss{margin:10px 0 0}
+.struktur-app{--dg-1:light-dark(#257de0,#338ced)}
+@container (max-width:820px){.sw-raster{grid-template-columns:minmax(0,1fr)}.sw-3d{height:380px}}
 /* ---------- Mikro-Animationen ---------- */
 @keyframes auftritt{from{opacity:0;transform:translateY(6px)}}
 .auftritt{animation:auftritt .32s cubic-bezier(.2,.8,.2,1) both}
@@ -513,6 +569,7 @@ section.abschnitt.zu .abschnitt-inhalt{display:none}
 <noscript><p style="padding:24px">BioLabor braucht JavaScript.</p></noscript>
 <script src="deko.js"></script>
 <script src="diagramme.js"></script>
+<script src="struktur3d.js"></script>
 <script src="lernen.js"></script>
 <script src="app.js"></script>
 </body>

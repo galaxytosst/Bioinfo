@@ -260,7 +260,35 @@ window.DiagrammModul = function (ctx) {
     };
   }
 
-  const ARTEN = { laenge_gc: laengeGc, orfs: orfKarte, heatmap, varianten, protein_unterschiede: proteinUnterschiede, baum };
+  // ------------------------------------------------------------ 7. Zugänglichkeit je Aminosäure (Struktur)
+  function zugaenglichkeit(daten, breite) {
+    const reste = daten.reste, n = reste.length, links = 34, oben = 10, h = 150;
+    const w = breite - links - 10, bw = w / n, y = (v) => oben + h - (v / 100) * h;
+    const tipps = [];
+    let s = `<line class="dg-ref" x1="${links}" x2="${links + w}" y1="${y(20)}" y2="${y(20)}"/>
+      <text class="dg-ref-text" x="${links + 4}" y="${y(20) - 4}">unter 20 % = vergraben</text>`;
+    [0, 50, 100].forEach((t) => { s += `<text class="dg-klein" x="${links - 6}" y="${y(t) + 4}" text-anchor="end">${t}</text>`; });
+    reste.forEach((r, i) => {
+      const v = r.frei ?? 0, f = r.pos ? "var(--dg-2)" : r.bind ? "var(--dg-1)" : "var(--dg-grau)";
+      tipps.push(`<b>${esc(daten.kette)}:${esc(r.as)}${esc(r.kurz)}</b><br>${r.frei == null ? "keine Angabe" : zahl(r.frei, 0) + " % frei zugänglich"}` +
+        `${r.bind ? "<br>berührt einen Liganden" : ""}${r.pos ? "<br>Position mit Unterschied" : ""}${r.plddt != null ? `<br>pLDDT ${zahl(r.plddt, 0)}` : ""}`);
+      s += `<rect class="dg-balken hoch" data-i="${i}" style="--d:${Math.min(i * 4, 800)}ms" x="${links + i * bw + (bw > 3 ? 0.5 : 0)}" y="${y(Math.max(v, 1.5))}" width="${Math.max(1, bw - (bw > 3 ? 1 : 0))}" height="${(Math.max(v, 1.5) / 100) * h}" fill="${f}" ${r.pos || r.bind ? "" : 'opacity=".55"'}/>`;
+    });
+    const ya = oben + h + 14;
+    achseTicks(reste[n - 1].nr - reste[0].nr, 8).forEach((t) => {
+      const i = reste.findIndex((r) => r.nr >= reste[0].nr + t);
+      if (i >= 0) s += `<text class="dg-klein" x="${links + (i + 0.5) * bw}" y="${ya}" text-anchor="middle">${reste[i].nr}</text>`;
+    });
+    const hoehe = ya + 8;
+    return {
+      svg: `<svg ${NS} viewBox="0 0 ${breite} ${hoehe}" width="${breite}" height="${hoehe}">${s}</svg>`, hoehe, tipps,
+      titel: `Kette ${daten.kette}: Wie frei liegt jede Aminosäure? (% der Oberfläche)`,
+      legende: [["berührt Ligand", "var(--dg-1)"], ["dein Unterschied", "var(--dg-2)"], ["übrige", "var(--dg-grau)"]],
+      tabelle: tabelleHtml(["Rest", "frei (%)", "Ligand", "Unterschied"], reste.map((r) => [`${r.as}${r.kurz}`, r.frei == null ? "–" : zahl(r.frei, 1), r.bind ? "ja" : "", r.pos ? "ja" : ""]), [1]),
+    };
+  }
+
+  const ARTEN = { laenge_gc: laengeGc, orfs: orfKarte, heatmap, varianten, protein_unterschiede: proteinUnterschiede, baum, zugaenglichkeit };
 
   // ------------------------------------------------------------ Zeichnen und Bedienung
   function zeichne(el) {
