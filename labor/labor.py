@@ -193,31 +193,7 @@ def einrichten():
     struktur.ansicht_3d_html = _ansicht_3d_platzhalter
     analyse.STRUKTUR_ORDNER = os.path.join(ARBEIT, "strukturen")
     os.makedirs(analyse.STRUKTUR_ORDNER, exist_ok=True)
-    _schnelles_alignment()
     return json.dumps({"ok": True, "python": sys.version.split()[0]})
-
-
-_ALIGN_SPEICHER = {}
-
-
-def _schnelles_alignment():
-    """Gleiche Paare werden in mehreren Analysen aligniert (DNA-Vergleich, Mutationen, Stammbaum):
-    das Ergebnis merken, statt neu zu rechnen."""
-    import analyse
-    if getattr(analyse._aligniere, "_gemerkt", False):
-        return
-    original = analyse._aligniere
-
-    def gemerkt(s1, s2, E):
-        k = (hash(s1), hash(s2), len(s1), len(s2), E["MATCH"], E["MISMATCH"], E["LUECKE_OEFFNEN"],
-             E["LUECKE_VERLAENGERN"])
-        if k not in _ALIGN_SPEICHER:
-            if len(_ALIGN_SPEICHER) > 3000:
-                _ALIGN_SPEICHER.clear()
-            _ALIGN_SPEICHER[k] = original(s1, s2, E)
-        return _ALIGN_SPEICHER[k]
-    gemerkt._gemerkt = True
-    analyse._aligniere = gemerkt
 
 
 # ======================================================================
@@ -753,10 +729,7 @@ def starte(pid, typ, tid, einstellungen_json="{}"):
     shutil.rmtree(aus, ignore_errors=True)
     os.makedirs(aus, exist_ok=True)
     os.makedirs(daten, exist_ok=True)
-    extra = {k: v for k, v in json.loads(einstellungen_json or "{}").items()
-             if k in analyse.STANDARD and v not in (None, "")}
-    for k in ("SCHRITTE", "TEXT_AUSGABE", "ZEIGE_GRAFIK"):
-        extra.pop(k, None)
+    extra = _eigene_einstellungen(einstellungen_json)
     proteine = lies_proteine(os.path.join(o, "proteine"))
     fertige = {n: (s, f"Proteinsequenz ({datei})") for n, s, datei in proteine} \
         if typ in ("protein", "struktur", "stammbaum") else None
@@ -796,8 +769,18 @@ def starte(pid, typ, tid, einstellungen_json="{}"):
         "viewer": list(_VIEWER), "warnungen": R.get("warnungen", []), "dauer": round(time.time() - start, 2),
         "namen": R.get("namen", []) + [n for n, _s, _d in proteine],
         "einstellungen": {k: (list(v) if isinstance(v, tuple) else v) for k, v in E.items()
-                          if k not in ("SCHRITTE", "TEXT_AUSGABE", "ZEIGE_GRAFIK")},
+                          if k not in _FESTE_SCHLUESSEL},
         "dateien": _dateien(aus)}, ensure_ascii=False, default=str)
+
+
+_FESTE_SCHLUESSEL = ("SCHRITTE", "TEXT_AUSGABE", "ZEIGE_GRAFIK")   # setzt die App selbst
+
+
+def _eigene_einstellungen(einstellungen_json):
+    """Einstellungen aus der App, die analyse.py kennt; leere Felder und feste Schlüssel fallen weg."""
+    import analyse
+    return {k: v for k, v in json.loads(einstellungen_json or "{}").items()
+            if k in analyse.STANDARD and k not in _FESTE_SCHLUESSEL and v not in (None, "")}
 
 
 def _html(typ, R, proteine):
@@ -830,10 +813,7 @@ def gesamtbericht(pid, titel, schritte_json, einstellungen_json="{}"):
     aus = os.path.join(o, "ergebnisse", "gesamt")
     shutil.rmtree(aus, ignore_errors=True)
     os.makedirs(aus, exist_ok=True)
-    extra = {k: v for k, v in json.loads(einstellungen_json or "{}").items()
-             if k in analyse.STANDARD and v not in (None, "")}
-    for k in ("SCHRITTE", "TEXT_AUSGABE", "ZEIGE_GRAFIK"):
-        extra.pop(k, None)
+    extra = _eigene_einstellungen(einstellungen_json)
     proteine = lies_proteine(os.path.join(o, "proteine"))
     fertige = {n: (s, f"Proteinsequenz ({datei})") for n, s, datei in proteine}
     schritte = [s for s in json.loads(schritte_json) if s in analyse.ALLE_SCHRITTE]
@@ -857,19 +837,20 @@ def gesamtbericht(pid, titel, schritte_json, einstellungen_json="{}"):
 
 
 def pdf_text(pfad, max_seiten=600):
-    """Text je Seite aus einem PDF (pypdf). Rückgabe als JSON: {seiten, texte} oder {fehler}."""
-    import os
+    """Text je Seite aus einem PDF (pypdf). Rückgabe als JSON: {seiten, texte} oder {fehler}.
+    Die Datei liegt nur vorübergehend im Python-Speicher und wird danach gelöscht."""
     try:
         from pypdf import PdfReader
-        from pypdf import errors as _fehler
     except Exception as f:                                  # pragma: no cover
         return json.dumps({"fehler": "pypdf fehlt: " + str(f)})
     try:
         leser = PdfReader(pfad)
-        if leser.is_encrypted:
+        if leser.is_encrypted:                              # nur ohne Passwort lesbare PDFs
             try:
-                leser.decrypt("")
+                offen = leser.decrypt("")
             except Exception:
+                offen = False
+            if not offen:
                 return json.dumps({"fehler": "Das PDF ist passwortgeschützt."})
         seiten = len(leser.pages)
         texte = []

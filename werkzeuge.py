@@ -7,8 +7,10 @@ Benutzt wird es von analyse.py (Ordner-Analyse) und kann auch direkt importiert 
     from werkzeuge import lese_fasta, gc_gehalt, finde_orfs, needleman_wunsch
 """
 
+import itertools
 import math
 import os
+import re
 
 # ======================================================================
 # Grundlagen (Teil 0)
@@ -18,13 +20,8 @@ FASTA_ENDUNGEN = (".fasta", ".fa", ".fna", ".fas", ".ffn", ".faa", ".txt")
 
 _basen = "TCAG"
 _aminosaeuren = "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"
-CODON_TABELLE = {}
-_nr = 0
-for _b1 in _basen:
-    for _b2 in _basen:
-        for _b3 in _basen:
-            CODON_TABELLE[_b1 + _b2 + _b3] = _aminosaeuren[_nr]   # DNA-Codons (T statt U)
-            _nr += 1
+# DNA-Codons (T statt U) in der Reihenfolge TTT, TTC, TTA, ... wie in _aminosaeuren
+CODON_TABELLE = {"".join(c): a for c, a in zip(itertools.product(_basen, repeat=3), _aminosaeuren)}
 
 KOMPLEMENT = {"A": "T", "T": "A", "G": "C", "C": "G", "N": "N"}
 
@@ -42,18 +39,14 @@ def kurzer_name(kopfzeile):
         return wort
     teile = [t for t in wort.split("|") if t]
     datenbanken = {"gi", "ref", "gb", "emb", "dbj", "sp", "tr", "lcl", "pdb"}
-    rest = []
     for nr, t in enumerate(teile):
-        if t in datenbanken:
+        if t in datenbanken or (nr > 0 and teile[nr - 1] == "gi"):   # GI-Nummer überspringen
             continue
-        if nr > 0 and teile[nr - 1] == "gi":       # GI-Nummer überspringen
-            continue
-        rest.append(t)
-    return "".join(rest) if rest else wort
+        return t                                   # erste echte Kennung, z. B. 'sp|P68871|HBB_HUMAN' → 'P68871'
+    return wort
 
 
-import re as _re
-_ACCESSION = _re.compile(r"^[A-Z]{1,2}_?[0-9]{5,9}(\.[0-9]+)?(:\S+)?$")
+_ACCESSION = re.compile(r"^[A-Z]{1,2}_?[0-9]{5,9}(\.[0-9]+)?(:\S+)?$")
 
 
 _ABKUERZUNGEN = {
@@ -74,16 +67,16 @@ def beschriftung(kopfzeile, max_zeichen=45):
     teile = kopfzeile.split(maxsplit=1)
     if not _ACCESSION.match(name) or len(teile) < 2:
         return name
-    text = _re.sub(r"\[.*?\]", "", teile[1])                     # [Organismus]-Angaben am Ende weg
-    text = _re.sub(r"^(PREDICTED|UNVERIFIED|TPA):\s*", "", text)
+    text = re.sub(r"\[.*?\]", "", teile[1])                     # [Organismus]-Angaben am Ende weg
+    text = re.sub(r"^(PREDICTED|UNVERIFIED|TPA):\s*", "", text)
     text = text.split(",")[0]                                       # ", complete genome" usw. weg
-    text = _re.split(r" (isolate|strain|str\.|clone|chromosome|genomic sequence|complete) ", " " + text + " ")[0]
+    text = re.split(r" (isolate|strain|str\.|clone|chromosome|genomic sequence|complete) ", " " + text + " ")[0]
     text = text.strip() or teile[1].strip()
     for lang, kurz in _ABKUERZUNGEN.items():
         text = text.replace(lang, kurz)
     # "Homo sapiens hemoglobin subunit beta (HBB)" → "Homo sapiens HBB"
-    ohne_praefix = _re.sub(r"^(PREDICTED|UNVERIFIED|TPA):\s*", "", teile[1])
-    gen = _re.match(r"^([A-Z][a-z]+ [a-z]+)\b[^()]*\(([A-Za-z0-9-]+)\),? *(mRNA|gene|transcript)?", ohne_praefix)
+    ohne_praefix = re.sub(r"^(PREDICTED|UNVERIFIED|TPA):\s*", "", teile[1])
+    gen = re.match(r"^([A-Z][a-z]+ [a-z]+)\b[^()]*\(([A-Za-z0-9-]+)\),? *(mRNA|gene|transcript)?", ohne_praefix)
     if gen:
         text = f"{gen.group(1)} {gen.group(2)}"
     if len(text) > max_zeichen:
@@ -188,7 +181,7 @@ def zusammensetzung(dna):
 #   0 = Ende (nur lokal), 1 = diagonal, 2 = oben (Lücke in s2), 3 = links (Lücke in s1)
 # Speicher: ca. Länge1 × Länge2 Bytes, z. B. 5.000 × 5.000 → 25 MB.
 
-def _traceback(s1, s2, richtung, i, j, lokal):
+def _traceback(s1, s2, richtung, i, j):
     a1, a2 = [], []
     while i > 0 or j > 0:
         r = richtung[i][j]
@@ -226,7 +219,7 @@ def needleman_wunsch(s1, s2, match=1, mismatch=-1, gap=-2):
             else:
                 aktuell[j] = links; r_zeile[j] = 3
         vorher = aktuell
-    a1, a2, _, _ = _traceback(s1, s2, richtung, n, m, False)
+    a1, a2, _, _ = _traceback(s1, s2, richtung, n, m)
     return {"score": vorher[m], "a1": a1, "a2": a2, "start1": 1, "start2": 1}
 
 
@@ -257,7 +250,7 @@ def smith_waterman(s1, s2, match=1, mismatch=-1, gap=-2):
             if wert > bester:
                 bester, bi, bj = wert, i, j
         vorher = aktuell
-    a1, a2, i, j = _traceback(s1, s2, richtung, bi, bj, True)
+    a1, a2, i, j = _traceback(s1, s2, richtung, bi, bj)
     return {"score": bester, "a1": a1, "a2": a2, "start1": i + 1, "start2": j + 1}
 
 
@@ -284,8 +277,10 @@ def ausrichten(s1, s2, modus="global", match=2, mismatch=-3, luecke_oeffnen=5, l
     matrix: optional eine Substitutionsmatrix (z. B. BLOSUM62 für Proteine) statt match/mismatch.
     Gibt dict mit score, a1, a2, start1, start2 (ab 1) zurück, wie needleman_wunsch."""
     import numpy as np
-    tabelle = None
-    if matrix is not None:                          # Punkte für jedes Buchstabenpaar nachschlagen
+    if matrix is None:                              # Punkte für jedes Buchstabenpaar nachschlagen
+        tabelle = np.full((128, 128), float(mismatch))
+        np.fill_diagonal(tabelle, float(match))
+    else:
         tabelle = np.full((128, 128), min(min(z.values()) for z in matrix.values()), dtype=float)
         for x, zeile in matrix.items():
             for y, wert in zeile.items():
@@ -295,6 +290,7 @@ def ausrichten(s1, s2, modus="global", match=2, mismatch=-3, luecke_oeffnen=5, l
     o, e = float(luecke_oeffnen), float(luecke_verlaengern)
     NEG = -1e18
     b2 = np.frombuffer(s2.encode(), dtype=np.uint8)
+    punkte = {c: tabelle[ord(c), b2] for c in set(s1)}   # eine Punktezeile je Buchstabe von s1
     k_e = np.arange(m + 1) * e                     # für die Lücken innerhalb einer Zeile
 
     # Zeiger pro Zelle (1 Byte): Bit 0-1 woher H kommt (0 Ende, 1 diagonal, 2 von oben, 3 von links),
@@ -308,6 +304,9 @@ def ausrichten(s1, s2, modus="global", match=2, mismatch=-3, luecke_oeffnen=5, l
         if m:
             zeiger[0, 1] = 3
     F = np.full(m + 1, NEG)
+    diag = np.full(m + 1, NEG)                     # Puffer, die in jeder Zeile neu gefüllt werden
+    Eg = np.full(m + 1, NEG)
+    E_ext = np.zeros(m + 1, dtype=bool)
     bester, bi, bj = 0.0, 0, 0
     for i in range(1, n + 1):
         # Lücke von oben (Base aus s1 gegen "-"): öffnen oder verlängern
@@ -316,11 +315,7 @@ def ausrichten(s1, s2, modus="global", match=2, mismatch=-3, luecke_oeffnen=5, l
         F_ext = F_verl > F_oeffnen
         F = np.where(F_ext, F_verl, F_oeffnen)
         # diagonal (Match / Mismatch)
-        diag = np.full(m + 1, NEG)
-        if tabelle is None:
-            diag[1:] = H[:-1] + np.where(b2 == ord(s1[i - 1]), match, mismatch)
-        else:
-            diag[1:] = H[:-1] + tabelle[ord(s1[i - 1]), b2]
+        diag[1:] = H[:-1] + punkte[s1[i - 1]]
         Ht = np.maximum(diag, F)
         quelle = np.where(diag >= F, 1, 2).astype(np.uint8)
         if lokal:
@@ -331,9 +326,7 @@ def ausrichten(s1, s2, modus="global", match=2, mismatch=-3, luecke_oeffnen=5, l
         else:
             Ht[0] = -(o + i * e); quelle[0] = 2
         # Lücke von links (innerhalb der Zeile): E[j] = max über k<j von Ht[k] − o − (j−k)·e
-        Eg = np.full(m + 1, NEG)
         Eg[1:] = np.maximum.accumulate(Ht[:-1] + k_e[:-1]) - o - k_e[1:]
-        E_ext = np.zeros(m + 1, dtype=bool)
         E_ext[2:] = Eg[1:-1] - e > Ht[1:-1] - o - e
         links = Eg > Ht
         H = np.where(links, Eg, Ht)
@@ -615,7 +608,7 @@ def neighbor_joining(namen, D, aussengruppe=None):
 
 def newick_name(name):
     """Newick verbietet Leerzeichen und Zeichen wie , ( ) : ;"""
-    return _re.sub(r"[\s,;:()\[\]']+", "_", name).strip("_")
+    return re.sub(r"[\s,;:()\[\]']+", "_", name).strip("_")
 
 
 def newick(knoten, laenge=None):
@@ -837,7 +830,7 @@ def wirkung_der_varianten(referenz, varianten, cds):
 # ======================================================================
 
 _HGVS_POS = r"([-*]?\d+)"
-_HGVS_TEIL = _re.compile(r"^" + _HGVS_POS + r"(?:_" + _HGVS_POS + r")?"
+_HGVS_TEIL = re.compile(r"^" + _HGVS_POS + r"(?:_" + _HGVS_POS + r")?"
                          r"(?:([ACGT])>([ACGT])|(delins)([ACGT]+)|(del)([ACGT]*)|(dup)([ACGT]*)|(ins)([ACGT]+))$")
 
 
@@ -895,7 +888,7 @@ def wende_hgvs_an(sequenz, cds, hgvs):
     return neu
 
 
-_P_TEIL = _re.compile(r"^([A-Z][a-z]{2})(\d+)(?:([A-Z][a-z]{2}|Ter|\*)(fs.*)?|(del)|(fs.*))$")
+_P_TEIL = re.compile(r"^([A-Z][a-z]{2})(\d+)(?:([A-Z][a-z]{2}|Ter|\*)(fs.*)?|(del)|(fs.*))$")
 
 
 def pruefe_protein_aenderung(referenz, cds, neu, erwartet):

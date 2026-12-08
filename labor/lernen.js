@@ -308,7 +308,7 @@ window.LernenModul = function (c) {
     const modul = (id, titel, inhalt, extra = "", breite = 6) => `<section class="modul" style="grid-column:span ${breite}" data-modul="l-${id}" aria-label="${esc(titel)}">
       <div class="modul-kopf"><div class="modul-titel" style="cursor:default"><h2>${esc(titel)}</h2></div><div class="aktionen">${extra}</div></div><div class="modul-inhalt">${inhalt}</div></section>`;
     const folien = v.folien.map((fo) => `<div class="datei"><div class="datei-icon" style="color:var(--akzent)">${ICON.datei}</div>
-        <div><div class="name">${esc(fo.original || fo.name)}</div><div class="info">${fo.seiten} Folien · ${c.zahl(fo.zeichen)} Zeichen Text${fo.zeichen < Math.max(80, fo.seiten * 40) ? " · kaum Text (Bilder-PDF?)" : ""}</div></div>
+        <div><div class="name">${esc(fo.original || fo.name)}</div><div class="info">${fo.seiten} Folien · ${c.zahl(fo.zeichen)} Zeichen Text${bildPdf(fo) ? " · kaum Text (Bilder-PDF?)" : ""}</div></div>
         <span class="marke">${esc(seit(fo.zeit))}</span>
         <span class="aktionen">${Ablage.modus === "desktop" ? `<button class="knopf still mini" data-a="l-folie-oeffnen" data-fid="${esc(f.id)}" data-name="${esc(fo.name)}" aria-label="PDF öffnen" title="PDF öffnen">${ICON.hoch.replace("<svg", '<svg style="transform:rotate(45deg)"')}</button>` : ""}
         <button class="knopf still mini" data-a="l-folie-loeschen" data-fid="${esc(f.id)}" data-vid="${esc(v.id)}" data-name="${esc(fo.name)}" aria-label="Folie entfernen">${ICON.zu}</button></span></div>`).join("");

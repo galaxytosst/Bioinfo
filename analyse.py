@@ -26,9 +26,10 @@ Ein Ordner kann zusätzlich enthalten:
     LIESMICH.md          kurze Beschreibung, erscheint im HTML-Bericht
 """
 
+import functools
 import json
-import re
 import os
+import re
 import time
 
 from werkzeuge import FASTA_ENDUNGEN
@@ -40,7 +41,7 @@ from werkzeuge import (lese_ordner, gc_gehalt, zusammensetzung, finde_orfs, ausr
                        vergleiche_proteine, lade_von_ncbi, normalisiere_indels,
                        lese_varianten_rezept, wende_hgvs_an, pruefe_protein_aenderung)
 from werkzeuge import (protein_aus_dna, ausrichten_protein, protein_statistik, protein_unterschiede,
-                       protein_alignment_text, protein_kennzahlen, DREIBUCHSTABEN, EIGENSCHAFT)
+                       protein_alignment_text, protein_kennzahlen, EIGENSCHAFT)
 
 ALLE_SCHRITTE = ("orfs", "alignment", "varianten", "protein", "struktur", "stammbaum")
 SCHRITT_NAMEN = {"orfs": "ORF-Suche", "alignment": "DNA-Vergleich", "varianten": "Mutationen",
@@ -145,16 +146,16 @@ def _varianten_aus_rezept(datei, sequenzen, herkunft, R, B):
         R["warnungen"].append(f"varianten.txt: In {name} wurde kein Gen gefunden.")
         return
     B(f"Mutations-Rezepte: {len(rezepte)} Variante(n) werden in {name} eingebaut (Gen an Position {cds[0]}–{cds[1]}).")
-    for v_name, c, p, kommentar in rezepte:
+    for v_name, c, p, _kommentar in rezepte:
         try:
             neu = wende_hgvs_an(ref, cds, c)
         except ValueError as fehler:
             R["warnungen"].append(f"Rezept {v_name}: {fehler}")
-            B(f"⚠️ Rezept {v_name}: {fehler}")
+            B("⚠️ " + R["warnungen"][-1])
             continue
         for f in (pruefe_protein_aenderung(ref, cds, neu, p) if p else []):
             R["warnungen"].append(f"Rezept {v_name}: {f}")
-            B(f"⚠️ Rezept {v_name}: {f}")
+            B("⚠️ " + R["warnungen"][-1])
         sequenzen[v_name] = neu
         herkunft[v_name] = "varianten.txt"
         R.setdefault("rezept_cds", {})[v_name] = (cds[0], cds[1] + len(neu) - len(ref))   # Gen wie in der Basis
@@ -164,8 +165,14 @@ def _aligniere(s1, s2, E):
     """Globales Alignment mit affiner Lückenstrafe (Gotoh).
     Unterschiedlich lange mRNA-Enden werden so als EINE Lücke am Ende erklärt; die Identität
     wird danach nur über den überlappenden Bereich berechnet (siehe alignment_statistik)."""
-    return ausrichten(s1, s2, "global", E["MATCH"], E["MISMATCH"], E["LUECKE_OEFFNEN"],
-                      E["LUECKE_VERLAENGERN"])
+    return _ausrichten_gemerkt(s1, s2, E["MATCH"], E["MISMATCH"], E["LUECKE_OEFFNEN"], E["LUECKE_VERLAENGERN"])
+
+
+@functools.lru_cache(maxsize=1024)
+def _ausrichten_gemerkt(s1, s2, match, mismatch, oeffnen, verlaengern):
+    """Dieselben Paare werden in mehreren Schritten aligniert (DNA-Vergleich, Mutationen):
+    das Ergebnis wird gemerkt statt neu gerechnet. Aufrufer dürfen es nicht verändern."""
+    return ausrichten(s1, s2, "global", match, mismatch, oeffnen, verlaengern)
 
 
 class _Bericht:
@@ -252,9 +259,8 @@ def analysiere_ordner(ordner, ausgabe_ordner="ergebnisse", html=True, fertige_pr
                 R["warnungen"].append(f"{n}: kein Gen gefunden, die ganze Sequenz wird benutzt.")
         B("Nur die Gene (CDS, ATG bis Stopp) werden verglichen, ohne die nicht codierenden Enden der mRNA.")
     namen = list(sequenzen)
-    for schluessel in ("REFERENZ",):
-        if E[schluessel]:
-            E[schluessel] = finde_namen(E[schluessel], namen)
+    if E["REFERENZ"]:
+        E["REFERENZ"] = finde_namen(E["REFERENZ"], namen)
     if E["AUSSENGRUPPE"]:
         E["AUSSENGRUPPE"] = [finde_namen(a, namen) for a in E["AUSSENGRUPPE"]]
     R["namen"] = namen
@@ -333,15 +339,16 @@ def analysiere_ordner(ordner, ausgabe_ordner="ergebnisse", html=True, fertige_pr
 
     if alignierbar:
         k_test = 8
-        mengen = {n: kmer_menge(sequenzen[n], k_test) for n in namen if len(sequenzen[n]) <= E["MAX_ALIGN_LAENGE"]}
+        kurz = [n for n in namen if len(sequenzen[n]) <= E["MAX_ALIGN_LAENGE"]]
+        mengen = {n: kmer_menge(sequenzen[n], k_test) for n in kurz}
+        rc_mengen = {n: kmer_menge(reverse_complement(sequenzen[n]), k_test) for n in kurz}
         B(f"{'Sequenz 1':<40} {'Sequenz 2':<40} {'Strang':<7} {'Identität':>9} {'Lücken':>7}")
         with open(os.path.join(ausgabe_ordner, "alignments.txt"), "w") as f:
             for a, b in alignierbar:
                 s1, s2 = sequenzen[a], sequenzen[b]
-                rc = reverse_complement(s2)
                 strang = "+"
-                if len(mengen[a] & kmer_menge(rc, k_test)) > len(mengen[a] & mengen[b]):
-                    s2, strang = rc, "−"
+                if len(mengen[a] & rc_mengen[b]) > len(mengen[a] & mengen[b]):   # passt der Gegenstrang besser?
+                    s2, strang = reverse_complement(s2), "−"
                 erg = _aligniere(s1, s2, E)
                 st = alignment_statistik(erg["a1"], erg["a2"])
                 d = distanz_aus_alignment(erg["a1"], erg["a2"])
@@ -655,10 +662,10 @@ def _variantenanalyse(sequenzen, namen, identitaeten, E, ausgabe_ordner, B):
         if cds:
             faa.write(f">{ref_name} (Referenz)\n{protein}\n")
             fmrna.write(f">{ref_name} (Referenz)\n{mrna}\n")
+        ref_k = kmer_menge(referenz, 8)
         for name in kandidaten:
             variante = sequenzen[name]
             rc = reverse_complement(variante)
-            ref_k = kmer_menge(referenz, 8)
             if len(ref_k & kmer_menge(rc, 8)) > len(ref_k & kmer_menge(variante, 8)):
                 variante = rc
             erg = _aligniere(referenz, variante, E)
@@ -703,7 +710,7 @@ def _variantenanalyse(sequenzen, namen, identitaeten, E, ausgabe_ordner, B):
 
 
 # ======================================================================
-# Stammbaum
+# Protein-Vergleich
 # ======================================================================
 
 def _proteinvergleich(sequenzen, namen, E, ausgabe_ordner, B, max_proteine=40, gen_cds=None, fertige_proteine=None):
@@ -766,11 +773,12 @@ def _proteinvergleich(sequenzen, namen, E, ausgabe_ordner, B, max_proteine=40, g
     ref = next((e for e in mit if e["name"] == E["REFERENZ"]), mit[0])
     P["referenz"] = ref["name"]
     prot = {e["name"]: e["protein"] for e in mit}
+    alignments = {}                                # für den Referenz-Vergleich unten wiederverwendet
     with open(os.path.join(ausgabe_ordner, "protein_alignments.txt"), "w") as f_aln:
         for i in range(len(mit)):
             for j in range(i + 1, len(mit)):
                 a, b = mit[i]["name"], mit[j]["name"]
-                erg = ausrichten_protein(prot[a], prot[b])
+                erg = alignments[(a, b)] = ausrichten_protein(prot[a], prot[b])
                 st = protein_statistik(erg["a1"], erg["a2"])
                 P["paare"].append({"a": a, "b": b, "identitaet": st["identitaet"], "aehnlichkeit": st["aehnlichkeit"],
                                    "luecken": st["luecken"]})
@@ -784,7 +792,7 @@ def _proteinvergleich(sequenzen, namen, E, ausgabe_ordner, B, max_proteine=40, g
         for e in mit:
             if e["name"] == ref["name"]:
                 continue
-            erg = ausrichten_protein(ref["protein"], e["protein"])
+            erg = alignments.get((ref["name"], e["name"])) or ausrichten_protein(ref["protein"], e["protein"])
             st = protein_statistik(erg["a1"], erg["a2"])
             unterschiede = protein_unterschiede(erg["a1"], erg["a2"])
             P["vergleiche"].append({"name": e["name"], **st, "alignment_laenge": st["laenge"],
@@ -813,9 +821,9 @@ def _stammbaum(sequenzen, namen, paare, distanzen_aln, E, ausgabe_ordner, B):
         k = E["KMER_K"] or _k_automatisch(min(len(s) for s in sequenzen.values()))
         T["methode"] = f"k-mer-Distanz (alignment-frei, k = {k}), weil nicht alle Paare aligniert werden konnten"
         mengen = {n: kmer_menge(sequenzen[n], k) for n in namen}
+        rc_mengen = {n: kmer_menge(reverse_complement(sequenzen[n]), k) for n in namen}
         for a, b in paare:
-            rc_menge = kmer_menge(reverse_complement(sequenzen[b]), k)
-            D[a][b] = D[b][a] = min(kmer_distanz(mengen[a], mengen[b], k), kmer_distanz(mengen[a], rc_menge, k))
+            D[a][b] = D[b][a] = min(kmer_distanz(mengen[a], mengen[b], k), kmer_distanz(mengen[a], rc_mengen[b], k))
     endlich = [D[a][b] for a, b in paare if D[a][b] != float("inf")]
     if len(endlich) < len(paare):
         ersatz = 2 * max(endlich) if endlich else 1.0

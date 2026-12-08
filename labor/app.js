@@ -493,7 +493,7 @@
     const d = Z.daten[pid] || {};
     if (!(pfad in d) || d[pfad] === text) return pfad;
     const [ordner, name] = pfad.split("/");
-    const punkt = name.lastIndexOf(".");
+    const punkt = name.includes(".") ? name.lastIndexOf(".") : name.length;   // "a.fasta" → "a_2.fasta", "a" → "a_2"
     for (let i = 2; i < 100; i++) {
       const neu = `${ordner}/${name.slice(0, punkt)}_${i}${name.slice(punkt)}`;
       if (!(neu in d) || d[neu] === text) return neu;
@@ -640,6 +640,19 @@
     }
   }
 
+  // Python-Aufruf, der unterwegs Daten aus dem Netz braucht: Python meldet {status: "netz", anfrage},
+  // die App holt die Daten und ruft erneut auf (höchstens 12 Anfragen je Lauf).
+  async function rufeMitNetz(funktion, args, beiAnfrage) {
+    let erg;
+    for (let versuch = 0; versuch < 12; versuch++) {
+      erg = JSON.parse(await Motor.rufe(funktion, args, { grafik: true }));
+      if (erg.status !== "netz" || !Netz.kann()) break;
+      beiAnfrage?.(erg.anfrage);
+      await Motor.rufe("netz_eintragen", [JSON.stringify([await Netz.anfrage(erg.anfrage)])]);
+    }
+    return erg;
+  }
+
   async function threadRechnen(pid, tid) {
     const t = threadVon(pid, tid);
     const p = projekt(pid);
@@ -647,15 +660,10 @@
     t.status = "laeuft"; t.fehler = null; t.hinweis = null;
     aktualisiere(pid, tid);
     await Motor.rufe("dateien_setzen", [pid, JSON.stringify(Z.daten[pid] || {})]);
-    let erg = null;
-    for (let versuch = 0; versuch < 12; versuch++) {
-      erg = JSON.parse(await Motor.rufe("starte", [pid, t.typ, tid, JSON.stringify(t.einstellungen || {})], { grafik: true }));
-      if (erg.status !== "netz" || !Netz.kann()) break;
-      t.hinweis = "Lade " + erg.anfrage.url.split("/")[2] + " …";
+    const erg = await rufeMitNetz("starte", [pid, t.typ, tid, JSON.stringify(t.einstellungen || {})], (anfrage) => {
+      t.hinweis = "Lade " + anfrage.url.split("/")[2] + " …";
       aktualisiere(pid, tid);
-      const antwort = await Netz.anfrage(erg.anfrage);
-      await Motor.rufe("netz_eintragen", [JSON.stringify([antwort])]);
-    }
+    });
     t.geaendert = jetzt();
     t.datenstand = datenstand(pid);
     t.hinweis = null;
@@ -933,11 +941,7 @@ So antwortest du:
     return html;
   }
 
-  // ================================================================ Bilder: Logo, Helix, App-Icon
-  const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--akzent)"/>
-    <path d="M11 6c0 6 10 6 10 10s-10 4-10 10M21 6c0 6-10 6-10 10s10 4 10 10" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-    <path d="M13 9.5h6" stroke="var(--a)" stroke-width="2.2" stroke-linecap="round"/><path d="M14 16h4" stroke="var(--g)" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M13 22.5h6" stroke="var(--t)" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+  // ================================================================ Bilder: Helix, App-Icon
 
   function helixSvg() {
     const W = 560, H = 400, cy = H / 2, amp = 118, wellen = 2.6 * Math.PI, n = 26;
@@ -1781,12 +1785,7 @@ So antwortest du:
     const schritte = [...new Set(threadsVon(pid).filter((t) => t.typ !== "uebersicht").map((t) => t.typ))];
     meldung("Gesamtbericht wird erstellt …");
     await Motor.rufe("dateien_setzen", [pid, JSON.stringify(Z.daten[pid] || {})]);
-    let erg;
-    for (let i = 0; i < 12; i++) {
-      erg = JSON.parse(await Motor.rufe("gesamtbericht", [pid, p.name, JSON.stringify(schritte.length ? schritte : ["orfs"]), "{}"], { grafik: true }));
-      if (erg.status !== "netz" || !Netz.kann()) break;
-      await Motor.rufe("netz_eintragen", [JSON.stringify([await Netz.anfrage(erg.anfrage)])]);
-    }
+    const erg = await rufeMitNetz("gesamtbericht", [pid, p.name, JSON.stringify(schritte.length ? schritte : ["orfs"]), "{}"]);
     if (erg.status !== "fertig") { meldung("Bericht fehlgeschlagen: " + (erg.fehler || "Netz"), "fehler"); return; }
     const rel = `projekte/${p.ordner}/bericht.html`;
     await Ablage.schreiben(rel, erg.html);
@@ -1824,9 +1823,6 @@ So antwortest du:
     if (!(await bestaetigen("Datei entfernen?", `${name} wird aus dem Projekt entfernt. Die Analysen werden danach neu berechnet.`, "Entfernen"))) return;
     delete Z.daten[pid][pfad];
     await Ablage.loeschen(`projekte/${p.ordner}/${pfad}`);
-    if (pfad === "daten/accessions.txt") {
-      for (const e of accessionListe(pid)) { /* Liste ist schon weg */ }
-    }
     await projektPruefen(pid, { automatisch: true });
   }
 
