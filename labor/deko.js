@@ -3,6 +3,7 @@
 window.Deko = (function () {
   "use strict";
   const ruhig = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  let farbStand = 0;          // steigt bei jedem Hell/Dunkel-Wechsel → Canvas holt die Farben sofort neu
 
   // ------------------------------------------------------------ 3D-Helix, läuft von rechts nach links
   // Modell: B-DNA von der Seite. Jedes Basenpaar hat eine feste Weltposition u; sichtbar ist x = u − v·t.
@@ -36,7 +37,7 @@ window.Deko = (function () {
 
   function helix(canvas) {
     const g = canvas.getContext("2d");
-    let breite = 0, hoehe = 0, F = farben(canvas), farbZeit = 0, letzte = performance.now(), weg = 0, laeuft = true;
+    let breite = 0, hoehe = 0, F = farben(canvas), farbZeit = 0, letzte = performance.now(), weg = 0, laeuft = true, stand = farbStand;
     function groesse() {
       const r = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
       breite = r.width; hoehe = r.height;
@@ -69,7 +70,7 @@ window.Deko = (function () {
       const dt = Math.min(0.1, (jetzt - letzte) / 1000);
       letzte = jetzt;
       if (!ruhig()) weg += TEMPO * dt;
-      if (jetzt - farbZeit > 600) { F = farben(canvas); farbZeit = jetzt; }
+      if (jetzt - farbZeit > 600 || stand !== farbStand) { F = farben(canvas); farbZeit = jetzt; stand = farbStand; }
       const r = canvas.getBoundingClientRect();
       if (Math.abs(r.width - breite) > 1 || Math.abs(r.height - hoehe) > 1) groesse();
       g.clearRect(0, 0, breite, hoehe);
@@ -124,6 +125,41 @@ window.Deko = (function () {
     buch: [
       "kkkkk.kkkkk", "k...kk...lk", "k.l.kk.l..k", "k...kk...lk", "k.l.kk.l..k", "k...kk....k", "kkkkkkkkkkk",
     ],
+    // Logo: kurze Doppelhelix mit zwei Basenpaaren im Akzent
+    marke: ["k...k", ".k.k.", "..a..", ".k.k.", "k...k", ".k.k.", "..a..", ".k.k.", "k...k"],
+    // Kategorien der Beispiele
+    virus: [
+      ".....k.....", "..k..k..k..", "...kkkkk...", "..kTTTTTk..", "kkkTTwTTkkk", "..kTTTTTk..", "..kTwTTTk..", "...kkkkk...", "..k..k..k..", ".....k.....",
+    ],
+    bakterium: [
+      "..kkkkkkkk....", ".kAAAAAAAAk...", "kAAlAAAAlAAk..", "kAAAAAlAAAAkk.", "kAlAAAAAAlAk.k", ".kAAAAAAAAk..k", "..kkkkkkkk..k.",
+    ],
+    mito: [
+      "..kkkkkkkkk..", ".kaaaaaaaaak.", "kaakaakaakaak", "kakakakakakak", "kaakaakaakaak", ".kaaaaaaaaak.", "..kkkkkkkkk..",
+    ],
+    blatt: [
+      "....kk...", "...kAAk..", "..kAAlAk.", ".kAlAlAAk", ".kAAlAlAk", "kAAlAAlAk", ".kAAlAAk.", "..kAlAk..", "...kkk...", "..k......", ".k.......",
+    ],
+    chromosom: [
+      ".kk...kk.", "kCCk.kCCk", "kClk.klCk", ".kCCkCCk.", "..kkakk..", ".kCCkCCk.", "kClk.klCk", "kCCk.kCCk", "kCCk.kCCk", ".kk...kk.",
+    ],
+    baum: [
+      "......kkkkA", "......k....", "...kkkk....", "...k..kkkkC", "...k.......", "kkkk.......", "...k...kkkG", "...k...k...", "...kkkkk...", ".......kkkT",
+    ],
+    protein: [
+      "..kkk......", ".k...k.....", ".k.a.k.....", "..k..k..kk.", "...kk..k..k", "......k.a.k", "..kk..k..k.", ".k..k..kk..", ".k.a.k.....", "..kkk......",
+    ],
+    variante: [
+      "k.....k", ".k...k.", "..CCG..", ".k...k.", "k.....k", ".k...k.", "..aaa..", ".k...k.", "k.....k", ".k...k.", "..TTA..",
+    ],
+    mikroskop: [
+      "....kk.....", "....kk.....", "...kaak....", "...kaak....", "...kkkk.k..", "....kk..k..", "....kk...k.", "..kkkkkk.k.", "........k..", "...kkk.kk..", "..kkkkkkkk.",
+    ],
+  };
+  const KATEGORIE = {
+    "Erste Beispiele": "kolben", "Prionen": "protein", "Erbkrankheiten": "chromosom", "Variation beim Menschen": "variante",
+    "Ein Gen in vielen Arten": "baum", "Genfamilien": "baum", "Viren": "virus", "Bakterien": "bakterium",
+    "Mitochondrien-DNA": "mito", "Pflanzen": "blatt",
   };
   const FARBE = { k: "var(--ink)", l: "var(--leise)", a: "var(--akzent)", A: "var(--a)", C: "var(--c)", G: "var(--g)", T: "var(--t)", w: "var(--bg)" };
 
@@ -138,9 +174,54 @@ window.Deko = (function () {
     return `<svg class="pixel ${klasse}" viewBox="0 0 ${w} ${h}" width="${w * px}" height="${h * px}" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
   }
 
+  // ------------------------------------------------------------ Reiter: gleitender Strich unter dem aktiven Reiter
+  // Die Reiterleiste wird bei jedem Render neu geschrieben; der Strich startet an der alten Stelle und gleitet zur neuen.
+  let strichAlt = null;
+  function reiterStrich(leiste) {
+    if (!leiste) return;
+    let s = leiste.querySelector(":scope > .reiter-strich");
+    if (!s) { s = document.createElement("i"); s.className = "reiter-strich"; s.setAttribute("aria-hidden", "true"); leiste.appendChild(s); }
+    leiste.classList.add("hat-strich");
+    const form = (p) => `translateX(${p.x}px) scaleX(${p.w})`;
+    const setze = (weich) => {
+      const sel = leiste.querySelector('[aria-selected="true"]');
+      if (!sel || !sel.offsetWidth) { s.style.opacity = "0"; return; }
+      const lr = leiste.getBoundingClientRect(), r = sel.getBoundingClientRect();
+      const neu = { x: r.left - lr.left, w: r.width };
+      s.style.transition = weich && !ruhig() ? "" : "none";
+      s.style.opacity = "1";
+      s.style.transform = form(neu);
+      strichAlt = neu;
+    };
+    if (strichAlt) { s.style.transition = "none"; s.style.transform = form(strichAlt); void s.offsetWidth; }
+    setze(!!strichAlt);
+    const r = leiste.querySelector(".reiter");
+    if (r && !r._strich) { r._strich = true; r.addEventListener("scroll", () => setze(false), { passive: true }); }
+    if (!leiste._strich && window.ResizeObserver) { leiste._strich = new ResizeObserver(() => setze(false)); leiste._strich.observe(leiste); }
+  }
+
+  // ------------------------------------------------------------ Hell/Dunkel: Kreis wächst vom Knopf aus (View Transitions)
+  function uebergang(aendern, knopf) {
+    const fertig = () => { aendern(); farbStand++; };
+    if (!document.startViewTransition || ruhig()) return fertig();
+    const r = knopf?.getBoundingClientRect();
+    const x = r ? r.left + r.width / 2 : innerWidth - 40, y = r ? r.top + r.height / 2 : innerHeight - 40;
+    const rad = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const wurzel = document.documentElement;
+    wurzel.classList.add("vt-modus");
+    const t = document.startViewTransition(fertig);
+    t.ready.then(() => wurzel.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${rad}px at ${x}px ${y}px)`] },
+      { duration: 560, easing: "cubic-bezier(.3,.7,.2,1)", pseudoElement: "::view-transition-new(root)" })).catch(() => {});
+    t.finished.finally(() => wurzel.classList.remove("vt-modus"));
+  }
+
   return {
+    reiterStrich,
+    uebergang,
     helixBand: () => '<canvas class="helix-band" role="img" aria-label="DNA-Doppelhelix, die langsam von rechts nach links läuft"></canvas>',
     starte(container) { container?.querySelectorAll("canvas.helix-band").forEach((c) => { if (!c._laeuft) { c._laeuft = true; helix(c); } }); },
     sprite,
+    kategorie: (k, px = 2) => sprite(KATEGORIE[k] || "helix", px, "kat"),
+    alle: () => Object.keys(SPRITES),
   };
 })();

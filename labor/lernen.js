@@ -259,7 +259,7 @@ window.LernenModul = function (c) {
   const pfadLeiste = (...teile) => `<div class="pfad">${teile.map((t, i) => (i ? "<span>›</span>" : "") + t).join("")}</div>`;
   const arbeitBand = () => (S.arbeit ? `<div class="plan" style="display:flex;gap:10px;align-items:center"><div class="dreh"></div>${esc(S.arbeit.text)}</div>` : "");
   const ablegeZone = (f, v) => `<div class="datenzone lernzone" id="l-zone" data-fid="${esc(f?.id || "")}" data-vid="${esc(v?.id || "")}">
-      <div class="zone-leer">${ICON.hoch}<b>${f ? "Folien (PDF) hierher ziehen" : "Folien hierher ziehen, die KI sortiert sie ein"}</b>
+      <div class="zone-leer">${Deko.sprite("buch", 4)}<b>${f ? "Folien (PDF) hierher ziehen" : "Folien hierher ziehen, die KI sortiert sie ein"}</b>
       <span class="leise klein">${f && !v ? "Die KI ordnet sie den Vorlesungen dieses Fachs zu." : f ? "Sie gehören dann zu dieser Vorlesung." : "Mehrere PDFs auf einmal gehen. Fach und Vorlesung schlägt die KI vor, du bestätigst."}</span>
       <div class="zone-knoepfe"><button class="knopf haupt" data-a="l-datei-waehlen">${ICON.hoch} PDFs wählen</button></div></div>
       <input type="file" id="l-datei" accept=".pdf,application/pdf" multiple hidden></div>`;

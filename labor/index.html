@@ -553,6 +553,99 @@ section.abschnitt.zu .abschnitt-inhalt{display:none}
 .reiter-knopf{transition:color .15s,background .15s}
 #module>.modul.weit~.modul:not(.weit){grid-column:span 3}
 @media (prefers-reduced-motion:reduce){.auftritt,.karte,.schritt,.pixel{animation:none!important;transition:none!important}}
+/* ---------- Feinschliff (Studio): ruhigere Flächen, Pixel-Akzente, weiche Übergänge ---------- */
+:root{--r:8px;--r2:12px;--weich:cubic-bezier(.2,.8,.2,1);interpolate-size:allow-keywords}
+/* Seitenleiste */
+.logo{gap:11px;padding:8px 6px 10px;font-size:20px}
+.logo .logo-marke{opacity:1;transition:transform .5s var(--weich)}
+.logo:hover .logo-marke{transform:rotateY(180deg)}
+.seite-oben .knopf.haupt{min-height:38px}
+.seite-titel,.wegweiser .seite-titel{font:600 10.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;padding:18px 10px 8px}
+.nav,.p-eintrag,.t-eintrag{transition:background .15s,color .15s}
+.p-eintrag small{font:500 11px/1 var(--mono);color:var(--leise);padding:3px 6px;border-radius:5px;background:var(--flaeche2)}
+.leer-klein{padding:4px 10px;align-items:center}.leer-klein .pixel{opacity:.75}
+/* Hinweise: neutral statt farbiger Balken */
+.hinweis-band{background:var(--flaeche);border:1px solid var(--linie);border-radius:var(--r2);padding:12px 14px 12px 16px;gap:12px 16px;font-size:14px}
+.hinweis-band::before{content:"";flex:none;width:6px;height:6px;background:var(--akzent);box-shadow:6px 0 0 var(--akzent),0 6px 0 var(--akzent),6px 6px 0 color-mix(in srgb,var(--akzent) 35%,transparent);margin-right:6px;align-self:center}
+.hinweis-band p{color:var(--leise)}.hinweis-band p b{color:var(--ink);font-weight:600}
+.hinweis-band .knopf{min-height:36px}
+/* Startseite */
+.vorzeile{font:500 11.5px/1 var(--mono)!important;letter-spacing:.12em;color:var(--akzent-text)!important}
+.held h1{max-width:15ch}
+.helix-buehne{margin-top:28px}
+.schritte{gap:0;margin:24px 0 40px;border-top:1px solid var(--linie)}
+.schritt{border:0;border-radius:0;padding:20px 28px 8px 0;display:grid;gap:6px;align-content:start}
+.schritt+.schritt{padding-left:28px;border-left:1px solid var(--linie)}
+.schritt:hover{transform:none}
+.schritt .nr{display:flex;align-items:center;justify-content:space-between;font:500 12px/1 var(--mono);letter-spacing:.06em;color:var(--leise)}
+.schritt .pixel.ecke{position:static;opacity:.55}
+.schritt:hover .pixel.ecke{opacity:1;transform:translateY(-2px)}
+.schritt b{margin:6px 0 0;font-size:16px}
+.schritt .leise{font-size:14px}
+h2.abschnitt{font-size:20px;margin:40px 0 14px}
+/* Karten */
+.karte,.t-karte,.modul,section.abschnitt,.datei,.chat,.status-box,.einordnung,.plan,.datenzone,.zahl-kachel,.einstellungen section{border-radius:var(--r2)}
+.karte{position:relative;padding:18px 18px 16px}
+.karte>.pixel.kat{position:absolute;top:16px;right:16px;opacity:.38;filter:grayscale(1);transition:opacity .25s,filter .25s,transform .35s var(--weich)}
+.karte:hover>.pixel.kat{opacity:1;filter:none;transform:translateY(-2px)}
+.karte>.pixel.kat+h3{padding-right:34px}
+.karte .marke{background:transparent;border:1px solid var(--linie);padding:1px 7px}
+.karte .marke.warn{border-color:color-mix(in srgb,var(--warn) 35%,transparent)}
+.t-karte{transition:border-color .2s,box-shadow .2s,transform .2s var(--weich)}
+.t-karte:hover{transform:translateY(-2px)}
+.t-karte:active,.karte:active{transform:translateY(0) scale(.99)}
+/* Leere Zustände mit Pixelbild */
+.zone-leer svg.pixel{width:auto;height:auto;color:inherit;margin-bottom:4px;opacity:.8}
+.koord-leer{display:flex;align-items:center;gap:16px;max-width:60ch}.koord-leer .pixel{opacity:.7}
+.koord-chat .koord-leer{padding:28px 0}
+/* Reiter: gleitender Strich */
+.reiterleiste.hat-strich .reiter-knopf{border-bottom-color:transparent!important}
+.reiter-strich{position:absolute;left:0;bottom:-1px;width:1px;height:2px;background:var(--akzent);transform-origin:0 0;pointer-events:none;
+  transition:transform .34s var(--weich),opacity .2s}
+/* Einklappen mit Höhe statt Sprung */
+.modul-inhalt,.abschnitt-inhalt{transition:height .3s var(--weich),opacity .22s,padding .3s var(--weich),visibility .3s}
+.modul.zu .modul-inhalt,section.abschnitt.zu .abschnitt-inhalt{display:block;height:0;padding-top:0;padding-bottom:0;opacity:0;visibility:hidden;overflow:hidden;border-top-color:transparent}
+.pfeil{transition:transform .25s var(--weich)}
+/* Ladeanzeige: vier Basen-Pixel als Welle */
+.dreh{width:26px;height:16px;border:0;border-radius:0;position:relative;animation:none}
+.dreh::before{content:"";position:absolute;left:0;top:8px;width:5px;height:5px;background:var(--a);
+  box-shadow:7px 0 0 var(--c),14px 0 0 var(--g),21px 0 0 var(--t);animation:basenwelle .9s steps(1) infinite}
+@keyframes basenwelle{
+  0%{box-shadow:7px 0 0 var(--c),14px 0 0 var(--g),21px 0 0 var(--t);transform:translateY(-4px)}
+  25%{box-shadow:7px -4px 0 var(--c),14px 0 0 var(--g),21px 0 0 var(--t);transform:none}
+  50%{box-shadow:7px 0 0 var(--c),14px -4px 0 var(--g),21px 0 0 var(--t)}
+  75%{box-shadow:7px 0 0 var(--c),14px 0 0 var(--g),21px -4px 0 var(--t)}}
+.viewer3d .lade .dreh{margin:0 auto 10px}
+/* Dialoge und Meldungen */
+@keyframes schleier-ein{from{opacity:0}}
+@keyframes dialog-ein{from{opacity:0;transform:translateY(8px) scale(.985)}}
+@keyframes meldung-ein{from{opacity:0;transform:translateY(10px)}}
+.dialog-huelle:not([hidden]){animation:schleier-ein .18s ease-out;backdrop-filter:blur(2px)}
+.dialog-huelle:not([hidden]) .dialog{animation:dialog-ein .26s var(--weich);border-radius:var(--r2)}
+.meldung{animation:meldung-ein .28s var(--weich);border-radius:10px}
+/* Gestaffeltes Erscheinen beim Ansichtswechsel */
+.auftritt .karte,.auftritt .t-karte,.auftritt .schritt,.auftritt .modul{animation:auftritt .42s var(--weich) both}
+.auftritt :is(.karte,.t-karte,.schritt,.modul):nth-child(2){animation-delay:30ms}
+.auftritt :is(.karte,.t-karte,.schritt,.modul):nth-child(3){animation-delay:60ms}
+.auftritt :is(.karte,.t-karte,.schritt,.modul):nth-child(4){animation-delay:90ms}
+.auftritt :is(.karte,.t-karte,.schritt,.modul):nth-child(5){animation-delay:120ms}
+.auftritt :is(.karte,.t-karte,.schritt,.modul):nth-child(6){animation-delay:150ms}
+.auftritt :is(.karte,.t-karte,.schritt,.modul):nth-child(n+7){animation-delay:180ms}
+/* Hell/Dunkel-Wechsel */
+:root.vt-modus::view-transition-old(root),:root.vt-modus::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.modus-knopf{transition:background .15s,transform .4s var(--weich)}
+.modus-knopf:hover{transform:rotate(-18deg)}
+/* Daten-Modul: kein Kasten im Kasten, sobald Dateien da sind; beim Hineinziehen wieder sichtbar */
+.modul .datenzone:has(.datei-liste){border-color:transparent;background:none;padding:2px 0 0}
+.modul .datenzone.ziehen:has(.datei-liste){outline:1.5px dashed var(--akzent);outline-offset:6px;background:var(--akzent-zart)}
+.datei{transition:border-color .15s,background .15s}.datei:hover{border-color:color-mix(in srgb,var(--ink) 18%,var(--linie))}
+.schritt .nr{min-height:24px}
+/* schmale Fenster */
+@media (max-width:820px){.schritt,.schritt+.schritt{padding:16px 0 10px;border-left:0}.schritt+.schritt{border-top:1px solid var(--linie)}}
+@media (prefers-reduced-motion:reduce){
+  .reiter-strich,.modul-inhalt,.abschnitt-inhalt,.pfeil,.logo-marke,.modus-knopf{transition:none!important}
+  .dreh::before,.dialog,.dialog-huelle,.meldung{animation:none!important}
+  .auftritt :is(.karte,.t-karte,.schritt,.modul){animation:none!important}}
 </style>
 </head>
 <body>

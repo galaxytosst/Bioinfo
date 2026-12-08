@@ -979,7 +979,7 @@ So antwortest du:
     const liste = [...Z.projekte].sort((x, y) => String(y.geaendert).localeCompare(String(x.geaendert)));
     $("#seite").innerHTML = `
       <div class="seite-oben">
-        <div class="logo"><i></i><span>BioLabor</span></div>
+        <div class="logo">${Deko.sprite("marke", 2, "logo-marke")}<span>BioLabor</span></div>
         <button class="knopf haupt" data-a="neues-projekt">${ICON.plus} Neues Projekt</button>
         <nav>
           <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${ICON.start} Start</button>
@@ -1090,6 +1090,7 @@ So antwortest du:
     const sel = $('.reiter [aria-selected="true"]', el);
     if (sel) { const r = $(".reiter", el); const l = sel.offsetLeft, w = sel.offsetWidth;
       if (l < r.scrollLeft || l + w > r.scrollLeft + r.clientWidth) r.scrollLeft = Math.max(0, l - 40); }
+    Deko.reiterStrich(el);
   }
 
   function hinweisBand() {
@@ -1114,7 +1115,7 @@ So antwortest du:
       ${hinweisBand()}
       <section class="held">
         <div class="held-text">
-          <p class="vorzeile">${Deko.sprite("helix", 2)} BioLabor</p>
+          <p class="vorzeile">Bioinformatik-Werkbank</p>
           <h1>Dein Labor für DNA und Proteine</h1>
           <p>Leg ein Projekt an und gib Sequenzen hinein. BioLabor erkennt, was in den Daten steckt, und öffnet die passenden Analysen. Die KI ordnet die Ergebnisse ein und erklärt sie auf Nachfrage.</p>
           <div class="knoepfe">
@@ -1132,9 +1133,9 @@ So antwortest du:
       }).join("")}</div>` : ""}
       <h2 class="abschnitt">So funktioniert es</h2>
       <div class="schritte">
-        <div class="schritt">${Deko.sprite("schale", 3, "ecke")}<div class="nr">1</div><b>Daten hinzufügen</b><span class="leise">FASTA- oder GenBank-Dateien hineinziehen, Sequenzen einfügen oder NCBI-Nummern eintippen.</span></div>
-        <div class="schritt">${Deko.sprite("lupe", 3, "ecke")}<div class="nr">2</div><b>Analysen öffnen sich</b><span class="leise">Je nach Daten: Übersicht und ORFs, DNA-Vergleich, Mutationen, Proteine, 3D-Struktur, Stammbaum.</span></div>
-        <div class="schritt">${Deko.sprite("zelle", 3, "ecke")}<div class="nr">3</div><b>Die KI erklärt</b><span class="leise">Sie ordnet jedes Ergebnis ein, trennt Befund und Deutung und beantwortet deine Fragen.</span></div>
+        <div class="schritt"><div class="nr">01 ${Deko.sprite("schale", 2, "ecke")}</div><b>Daten hinzufügen</b><span class="leise">FASTA- oder GenBank-Dateien hineinziehen, Sequenzen einfügen oder NCBI-Nummern eintippen.</span></div>
+        <div class="schritt"><div class="nr">02 ${Deko.sprite("lupe", 2, "ecke")}</div><b>Analysen öffnen sich</b><span class="leise">Je nach Daten: Übersicht und ORFs, DNA-Vergleich, Mutationen, Proteine, 3D-Struktur, Stammbaum.</span></div>
+        <div class="schritt"><div class="nr">03 ${Deko.sprite("zelle", 2, "ecke")}</div><b>Die KI erklärt</b><span class="leise">Sie ordnet jedes Ergebnis ein, trennt Befund und Deutung und beantwortet deine Fragen.</span></div>
       </div></div>`;
   }
 
@@ -1155,7 +1156,7 @@ So antwortest du:
         ${kategorien.map((k) => `<button class="chip ${f.kat === k ? "an" : ""}" data-a="kategorie" data-kat="${esc(k)}">${esc(k)}</button>`).join("")}</div>
       ${!Netz.kann() ? `<p class="leise klein">Die meisten Beispiele laden ihre Sequenzen von NCBI. Das geht in der installierten App; hier im Browser funktionieren die Beispiele 01, 02, 04, 05 und 06.</p>` : ""}
       <div class="karten" id="beispiel-karten">${liste.map((b) => `<button class="karte" data-a="beispiel" data-ordner="${esc(b.ordner)}">
-        <h3>${esc(b.titel)}</h3><p>${esc(b.text)}</p>
+        ${Deko.kategorie(b.kategorie)}<h3>${esc(b.titel)}</h3><p>${esc(b.text)}</p>
         <div class="fuss"><span class="marke">${esc(b.kategorie)}</span><span class="marke">${esc(b.sequenzen)}${/^\d+$/.test(b.sequenzen) ? " Seq." : ""}</span>
         ${b.netz ? `<span class="marke ${Netz.kann() ? "" : "warn"}">${ICON.netz.replace("<svg", '<svg width="12" height="12"')} NCBI</span>` : ""}</div></button>`).join("") ||
         '<p class="leise">Nichts gefunden.</p>'}</div></div>`;
@@ -1293,7 +1294,7 @@ So antwortest du:
       h += `<div class="zone-knoepfe" style="justify-content:flex-start"><span class="leise klein">Weitere Dateien hierher ziehen oder</span>
         <button class="knopf mini" data-a="datei-waehlen">${ICON.hoch} Dateien wählen</button></div>`;
     } else {
-      h += `<div class="zone-leer">${ICON.dna}
+      h += `<div class="zone-leer">${Deko.sprite("schale", 4)}
         <b>Dateien hierher ziehen</b>
         <span class="leise klein">FASTA, GenBank, EMBL oder reine Sequenz · Listen von NCBI-Nummern · varianten.txt · einstellungen.json</span>
         <div class="zone-knoepfe"><button class="knopf haupt" data-a="datei-waehlen">${ICON.hoch} Dateien wählen</button>
@@ -1381,7 +1382,7 @@ So antwortest du:
     const p = projekt(pid);
     const chat = p.chat || [];
     el.innerHTML = chat.length ? chat.map((m, i) => nachrichtHtml(m, i === chat.length - 1 ? "p-letzte" : "")).join("")
-      : `<div class="koord-leer">Frag zum Beispiel, womit du anfangen sollst. Der Koordinator liest die Ergebnisse und zeigt dir, welche Analyse du als Nächstes öffnen kannst.</div>`;
+      : `<div class="koord-leer">${Deko.sprite("mikroskop", 3)}Frag zum Beispiel, womit du anfangen sollst. Der Koordinator liest die Ergebnisse und zeigt dir, welche Analyse du als Nächstes öffnen kannst.</div>`;
     el.scrollTop = el.scrollHeight;
     const knopf = $("form[data-a=p-chat] button[type=submit]");
     if (knopf) {
@@ -2135,7 +2136,7 @@ So antwortest du:
   function modusWechseln() {
     Z.einst.thema = istDunkel() ? "light" : "dark";
     try { localStorage.setItem("biolabor-modus", Z.einst.thema); } catch (_) { /* egal */ }
-    modusAnwenden();
+    Deko.uebergang(modusAnwenden, $("#modus-knopf"));
     einstSpeichern();
   }
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", modusAnwenden);
