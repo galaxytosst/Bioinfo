@@ -237,6 +237,7 @@
     const bekannt = new Set(liste.map((p) => p.id));
     Z.projekte = [...liste, ...Z.projekte.filter((p) => !bekannt.has(p.id))];
     await Lernen.laden().catch((f) => meldung("Lernen konnte nicht geladen werden: " + f.message, "fehler"));
+    await Labore.laden().catch((f) => meldung("Labore konnten nicht geladen werden: " + f.message, "fehler"));
   }
   const projektSpeichern = (p) => Ablage.schreibenJSON(`projekte/${p.ordner}/projekt.json`, p);
   const threadSpeichern = (pid, t) => {
@@ -987,6 +988,7 @@ So antwortest du:
           <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${Deko.sprite("haus", 2, "nav-pix")} Start</button>
           <button class="nav ${a.art === "beispiele" ? "an" : ""}" data-a="zeige" data-art="beispiele">${Deko.sprite("kolben", 2, "nav-pix")} Beispiele</button>
           <button class="nav ${Lernen.istLernen(a) ? "an" : ""}" data-a="zeige" data-art="lernen">${Deko.sprite("buch", 2, "nav-pix")} Lernen</button>
+          <button class="nav ${Labore.istLabore(a) ? "an" : ""}" data-a="zeige" data-art="labore">${Deko.sprite("kolben", 2, "nav-pix")} Labore</button>
         </nav>
       </div>
       <div class="seite-liste">
@@ -1033,6 +1035,7 @@ So antwortest du:
     const menue = `<button class="knopf menue-knopf" data-a="menue" aria-label="Menü">${ICON.menue}</button>`;
     if (["projekt", "thread", "koordinator"].includes(a.art) && a.pid) return renderProjektRahmen(a);
     if (Lernen.istLernen(a)) { haupt.innerHTML = menue + Lernen.ansicht(a); Lernen.nach(a); return; }
+    if (Labore.istLabore(a)) { haupt.innerHTML = menue + Labore.ansicht(a); Labore.nach(a); Diagramme.zeichneAlle(haupt); return; }
     let html = "";
     if (a.art === "beispiele") html = ansichtBeispiele();
     else if (a.art === "einstellungen") html = ansichtEinstellungen();
@@ -1947,7 +1950,7 @@ So antwortest du:
           break;
         }
         case "app-oeffnen": await Z.desktop.install.open?.(); break;
-        default: await Lernen.klick(a, el); break;
+        default: if (!(await Lernen.klick(a, el))) await Labore.klick(a, el); break;
       }
     } catch (f) {
       meldung(f.message || String(f), "fehler");
@@ -1965,6 +1968,8 @@ So antwortest du:
       Lernen.sortierWahl(el);
     } else if (await Lernen.wahl(el)) {
       /* Lernen: Dateiauswahl */
+    } else if (await Labore.wahl(el)) {
+      /* Labore: Dateiauswahl, Einheiten, Haken */
     } else if (el.dataset.a === "ki-auto") {
       Z.einst.kiAuto = el.checked; einstSpeichern();
     } else if (el.dataset.a === "ki-stufe") {
@@ -1984,22 +1989,23 @@ So antwortest du:
       Z.entwurf["p:" + Z.ansicht.pid] = el.value; groesse(el);
     } else if (el.id === "t-eingabe") {
       Z.entwurf["t:" + Z.ansicht.tid] = el.value; groesse(el);
-    } else Lernen.eingabe(el);
+    } else if (!Lernen.eingabe(el)) Labore.eingabe(el);
   });
 
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !$("#dialog").hidden) { dialogZu(null); return; }
     const el = ev.target;
-    if ((el.id === "p-eingabe" || el.id === "t-eingabe" || el.id === "l-eingabe") && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+    if (["p-eingabe", "t-eingabe", "l-eingabe", "lb-eingabe"].includes(el.id) && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
       ev.preventDefault();
       el.form.requestSubmit();
     }
-    if (/^(titel|l-fachname|l-vltitel)$/.test(el.dataset?.a || "") && ev.key === "Enter") { ev.preventDefault(); el.blur(); }
+    if (/^(titel|l-fachname|l-vltitel|lb-name|lb-vtitel)$/.test(el.dataset?.a || "") && ev.key === "Enter") { ev.preventDefault(); el.blur(); }
   });
 
   document.addEventListener("focusout", async (ev) => {
     const el = ev.target;
     if (/^l-(fachname|vltitel)$/.test(el.dataset?.a || "")) { await Lernen.umbenennen(el); return; }
+    if (/^lb-(name|vtitel)$/.test(el.dataset?.a || "")) { await Labore.umbenennen(el); return; }
     if (el.dataset?.a !== "titel") return;
     const p = projekt(el.dataset.pid);
     const name = el.textContent.trim().slice(0, 120);
@@ -2017,6 +2023,7 @@ So antwortest du:
     const pid = form.dataset.pid || Z.ansicht.pid;
     try {
       if (a?.startsWith("l-") && await Lernen.absenden(form)) return;
+      if (a?.startsWith("lb-") && await Labore.absenden(form)) return;
       if (a === "neues-projekt-ok") {
         const name = form.elements.name.value.trim() || "Neues Projekt";
         const p = await projektAnlegen(name, { beschreibung: form.elements.beschreibung.value.trim() });
@@ -2068,12 +2075,13 @@ So antwortest du:
   document.addEventListener("dragover", (ev) => {
     if (!ev.dataTransfer?.types?.includes("Files")) return;
     if (Lernen.istLernen(Z.ansicht)) { ev.preventDefault(); $$(".lernzone").forEach((z) => z.classList.add("ziehen")); return; }
+    if (Labore.istLabore(Z.ansicht)) { ev.preventDefault(); $$(".laborzone").forEach((z) => z.classList.add("ziehen")); return; }
     if (Z.ansicht.art !== "projekt") return;
     ev.preventDefault();
     $("#p-daten")?.classList.add("ziehen");
   });
   document.addEventListener("dragleave", (ev) => {
-    if (!ev.relatedTarget || !document.contains(ev.relatedTarget)) { ablageZone()?.classList.remove("ziehen"); $$(".lernzone").forEach((z) => z.classList.remove("ziehen")); }
+    if (!ev.relatedTarget || !document.contains(ev.relatedTarget)) { ablageZone()?.classList.remove("ziehen"); $$(".lernzone, .laborzone").forEach((z) => z.classList.remove("ziehen")); }
   });
   document.addEventListener("drop", async (ev) => {
     if (!ev.dataTransfer?.files?.length) return;
@@ -2082,6 +2090,13 @@ So antwortest du:
       $$(".lernzone").forEach((z) => z.classList.remove("ziehen"));
       const a = Z.ansicht;
       await Lernen.ablegen([...ev.dataTransfer.files], a.fid || null, a.vid || null);
+      return;
+    }
+    if (Labore.istLabore(Z.ansicht)) {
+      ev.preventDefault();
+      $$(".laborzone").forEach((z) => z.classList.remove("ziehen"));
+      const a = Z.ansicht;
+      await Labore.ablegen([...ev.dataTransfer.files], a.lid || null, a.vid || null);
       return;
     }
     if (Z.ansicht.art !== "projekt") return;
@@ -2132,6 +2147,9 @@ So antwortest du:
     viewerSpec: (nr) => { const z = Z.ansicht; return threadVon(z.pid, z.tid)?.ergebnis?.viewer?.[nr]; } });
   const Lernen = window.LernenModul({ Z, Ablage, KI, Motor, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, zahl,
     nachrichtHtml, chatNachrichten, zeige, groesse, renderHaupt, renderSeite });
+  const Labore = window.LaboreModul({ Z, Ablage, KI, Motor, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, zahl,
+    nachrichtHtml, chatNachrichten, zeige, groesse, renderHaupt, renderSeite,
+    diagrammeZeichnen: (el) => Diagramme.zeichneAlle(el) });
 
   // ================================================================ Hell/Dunkel und Breiten
   const systemDunkel = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches;

@@ -288,7 +288,92 @@ window.DiagrammModul = function (ctx) {
     };
   }
 
-  const ARTEN = { laenge_gc: laengeGc, orfs: orfKarte, heatmap, varianten, protein_unterschiede: proteinUnterschiede, baum, zugaenglichkeit };
+  // ------------------------------------------------------------ 8. Messreihe mit Regressionsgerade (Labore)
+  function messreihe(daten, breite) {
+    const G = (daten.gruppen || []).filter((g) => Number.isFinite(g.x) && Number.isFinite(g.mittel));
+    const P = (daten.punkte || []).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    const proben = (daten.proben || []).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    if (!P.length) return { svg: "", hoehe: 0, tipps: [], titel: daten.titel || "Messreihe", tabelle: "" };
+    const links = 64, unten = 44, oben = 18, rechts = 16;
+    const hoehe = Math.max(240, Math.min(360, Math.round(breite * 0.42)));
+    const bz = breite - links - rechts, hz = hoehe - oben - unten;
+    const xs = [...P.map((p) => p.x), ...proben.map((p) => p.x)];
+    const ys = [...P.map((p) => p.y), ...proben.map((p) => p.y),
+      ...G.flatMap((g) => (g.sd ? [g.mittel + g.sd, g.mittel - g.sd] : []))];
+    const spanne = (werte) => {
+      let lo = Math.min(...werte), hi = Math.max(...werte);
+      if (lo === hi) { lo -= 1; hi += 1; }
+      const luft = (hi - lo) * 0.08;
+      lo -= luft; hi += luft;
+      if (lo > 0 && lo < (hi - lo) * 0.6) lo = 0;        // Null mitnehmen, wenn sie nah liegt
+      return [lo, hi];
+    };
+    const [x0, x1] = spanne(xs), [y0, y1] = spanne(ys);
+    const X = (v) => links + ((v - x0) / (x1 - x0)) * bz;
+    const Y = (v) => oben + hz - ((v - y0) / (y1 - y0)) * hz;
+    const ticks = (lo, hi, n = 5) => {
+      const roh = (hi - lo) / n, pot = Math.pow(10, Math.floor(Math.log10(roh || 1)));
+      const schritt = [1, 2, 2.5, 5, 10].map((m) => m * pot).find((x) => x >= roh) || pot * 10;
+      const t = [];
+      for (let v = Math.ceil(lo / schritt) * schritt; v <= hi + 1e-9; v += schritt) t.push(+v.toFixed(10));
+      return t;
+    };
+    const kurzZahl = (v) => (Math.abs(v) >= 1000 || (v !== 0 && Math.abs(v) < 0.01)
+      ? Number(v).toExponential(1).replace(".", ",").replace("e", "·10^") : zahl(v, Math.abs(v) < 10 ? 2 : 0));
+    let s = "";
+    for (const t of ticks(y0, y1)) {
+      s += `<line class="dg-gitter" x1="${links}" x2="${links + bz}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}"/>
+        <text class="dg-tick" x="${links - 8}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end">${esc(kurzZahl(t))}</text>`;
+    }
+    for (const t of ticks(x0, x1)) {
+      s += `<text class="dg-tick" x="${X(t).toFixed(1)}" y="${oben + hz + 18}" text-anchor="middle">${esc(kurzZahl(t))}</text>`;
+    }
+    s += `<text class="dg-achse-titel" x="${links + bz / 2}" y="${oben + hz + 36}" text-anchor="middle">${esc(daten.xName || "x")}</text>
+      <text class="dg-achse-titel" x="${links - 48}" y="${oben + hz / 2}" transform="rotate(-90 ${links - 48} ${oben + hz / 2})" text-anchor="middle">${esc(daten.yName || "y")}</text>
+      <line class="dg-achse" x1="${links}" x2="${links + bz}" y1="${oben + hz}" y2="${oben + hz}"/>
+      <line class="dg-achse" x1="${links}" x2="${links}" y1="${oben}" y2="${oben + hz}"/>`;
+    const gr = daten.gerade;
+    if (gr && Number.isFinite(gr.m)) {
+      const ax = x0, bx = x1;
+      s += `<line class="dg-regression" x1="${X(ax).toFixed(1)}" y1="${Y(gr.m * ax + gr.b).toFixed(1)}"
+        x2="${X(bx).toFixed(1)}" y2="${Y(gr.m * bx + gr.b).toFixed(1)}" stroke="var(--dg-2)" stroke-width="1.8"/>`;
+    }
+    const tipps = [];
+    G.forEach((g, i) => {
+      if (g.sd) {
+        s += `<line x1="${X(g.x).toFixed(1)}" x2="${X(g.x).toFixed(1)}" y1="${Y(g.mittel + g.sd).toFixed(1)}" y2="${Y(g.mittel - g.sd).toFixed(1)}" stroke="var(--dg-1)" stroke-width="1.2" opacity="0.7"/>`;
+      }
+      tipps.push(`<b>${esc(kurzZahl(g.x))}</b><br>Mittelwert ${esc(zahl(g.mittel, 3))}${g.sd ? ` ± ${esc(zahl(g.sd, 3))}` : ""} (n = ${g.n})`);
+      s += `<g class="dg-zeile" data-i="${i}"><circle class="dg-treffer" cx="${X(g.x).toFixed(1)}" cy="${Y(g.mittel).toFixed(1)}" r="12" fill="transparent"/>
+        <circle cx="${X(g.x).toFixed(1)}" cy="${Y(g.mittel).toFixed(1)}" r="4.2" fill="var(--dg-1)"/></g>`;
+    });
+    if (!G.length) {
+      P.forEach((p, i) => {
+        tipps.push(`x = ${esc(kurzZahl(p.x))}<br>y = ${esc(zahl(p.y, 3))}`);
+        s += `<g class="dg-zeile" data-i="${i}"><circle class="dg-treffer" cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="10" fill="transparent"/>
+          <circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="3.4" fill="var(--dg-1)"/></g>`;
+      });
+    }
+    proben.forEach((p, k) => {
+      const i = tipps.length;
+      tipps.push(`<b>${esc(p.name)}</b><br>Messwert ${esc(zahl(p.y, 3))} → ${esc(kurzZahl(p.x))}`);
+      const cx = X(p.x), cy = Y(p.y);
+      s += `<g class="dg-zeile" data-i="${i}"><circle class="dg-treffer" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="12" fill="transparent"/>
+        <path d="M${(cx - 5).toFixed(1)} ${(cy - 5).toFixed(1)}l10 10M${(cx + 5).toFixed(1)} ${(cy - 5).toFixed(1)}l-10 10" stroke="var(--dg-3)" stroke-width="2"/>
+        <line class="dg-gitter" x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" y2="${(oben + hz).toFixed(1)}" stroke-dasharray="3 3"/></g>`;
+    });
+    const legende = [["Messpunkte (Mittelwert ± SD)", "var(--dg-1)"]];
+    if (gr) legende.push([`Gerade${Number.isFinite(gr.r2) ? ` (R² = ${zahl(gr.r2, 4)})` : ""}`, "var(--dg-2)", "linie"]);
+    if (proben.length) legende.push(["unbekannte Proben", "var(--dg-3)"]);
+    return {
+      svg: `<svg ${NS} viewBox="0 0 ${breite} ${hoehe}" width="${breite}" height="${hoehe}">${s}</svg>`, hoehe, tipps,
+      titel: daten.titel || "Messreihe", legende,
+      tabelle: tabelleHtml([daten.xName || "x", "n", "Mittelwert", "SD"],
+        G.map((g) => [kurzZahl(g.x), g.n, zahl(g.mittel, 4), g.sd ? zahl(g.sd, 4) : "–"]), [1, 2, 3]),
+    };
+  }
+
+  const ARTEN = { laenge_gc: laengeGc, orfs: orfKarte, heatmap, varianten, protein_unterschiede: proteinUnterschiede, baum, zugaenglichkeit, messreihe };
 
   // ------------------------------------------------------------ Zeichnen und Bedienung
   function zeichne(el) {
