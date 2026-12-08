@@ -7,7 +7,7 @@ window.StrukturModul = function (ctx) {
   "use strict";
   const { esc, lade3Dmol, kiFragen, zahl } = ctx;
   const z1 = (x) => (x == null ? "–" : zahl(Math.round(x * 10) / 10));
-  const AKZENT = "#e2572c", LIGAND = "#2e9e5b", BIND = "#257de0", STELLE = "#d99a00", POS = "#f47230";   // Bind/Pos wie im Diagramm darunter
+  const AKZENT = "#e2572c" /* Ersatz, falls --akzent fehlt */, LIGAND = "#2e9e5b", BIND = "#257de0", STELLE = "#d99a00", POS = "#f47230";   // Bind/Pos wie im Diagramm darunter
 
   function kopf(d) {
     const quelle = d.alphafold ? "AlphaFold-Vorhersage (keine Messung)"
@@ -95,15 +95,26 @@ window.StrukturModul = function (ctx) {
     return "#" + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, "0")).join("");
   }
 
+  // Akzentfarbe des aktuellen Farbthemas als Hex (3Dmol versteht keine CSS-Variablen)
+  function akzent(el) {
+    const p = document.createElement("span");
+    p.style.cssText = "display:none;color:var(--akzent)";
+    el.appendChild(p);
+    const m = getComputedStyle(p).color.match(/\d+/g);
+    p.remove();
+    return m ? "#" + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join("") : AKZENT;
+  }
+
   function anwenden(el) {
     const { v, d, z } = el._sw;
     if (!v) return;
+    const AKZENT = akzent(el);
     const kette = { chain: d.kette };
     const frei = new Map(d.reste.map((r) => [String(r.nr), r.frei]));
     const farbe = z.farbe === "kette" ? { colorscheme: "chain" } : z.farbe === "sek" ? { colorscheme: "ssJmol" }
       : z.farbe === "plddt" ? { colorfunc: (a) => (a.b > 90 ? "#0053D6" : a.b > 70 ? "#65CBF3" : a.b > 50 ? "#FFDB13" : "#FF7D45") }
       : { colorfunc: (a) => (a.chain === d.kette ? freiFarbe(frei.get(String(a.resi))) : "#c9c9c9") };
-    const legende = { kette: `Orange: deine Kette ${d.kette}, grau: weitere Ketten.`, frei: `Dunkelblau = vergraben, hellgelb = frei an der Oberfläche (Kette ${d.kette}).`,
+    const legende = { kette: `Akzentfarbe: deine Kette ${d.kette}, grau: weitere Ketten.`, frei: `Dunkelblau = vergraben, hellgelb = frei an der Oberfläche (Kette ${d.kette}).`,
       sek: "Helix und Faltblatt in Jmol-Farben (Helix magenta, Faltblatt gelb).", plddt: "AlphaFold-Sicherheit: dunkelblau sehr hoch, hellblau hoch, gelb gering, orange sehr gering." }[z.farbe];
     const zeile = el.querySelector(".sw-legende");
     if (zeile) zeile.textContent = legende + " Ziehen dreht, Mausrad zoomt, Überfahren zeigt die Aminosäure.";
