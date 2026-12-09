@@ -84,7 +84,7 @@
     protein: { titel: "Proteine", icon: Deko.sprite("protein", 2),
       methode: "Translation des Gens (längster ORF ab ATG), Protein-Alignment mit BLOSUM62 (Lücken 11/1 wie BLASTP), Identität und Ähnlichkeit (BLOSUM62 > 0), Kennzahlen wie ProtParam: Masse, isoelektrischer Punkt, Ladung bei pH 7,4, GRAVY, Instabilitätsindex, aliphatischer Index." },
     struktur: { titel: "3D-Struktur", icon: Deko.sprite("wuerfel", 2),
-      methode: "Passende Struktur aus der PDB (Sequenzsuche bei RCSB) oder AlphaFold-Modell; Zuordnung des Proteins zu einer Kette; relative Lösungsmittel-Zugänglichkeit (Shrake-Rupley); Liganden-Kontakte bis 4 Å; bekannte Stellen und Varianten aus UniProt; Lage der Unterschiede zwischen den Proteinen des Projekts." },
+      methode: "Passende Struktur aus der PDB (Sequenzsuche bei RCSB) oder AlphaFold-Modell; Zuordnung des Proteins zu einer Kette; relative Lösungsmittel-Zugänglichkeit (Shrake-Rupley); Liganden-Kontakte bis 4 Å; bekannte Stellen und Varianten aus UniProt; Lage der Unterschiede zwischen den Proteinen der Analyse." },
     primer: { titel: "Primer & Klonierung", icon: Deko.sprite("vergleich", 2),
       methode: "PCR-Primer für einen Zielbereich (längster ORF, falls nicht anders eingestellt): Schmelztemperatur nach dem Nächste-Nachbarn-Modell (SantaLucia 1998, Salzkorrektur mit Magnesium als einwertigem Äquivalent nach von Ahsen 2001), GC-Gehalt, GC-Klammer am 3'-Ende, Haarnadeln und Dimere als Zahl zusammenhängender Basenpaarungen, Bindestellen mit höchstens einer Fehlpaarung in den Sequenzen dieser Analyse; dazu eine Restriktionskarte aus 49 Enzymen und die Enzyme, die im Amplikon nicht schneiden." },
     stammbaum: { titel: "Stammbaum", icon: Deko.sprite("baum", 2),
@@ -850,7 +850,7 @@ So antwortest du:
         inputSchema: { type: "object", properties: { analyse: { type: "string" } }, required: ["analyse"] },
         execute: ({ analyse }) => {
           const t = threadsVon(pid).find((x) => x.id === analyse) || threadsVon(pid).filter((x) => x.typ === analyse).pop();
-          if (!t) throw new Error("Keine solche Analyse im Projekt.");
+          if (!t) throw new Error("Keine solche Auswertung in dieser Analyse.");
           if (!t.ergebnis) return { status: t.status, hinweis: t.hinweis || t.fehler || "noch kein Ergebnis" };
           return { titel: t.titel, status: t.status, text: berichtKuerzen(t.ergebnis.text, 7000) };
         } },
@@ -859,7 +859,7 @@ So antwortest du:
         execute: ({ analyse }) => {
           if (analyse === "projekt") return { pid, titel: "Übersicht" };
           const t = threadsVon(pid).find((x) => x.id === analyse) || threadsVon(pid).filter((x) => x.typ === analyse).pop();
-          if (!t) throw new Error("Keine solche Analyse im Projekt. Mit analyse_starten kannst du sie anlegen.");
+          if (!t) throw new Error("Keine solche Auswertung in dieser Analyse. Mit analyse_starten kannst du sie anlegen.");
           return { pid, tid: t.id, titel: t.titel, status: t.status };
         } },
       { name: "analyse_starten", description: "Startet eine neue Analyse in diesem Projekt (öffnet einen Thread). typ: uebersicht | alignment | varianten | protein | struktur | primer | stammbaum. einstellungen optional, z. B. {\"REFERENZ\": \"Name\"}, {\"AUSSENGRUPPE\": [\"Name\"]}, {\"STRUKTUR\": \"4HHB\"}, {\"UNIPROT\": \"P68871\"}, {\"ORF_MIN_AMINOSAEUREN\": 50}, {\"NUR_CDS\": true}. Nur starten, wenn die Person das möchte.",
