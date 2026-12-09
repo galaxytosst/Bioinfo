@@ -521,6 +521,26 @@ section.abschnitt.zu .abschnitt-inhalt{display:none}
 .dg .dg-achse{stroke:var(--leise);stroke-width:1;opacity:.6}
 .primer-karte{display:block;margin:10px 0 4px;color:var(--leise)}
 
+/* Literatur */
+.lt-suche{display:flex;gap:10px;margin:14px 0 10px}
+.lt-suche .feld{flex:1 1 auto}
+.lt-filter{display:flex;gap:14px;align-items:end;flex-wrap:wrap;margin-bottom:14px}
+.lt-filter .zeile{margin:0;font-size:12px;min-width:110px}
+.lt-kopfzeile{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:16px 0 8px}
+.lt-kopfzeile p{margin:0}
+.lt-liste{display:grid;gap:12px}
+.lt-treffer{border:1px solid var(--linie);border-radius:10px;padding:14px 16px;background:var(--flaeche)}
+.lt-treffer h3{font:600 16px/1.3 var(--serif);margin:0 0 4px}
+.lt-treffer p{margin:0 0 4px}
+.lt-kopf{display:flex;gap:12px;align-items:flex-start}
+.lt-nr{font:600 15px/1 var(--serif);color:var(--akzent);min-width:22px;padding-top:3px}
+.lt-abstract{font-size:13.5px;color:var(--ink);margin:8px 0 10px !important}
+.lt-abstract.kurz{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.lt-treffer .chips{margin-top:6px}
+.lt-treffer .chip.an{border-color:var(--akzent);color:var(--akzent)}
+.lt-treffer a.chip{text-decoration:none}
+.lt-treffer .box{margin-top:10px}
+
 /* ---------- Struktur-Werkbank (struktur3d.js) ---------- */
 .struktur-app{margin:4px 0 10px;container-type:inline-size}
 .sw-kopf{margin:0 0 14px}
@@ -774,6 +794,7 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 <script src="struktur3d.js"></script>
 <script src="lernen.js"></script>
 <script src="labore.js"></script>
+<script src="literatur.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

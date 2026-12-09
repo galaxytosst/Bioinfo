@@ -238,6 +238,7 @@
     Z.projekte = [...liste, ...Z.projekte.filter((p) => !bekannt.has(p.id))];
     await Lernen.laden().catch((f) => meldung("Lernen konnte nicht geladen werden: " + f.message, "fehler"));
     await Labore.laden().catch((f) => meldung("Labore konnten nicht geladen werden: " + f.message, "fehler"));
+    await Literatur.laden().catch(() => {});
   }
   const projektSpeichern = (p) => Ablage.schreibenJSON(`projekte/${p.ordner}/projekt.json`, p);
   const threadSpeichern = (pid, t) => {
@@ -965,6 +966,7 @@ So antwortest du:
           <button class="nav ${a.art === "beispiele" ? "an" : ""}" data-a="zeige" data-art="beispiele">${Deko.sprite("kolben", 2, "nav-pix")} Beispiele</button>
           <button class="nav ${Lernen.istLernen(a) ? "an" : ""}" data-a="zeige" data-art="lernen">${Deko.sprite("buch", 2, "nav-pix")} Lernen</button>
           <button class="nav ${Labore.istLabore(a) ? "an" : ""}" data-a="zeige" data-art="labore">${Deko.sprite("kolben", 2, "nav-pix")} Labore</button>
+          <button class="nav ${Literatur.istLiteratur(a) ? "an" : ""}" data-a="zeige" data-art="literatur">${Deko.sprite("buch", 2, "nav-pix")} Literatur</button>
         </nav>
       </div>
       <div class="seite-liste">
@@ -1012,6 +1014,7 @@ So antwortest du:
     if (["projekt", "thread", "koordinator"].includes(a.art) && a.pid) return renderProjektRahmen(a);
     if (Lernen.istLernen(a)) { haupt.innerHTML = menue + Lernen.ansicht(a); Lernen.nach(a); return; }
     if (Labore.istLabore(a)) { haupt.innerHTML = menue + Labore.ansicht(a); Labore.nach(a); Diagramme.zeichneAlle(haupt); return; }
+    if (Literatur.istLiteratur(a)) { haupt.innerHTML = menue + Literatur.ansicht(a); Literatur.nach(a); return; }
     let html = "";
     if (a.art === "beispiele") html = ansichtBeispiele();
     else if (a.art === "einstellungen") html = ansichtEinstellungen();
@@ -1938,7 +1941,7 @@ So antwortest du:
           break;
         }
         case "app-oeffnen": await Z.desktop.install.open?.(); break;
-        default: if (!(await Lernen.klick(a, el))) await Labore.klick(a, el); break;
+        default: if (!(await Lernen.klick(a, el)) && !(await Labore.klick(a, el))) await Literatur.klick(a, el); break;
       }
     } catch (f) {
       meldung(f.message || String(f), "fehler");
@@ -1958,6 +1961,8 @@ So antwortest du:
       /* Lernen: Dateiauswahl */
     } else if (await Labore.wahl(el)) {
       /* Labore: Dateiauswahl, Einheiten, Haken */
+    } else if (await Literatur.wahl(el)) {
+      /* Literatur: Filter */
     } else if (el.dataset.a === "ki-auto") {
       Z.einst.kiAuto = el.checked; einstSpeichern();
     } else if (el.dataset.a === "ki-stufe") {
@@ -1984,7 +1989,7 @@ So antwortest du:
       Z.entwurf["p:" + Z.ansicht.pid] = el.value; groesse(el);
     } else if (el.id === "t-eingabe") {
       Z.entwurf["t:" + Z.ansicht.tid] = el.value; groesse(el);
-    } else if (!Lernen.eingabe(el)) Labore.eingabe(el);
+    } else if (!Lernen.eingabe(el) && !Labore.eingabe(el)) Literatur.eingabe(el);
   });
 
   document.addEventListener("keydown", (ev) => {
@@ -2019,6 +2024,7 @@ So antwortest du:
     try {
       if (a?.startsWith("l-") && await Lernen.absenden(form)) return;
       if (a?.startsWith("lb-") && await Labore.absenden(form)) return;
+      if (a?.startsWith("lt-") && await Literatur.absenden(form)) return;
       if (a === "neues-projekt-ok") {
         const name = form.elements.name.value.trim() || "Neues Projekt";
         const p = await projektAnlegen(name, { beschreibung: form.elements.beschreibung.value.trim() });
@@ -2145,6 +2151,8 @@ So antwortest du:
   const Labore = window.LaboreModul({ Z, Ablage, KI, Motor, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, zahl,
     nachrichtHtml, chatNachrichten, zeige, groesse, renderHaupt, renderSeite,
     diagrammeZeichnen: (el) => Diagramme.zeichneAlle(el) });
+  const Literatur = window.LiteraturModul({ Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, seit, ICON,
+    zeige, renderHaupt });
 
   // ================================================================ Hell/Dunkel und Breiten
   const systemDunkel = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches;
