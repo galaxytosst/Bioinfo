@@ -27,7 +27,7 @@ MODULE = {
     "primer.py": os.path.join(REPO, "primer.py"),
     "labor.py": os.path.join(HIER, "labor.py"),
 }
-OBERFLAECHE = ["index.html", "app.js", "lernen.js", "labore.js", "literatur.js", "diagramme.js", "struktur3d.js", "deko.js", "worker.js"]
+OBERFLAECHE = ["index.html", "app.js", "lernen.js", "labore.js", "literatur.js", "arbeiten.js", "formeln.js", "molekuel.js", "vendor/temml/temml.min.js", "vendor/temml/mhchem.min.js", "vendor/temml/Temml-Local.css", "vendor/temml/LICENSE", "diagramme.js", "struktur3d.js", "deko.js", "worker.js"]
 
 # Kurze Titel für die Beispielkarten (Ordnernummer -> Titel)
 TITEL = {
@@ -123,6 +123,7 @@ def beispiele():
 def bauen():
     os.makedirs(ZIEL, exist_ok=True)
     for name in OBERFLAECHE:
+        os.makedirs(os.path.dirname(os.path.join(ZIEL, name)), exist_ok=True)
         shutil.copyfile(os.path.join(HIER, name), os.path.join(ZIEL, name))
     module = {}
     for name, pfad in MODULE.items():

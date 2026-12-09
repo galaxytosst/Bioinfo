@@ -83,6 +83,20 @@ window.LiteraturModul = function (c) {
     }
   }
 
+  /* Für andere Bereiche (Schreibassistent in Projekte): eine Seite Treffer holen, unabhängig von den Filtern der Suche. */
+  async function holen(text, { anzahl = 8, vonJahr = "", sortierung = "" } = {}) {
+    if (!Netz?.kann()) throw new Error("Die Literatursuche braucht die installierte App.");
+    const teile = [`(${String(text).trim()})`];
+    if (vonJahr) teile.push(`(FIRST_PDATE:[${vonJahr}-01-01 TO ${new Date().getFullYear()}-12-31])`);
+    const p = new URLSearchParams({ query: teile.join(" AND "), format: "json", resultType: "core", pageSize: String(anzahl), cursorMark: "*", synonym: "true" });
+    if (sortierung === "neu") p.set("sort", "P_PDATE_D desc");
+    const r = await Netz.text(`${BASIS}?${p.toString()}`);
+    if (r.status && r.status >= 400) throw new Error(`Europe PMC antwortet mit Status ${r.status}.`);
+    const liste = JSON.parse(r.text)?.resultList?.result;
+    if (!Array.isArray(liste)) throw new Error("Die Antwort hat nicht die erwartete Form.");
+    return liste.map(eintragAus);
+  }
+
   // ================================================================ KI
   const REGELN = `Du hilfst einer Person, die Biotechnologie studiert und Bioinformatik als Hobby lernt, beim Lesen von Fachliteratur. ` +
     `Antworte auf Deutsch, sachlich und präzise. Du siehst nur Titel und Abstracts, nicht die vollen Arbeiten: sag das, wenn es für eine Aussage wichtig ist. ` +
@@ -301,6 +315,6 @@ window.LiteraturModul = function (c) {
     return true;
   }
 
-  return { laden, ansicht, nach, klick, absenden, eingabe, wahl, istLiteratur,
+  return { laden, ansicht, nach, klick, absenden, eingabe, wahl, istLiteratur, holen,
     merkliste: () => S.merkliste, intern: { anfrage, eintragAus, bibtex, S } };
 };

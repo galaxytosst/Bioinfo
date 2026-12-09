@@ -168,6 +168,7 @@ window.Deko = (function () {
       "...........", "....kkk....", "...kaaak...", "..kaaaaak..", "..kalalak..", "..kaakaak..", "...kkkkk...", "....klk....", "....klk....",
       "....klk....", "...kkkkk...", "...kkkkk...", "..k.k.k.k..", "..k.k.k.k..",
     ],
+    feder: ["........kk", ".......kak", "......kak.", ".....kak..", "....kak...", "...kak....", "..kak.....", ".kkk......", "kk........", "k..llllll."],
     papier: ["kkkkkk..", "k....kk.", "k.lll.kk", "k......k", "k.llll.k", "k......k", "k.llll.k", "k......k", "k.ll...k", "kkkkkkkk"],
     // Labor-Rechner
     pipette: [".......kk", "......kkk", ".....kak.", "....kak..", "...kak...", "..kak....", ".kak.....", ".kk......", "a........"],

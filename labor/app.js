@@ -239,6 +239,7 @@
     await Lernen.laden().catch((f) => meldung("Lernen konnte nicht geladen werden: " + f.message, "fehler"));
     await Labore.laden().catch((f) => meldung("Labore konnten nicht geladen werden: " + f.message, "fehler"));
     await Literatur.laden().catch(() => {});
+    await Arbeiten.laden().catch((f) => meldung("Projekte konnten nicht geladen werden: " + f.message, "fehler"));
   }
   const projektSpeichern = (p) => Ablage.schreibenJSON(`projekte/${p.ordner}/projekt.json`, p);
   const threadSpeichern = (pid, t) => {
@@ -964,6 +965,7 @@ So antwortest du:
         <button class="such-knopf" id="such-knopf" type="button">${Deko.sprite("lupe", 2)}<span>Suchen</span><kbd>Strg K</kbd></button>
         <nav>
           <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${Deko.sprite("haus", 2, "nav-pix")} Start</button>
+          <button class="nav ${Arbeiten.istArbeiten(a) ? "an" : ""}" data-a="zeige" data-art="arbeiten">${Deko.sprite("feder", 2, "nav-pix")} Projekte</button>
           <button class="nav ${a.art === "beispiele" ? "an" : ""}" data-a="zeige" data-art="beispiele">${Deko.sprite("kolben", 2, "nav-pix")} Beispiele</button>
           <button class="nav ${Lernen.istLernen(a) ? "an" : ""}" data-a="zeige" data-art="lernen">${Deko.sprite("buch", 2, "nav-pix")} Lernen</button>
           <button class="nav ${Labore.istLabore(a) ? "an" : ""}" data-a="zeige" data-art="labore">${Deko.sprite("reihe", 2, "nav-pix")} Labore</button>
@@ -1015,6 +1017,7 @@ So antwortest du:
     if (["projekt", "thread", "koordinator"].includes(a.art) && a.pid) return renderProjektRahmen(a);
     if (Lernen.istLernen(a)) { haupt.innerHTML = menue + Lernen.ansicht(a); Lernen.nach(a); return; }
     if (Labore.istLabore(a)) { haupt.innerHTML = menue + Labore.ansicht(a); Labore.nach(a); Diagramme.zeichneAlle(haupt); Deko.reiterStrich($(".reiterleiste", haupt)); auftritt(haupt.lastElementChild); return; }
+    if (Arbeiten.istArbeiten(a)) { haupt.innerHTML = menue + Arbeiten.ansicht(a); Arbeiten.nach(a); Deko.reiterStrich($(".reiterleiste", haupt)); if (a.art !== "dokument") auftritt(haupt.lastElementChild); return; }
     if (Literatur.istLiteratur(a)) { haupt.innerHTML = menue + Literatur.ansicht(a); Literatur.nach(a); Deko.reiterStrich($(".reiterleiste", haupt)); auftritt(haupt.lastElementChild); return; }
     let html = "";
     if (a.art === "beispiele") html = ansichtBeispiele();
@@ -1761,6 +1764,7 @@ So antwortest du:
 
   // ================================================================ Aktionen
   function zeige(ansicht) {
+    if (Arbeiten.istArbeiten(Z.ansicht)) Arbeiten.verlassen();
     Z.ansicht = ansicht;
     document.body.dataset.wechsel = String(Date.now());          // löst die kurze Einblende-Animation aus
     document.body.classList.remove("menue-offen");
@@ -1944,7 +1948,7 @@ So antwortest du:
           break;
         }
         case "app-oeffnen": await Z.desktop.install.open?.(); break;
-        default: if (!(await Lernen.klick(a, el)) && !(await Labore.klick(a, el))) await Literatur.klick(a, el); break;
+        default: if (!(await Lernen.klick(a, el)) && !(await Labore.klick(a, el)) && !(await Arbeiten.klick(a, el))) await Literatur.klick(a, el); break;
       }
     } catch (f) {
       meldung(f.message || String(f), "fehler");
@@ -1966,6 +1970,8 @@ So antwortest du:
       /* Labore: Dateiauswahl, Einheiten, Haken */
     } else if (await Literatur.wahl(el)) {
       /* Literatur: Filter */
+    } else if (await Arbeiten.wahl(el)) {
+      /* Projekte: Prüf-Optionen */
     } else if (el.dataset.a === "ki-auto") {
       Z.einst.kiAuto = el.checked; einstSpeichern();
     } else if (el.dataset.a === "ki-stufe") {
@@ -1992,12 +1998,13 @@ So antwortest du:
       Z.entwurf["p:" + Z.ansicht.pid] = el.value; groesse(el);
     } else if (el.id === "t-eingabe") {
       Z.entwurf["t:" + Z.ansicht.tid] = el.value; groesse(el);
-    } else if (!Lernen.eingabe(el) && !Labore.eingabe(el)) Literatur.eingabe(el);
+    } else if (!Lernen.eingabe(el) && !Labore.eingabe(el) && !Arbeiten.eingabe(el)) Literatur.eingabe(el);
   });
 
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !$("#dialog").hidden) { dialogZu(null); return; }
     const el = ev.target;
+    if (Arbeiten.tasten(ev)) return;
     if (["p-eingabe", "t-eingabe", "l-eingabe", "lb-eingabe"].includes(el.id) && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
       ev.preventDefault();
       el.form.requestSubmit();
@@ -2009,6 +2016,7 @@ So antwortest du:
     const el = ev.target;
     if (/^l-(fachname|vltitel)$/.test(el.dataset?.a || "")) { await Lernen.umbenennen(el); return; }
     if (/^lb-(name|vtitel)$/.test(el.dataset?.a || "")) { await Labore.umbenennen(el); return; }
+    if (el.dataset?.a === "ar-name") { await Arbeiten.umbenennen(el); return; }
     if (el.dataset?.a !== "titel") return;
     const p = projekt(el.dataset.pid);
     const name = el.textContent.trim().slice(0, 120);
@@ -2028,6 +2036,7 @@ So antwortest du:
       if (a?.startsWith("l-") && await Lernen.absenden(form)) return;
       if (a?.startsWith("lb-") && await Labore.absenden(form)) return;
       if (a?.startsWith("lt-") && await Literatur.absenden(form)) return;
+      if (a?.startsWith("ar-") && await Arbeiten.absenden(form)) return;
       if (a === "neues-projekt-ok") {
         const name = form.elements.name.value.trim() || "Neue Analyse";
         const p = await projektAnlegen(name, { beschreibung: form.elements.beschreibung.value.trim() });
@@ -2156,6 +2165,21 @@ So antwortest du:
     diagrammeZeichnen: (el) => Diagramme.zeichneAlle(el) });
   const Literatur = window.LiteraturModul({ Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, seit, ICON,
     zeige, renderHaupt });
+  // Projekte (Schreibprojekte mit Editor), siehe arbeiten.js. Kurzinfo zu einer Analyse für Übersicht und KI:
+  async function analyseInfo(pid) {
+    const p = projekt(pid);
+    if (!p) return null;
+    await projektOeffnenDaten(pid);
+    return { name: p.name, beschreibung: p.beschreibung || "", auswertungen: threadsVon(pid).map((t) => ({
+      titel: t.titel, methode: TYP[t.typ]?.methode || t.typ, status: t.status,
+      kennzahlen: (t.ergebnis?.kennzahlen || []).map((k) => ({ name: k.name, wert: k.wert })), einordnung: t.einordnung?.text || "" })) };
+  }
+  const Formeln = window.FormelModul({ esc, dialog, dialogZu, KI, meldung });
+  const Molekuel = window.MolekuelModul({ esc, dialog, dialogZu, meldung, Netz });
+  const Arbeiten = window.ArbeitenModul({ Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON,
+    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln, Molekuel,
+    merkliste: () => Literatur.merkliste(), literaturHolen: (q, o) => Literatur.holen(q, o) });
+  window.__labor = { Z, KI, Netz, Literatur, Arbeiten };     // Zugriff für die Playwright-Tests
 
   // ================================================================ Hell/Dunkel und Breiten
   const systemDunkel = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches;
@@ -2246,6 +2270,7 @@ So antwortest du:
     const e = [
       { titel: "Neue Analyse", art: "Aktion", sprite: "kolben", a: { a: "neues-projekt" } },
       { titel: "Start", art: "Bereich", sprite: "haus", a: { a: "zeige", art: "start" } },
+      { titel: "Projekte", art: "Bereich", sprite: "feder", a: { a: "zeige", art: "arbeiten" } },
       { titel: "Beispiele", art: "Bereich", sprite: "kolben", a: { a: "zeige", art: "beispiele" } },
       { titel: "Lernen", art: "Bereich", sprite: "buch", a: { a: "zeige", art: "lernen" } },
       { titel: "Labore", art: "Bereich", sprite: "reihe", a: { a: "zeige", art: "labore" } },
@@ -2255,6 +2280,10 @@ So antwortest du:
       { titel: "Einstellungen", art: "Bereich", sprite: "zelle", a: { a: "zeige", art: "einstellungen" } },
       { titel: "Hell/Dunkel umschalten", art: "Aktion", sprite: istDunkel() ? "sonne" : "mond", a: { a: "modus" } },
     ];
+    for (const j of Arbeiten.liste()) {
+      e.push({ titel: j.name, sub: j.art, art: "Projekt", sprite: "feder", a: { a: "ar-projekt", jid: j.id } });
+      for (const m of j.dokumente) e.push({ titel: m.titel, sub: j.name, art: "Dokument", sprite: "papier", a: { a: "ar-dok", jid: j.id, did: m.id } });
+    }
     for (const p of Z.projekte) {
       e.push({ titel: p.name, sub: p.beschreibung ? kuerze(p.beschreibung, 60) : "", art: "Analyse", sprite: "schale", a: { a: "projekt", pid: p.id } });
       for (const t of threadsVon(p.id)) e.push({ titel: t.titel, sub: p.name, art: "Auswertung", sprite: "lupe", a: { a: "thread", pid: p.id, tid: t.id } });
