@@ -202,20 +202,28 @@ window.LiteraturModul = function (c) {
     </article>`;
   }
 
+  // Reiter oben wie im Projekt: Suche und Merkliste
+  const reiter = (aktiv) => Deko.bereichReiter([
+    { titel: "Suche", aktiv: aktiv === "suche", a: { a: "zeige", art: "literatur" }, sprite: "lupe" },
+    { titel: `Merkliste${S.merkliste.length ? ` (${S.merkliste.length})` : ""}`, aktiv: aktiv === "merkliste", a: { a: "zeige", art: "merkliste" }, sprite: "papier" },
+  ]);
+
   function ansicht(a) {
     if (a.art === "merkliste") {
-      return `<div class="seite-inhalt">
-        <div class="pfad"><button data-a="zeige" data-art="literatur">Literatur</button><span>›</span><span>Merkliste</span></div>
-        <div class="kopfzeile"><div><h1>Merkliste</h1><p class="leise" style="margin:6px 0 0">${S.merkliste.length} Arbeit${S.merkliste.length === 1 ? "" : "en"}</p></div>
+      return reiter("merkliste") + `<div class="projekt bereich">
+        <div class="p-kopf"><div style="flex:1 1 420px"><p class="vorzeile">Literatur</p><h1>Merkliste</h1>
+          <p class="p-meta">${S.merkliste.length} Arbeit${S.merkliste.length === 1 ? "" : "en"} gemerkt</p></div>
           <div class="aktionen">${S.merkliste.length ? `<button class="knopf" data-a="lt-export">${ICON.bericht} Ausgeben</button>` : ""}</div></div>
+        ${Deko.trenner()}
         ${S.merkliste.length ? `<div class="lt-liste">${S.merkliste.map((t, i) => trefferHtml(t, i, true)).join("")}</div>`
-          : `<p class="leise">Noch nichts gemerkt. In der Suche auf „merken“ tippen.</p>`}</div>`;
+          : `<div class="leer">${Deko.sprite("phage", 3, "wackelt")}<p>Noch nichts gemerkt. In der Suche auf „merken“ tippen.</p></div>`}</div>`;
     }
     const f = S.filter;
-    return `<div class="seite-inhalt">
-      <div class="kopfzeile"><div><h1>Literatur</h1><p class="leise" style="margin:6px 0 0">Sucht in Europe PMC: PubMed, PMC-Volltexte und Preprints (bioRxiv, medRxiv).</p></div>
-        <div class="aktionen"><button class="knopf" data-a="zeige" data-art="merkliste">${ICON.liste} Merkliste${S.merkliste.length ? ` (${S.merkliste.length})` : ""}</button></div></div>
+    return reiter("suche") + `<div class="projekt bereich">
       ${Netz?.kann() ? "" : `<div class="hinweis-band"><p>Die Suche braucht Internet und läuft nur in der installierten App. Im Browser kannst du die Merkliste ansehen, aber nicht suchen.</p></div>`}
+      <div class="p-kopf"><div style="flex:1 1 420px"><p class="vorzeile">Europe PMC</p><h1>Literatur</h1>
+        <p class="p-meta">Sucht in PubMed, PMC-Volltexten und Preprints (bioRxiv, medRxiv).</p></div></div>
+      <section class="modul lt-suchmodul"><div class="modul-inhalt">
       <form class="lt-suche" data-a="lt-suchen">
         <input class="feld" id="lt-feld" name="q" value="${esc(S.suche)}" placeholder="z. B. prime editing off-target OR „Bradford protein assay“" autocomplete="off" aria-label="Suchbegriff">
         <button class="knopf haupt" type="submit" ${S.laeuft ? "disabled" : ""}>${S.laeuft ? "sucht …" : "Suchen"}</button>
@@ -229,7 +237,8 @@ window.LiteraturModul = function (c) {
           <option value="zitiert" ${f.sortierung === "zitiert" ? "selected" : ""}>am häufigsten zitiert</option></select></label>
         <label class="schalter klein"><input type="checkbox" data-a="lt-filter" data-k="nurOA" ${f.nurOA ? "checked" : ""}> nur frei lesbare</label>
         <label class="schalter klein"><input type="checkbox" data-a="lt-filter" data-k="ohnePreprints" ${f.ohnePreprints ? "checked" : ""}> ohne Preprints</label>
-      </div>
+      </div></div></section>
+      ${S.treffer.length || S.gesucht ? Deko.trenner() : ""}
       ${S.arbeit ? `<div class="plan" style="display:flex;gap:10px;align-items:center"><div class="dreh"></div>${esc(S.arbeit)}</div>` : ""}
       ${S.fehler ? `<div class="hinweis-band warnung"><p>${esc(S.fehler)}</p></div>` : ""}
       ${S.laeuft && !S.treffer.length ? `<p class="leise">Suche läuft …</p>` : ""}
@@ -239,10 +248,10 @@ window.LiteraturModul = function (c) {
         ${S.zusammenfassung ? `<div class="box text">${md(S.zusammenfassung.text)}<p class="leise klein">Aus den Abstracts der ersten ${S.zusammenfassung.anzahl} Treffer, ${esc(seit(S.zusammenfassung.zeit))}.</p></div>` : ""}
         <div class="lt-liste">${S.treffer.map((t, i) => trefferHtml(t, i)).join("")}</div>
         ${S.cursor && S.treffer.length < S.gesamt && S.treffer.length < 200 ? `<p style="margin:14px 0"><button class="knopf" data-a="lt-mehr-laden" ${S.laeuft ? "disabled" : ""}>${S.laeuft ? "lädt …" : "25 weitere laden"}</button></p>` : ""}`
-        : S.gesucht && !S.laeuft && !S.fehler ? `<p class="leise">Keine Treffer. Andere Begriffe oder weniger Filter versuchen.</p>` : ""}
-      ${!S.gesucht ? `<div class="box"><b>Wie man sucht</b><p class="klein">Europe PMC versteht Felder und Operatoren:
+        : S.gesucht && !S.laeuft && !S.fehler ? `<div class="leer-klein">${Deko.sprite("phageTraurig", 3)}<p class="leise">Keine Treffer. Andere Begriffe oder weniger Filter versuchen.</p></div>` : ""}
+      ${!S.gesucht ? `<div class="box lt-hilfe">${Deko.sprite("lupe", 3)}<div><b>Wie man sucht</b><p class="klein">Europe PMC versteht Felder und Operatoren:
         <code>AUTH:"Doudna J"</code>, <code>TITLE:crispr</code>, <code>JOURNAL:"Nucleic Acids Res"</code>,
-        <code>METHODS:bradford</code>, Anführungszeichen für Wortgruppen, AND / OR / NOT, <code>*</code> als Platzhalter.</p></div>` : ""}
+        <code>METHODS:bradford</code>, Anführungszeichen für Wortgruppen, AND / OR / NOT, <code>*</code> als Platzhalter.</p></div></div>` : ""}
     </div>`;
   }
 

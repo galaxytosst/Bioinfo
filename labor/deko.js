@@ -168,6 +168,15 @@ window.Deko = (function () {
       "...........", "....kkk....", "...kaaak...", "..kaaaaak..", "..kalalak..", "..kaakaak..", "...kkkkk...", "....klk....", "....klk....",
       "....klk....", "...kkkkk...", "...kkkkk...", "..k.k.k.k..", "..k.k.k.k..",
     ],
+    papier: ["kkkkkk..", "k....kk.", "k.lll.kk", "k......k", "k.llll.k", "k......k", "k.llll.k", "k......k", "k.ll...k", "kkkkkkkk"],
+    // Labor-Rechner
+    pipette: [".......kk", "......kkk", ".....kak.", "....kak..", "...kak...", "..kak....", ".kak.....", ".kk......", "a........"],
+    waage: ["....k....", "kkkkkkkkk", "k...k...k", "k...k...k", "kk..k..kk", "aa..k..CC", "....k....", "...kkk..."],
+    reihe: ["k.kk.kk.kk.k", "k.kk.kk.kk.k", "kakk.kk.kk.k", "kakkakk.kk.k", "kakkakkakk.k", "kakkakkakkak", ".k..k..k..k."],
+    buerette: ["...k.....", "...k.....", "...kk....", "...k.....", "...a.....", "..kkk....", "..k.k....", ".kaaak...", "kaaaaak..", "kkkkkkk.."],
+    phstreifen: ["kkk", "kTk", "kak", "kGk", "kAk", "kCk", "kkk", "k.k", "kkk"],
+    kuevette: ["...kkk...", "...k.k...", "...k.k...", "aaakCkaaa", "...kCk...", "...kCk...", "...kkk..."],
+    zentrifuge: ["...kkk...", "..k...k..", ".k.a.a.k.", "k...k...k", "k..kkk..k", "k...k...k", ".k.a.a.k.", "..k...k..", "...kkk..."],
     mikroskop: [
       "....kk.....", "....kk.....", "...kaak....", "...kaak....", "...kkkk.k..", "....kk..k..", "....kk...k.", "..kkkkkk.k.", "........k..", "...kkk.kk..", "..kkkkkkkk.",
     ],
@@ -339,6 +348,7 @@ window.Deko = (function () {
       if (farbe[b]) rects += `<rect x="${i}" y="0" width="1" height="1" fill="${farbe[b]}"/>`;
     }
     el.hidden = false;
+    trennerMerken(r.seq, r.name.split(" ")[0]);
     const titel = `${r.name.split(" ")[0] || "Erste Sequenz"}: ${r.seq.length.toLocaleString("de-DE")} Basen` + (r.seq.length > n ? `, jede ${(r.seq.length / n).toFixed(1).replace(".", ",")}. Base gezeigt` : "");
     el.innerHTML = `<svg viewBox="0 0 ${n} 1" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg><span class="seq-band-text">${titel.replace(/[<>&]/g, "")}</span>`;
     el.title = titel;
@@ -410,6 +420,42 @@ window.Deko = (function () {
     feld.focus();
   }
 
+  // ------------------------------------------------------------ Pixel-DNA als Trenner (6 Zellen hoch, Sprossen nach echter Sequenz)
+  // Quelle: zuletzt gezeigte Projektsequenz (auch über Neustarts gemerkt), sonst der Anfang der codierenden HBB-Sequenz.
+  const HBB = "ATGGTGCATCTGACTCCTGAGGAGAAGTCTGCCGTTACTGCCCTGTGGGGCAAGGTGAACGTGGATGAAGTTGGTGGTGAGGCCCTGGGCAGGCTGCTGGTGGTCTACCCTTGGACCCAGAGGTTCTTTGAGTCCTTTGGGGATCTGTCCACTCCTGATGCTGTTATGGGCAACCCTAAGGTGAAGGCTCATGGCAAGAAAGTGCTCGGTGCCTTTAGTGATGGCCTGGCTCACCTGGACAACCTCAAGGGCACCTTTGCCACACTGAGTGAGCTGCACTGTGACAAGCTGCACGTGGATCCTGAGAACTTCAGG";
+  let trennSeq = null, trennName = "";
+  try { trennSeq = localStorage.getItem("biolabor-trenner-seq"); trennName = localStorage.getItem("biolabor-trenner-name") || ""; } catch (_) { /* egal */ }
+  function trennerMerken(seq, name) {
+    if (seq.slice(0, 800) === trennSeq) return;
+    trennSeq = seq.slice(0, 800); trennName = name || "";
+    try { localStorage.setItem("biolabor-trenner-seq", trennSeq); localStorage.setItem("biolabor-trenner-name", trennName); } catch (_) { /* egal */ }
+    document.querySelectorAll(".dna-trenner").forEach((el) => { el.innerHTML = trennerSvg(); el.title = trennerTitel(); });
+  }
+  const trennerTitel = () => trennSeq ? `Sprossen aus ${trennName || "der Projektsequenz"}` : "Sprossen aus dem Anfang des HBB-Gens";
+  function trennerSvg() {
+    const seq = (trennSeq || HBB).replace(/[^ACGTU]/g, ""), B = 720, P = 34, F = { A: "var(--a)", C: "var(--c)", G: "var(--g)", T: "var(--t)", U: "var(--t)" };
+    let r = "", k = 0;
+    for (let x = 0; x < B; x++) {
+      const ph = (x / P) * 2 * Math.PI, y1 = Math.round(2.5 + 2.5 * Math.sin(ph)), y2 = 5 - y1, vorne1 = Math.cos(ph) >= 0;
+      if (x % 2 === 0 && Math.abs(y1 - y2) >= 2) {                 // Sprosse: eine Base je Spalte, Farbe aus der Sequenz
+        const b = seq[k++ % seq.length];
+        for (let y = Math.min(y1, y2) + 1; y < Math.max(y1, y2); y++) r += `<rect x="${x}" y="${y}" width="1" height="1" fill="${F[b]}"/>`;
+      }
+      r += `<rect x="${x}" y="${y1}" width="1" height="1" fill="var(--ink)" opacity="${vorne1 ? 0.7 : 0.2}"/>`;
+      if (y2 !== y1) r += `<rect x="${x}" y="${y2}" width="1" height="1" fill="var(--ink)" opacity="${vorne1 ? 0.2 : 0.7}"/>`;
+    }
+    return `<svg viewBox="0 0 ${B} 6" preserveAspectRatio="xMinYMid slice" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+  }
+  const trenner = () => `<div class="dna-trenner" role="separator" title="${trennerTitel()}">${trennerSvg()}</div>`;
+
+  // ------------------------------------------------------------ Reiterleiste für Bereiche (Labore, Literatur) im Stil der Projekte
+  // reiter: [{ titel, aktiv, a: {a, ...}, sprite }], rechts: ein Eintrag wie der KI-Koordinator
+  function bereichReiter(reiter, rechts) {
+    const attr = (a) => Object.entries(a).map(([k, v]) => ` data-${k}="${String(v).replace(/[&<>"]/g, "")}"`).join("");
+    const knopf = (r, extra = "") => `<button role="tab" class="reiter-knopf ${extra}" aria-selected="${!!r.aktiv}"${attr(r.a)}>${r.sprite ? sprite(r.sprite, 2) : ""}<span class="r-titel">${String(r.titel).replace(/[&<>]/g, "")}</span></button>`;
+    return `<div class="reiterleiste bereich-reiter"><div class="reiter" role="tablist">${reiter.map((r) => knopf(r)).join("")}</div>${rechts ? knopf(rechts, "koord-knopf") : ""}</div>`;
+  }
+
   // beim Laden: Favicon und Pixelbild für das Hineinziehen
   favicon();
   document.documentElement.style.setProperty("--pix-schale", `url("${spriteUrl("schale")}")`);
@@ -417,6 +463,8 @@ window.Deko = (function () {
   return {
     reiterStrich: (leiste) => { reiterStrich(leiste); statusWechsel(leiste, true); },
     statusWechsel,
+    trenner,
+    bereichReiter,
     zaehle,
     erfolg,
     sequenzBand,

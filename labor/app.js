@@ -965,8 +965,8 @@ So antwortest du:
           <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${Deko.sprite("haus", 2, "nav-pix")} Start</button>
           <button class="nav ${a.art === "beispiele" ? "an" : ""}" data-a="zeige" data-art="beispiele">${Deko.sprite("kolben", 2, "nav-pix")} Beispiele</button>
           <button class="nav ${Lernen.istLernen(a) ? "an" : ""}" data-a="zeige" data-art="lernen">${Deko.sprite("buch", 2, "nav-pix")} Lernen</button>
-          <button class="nav ${Labore.istLabore(a) ? "an" : ""}" data-a="zeige" data-art="labore">${Deko.sprite("kolben", 2, "nav-pix")} Labore</button>
-          <button class="nav ${Literatur.istLiteratur(a) ? "an" : ""}" data-a="zeige" data-art="literatur">${Deko.sprite("buch", 2, "nav-pix")} Literatur</button>
+          <button class="nav ${Labore.istLabore(a) ? "an" : ""}" data-a="zeige" data-art="labore">${Deko.sprite("reihe", 2, "nav-pix")} Labore</button>
+          <button class="nav ${Literatur.istLiteratur(a) ? "an" : ""}" data-a="zeige" data-art="literatur">${Deko.sprite("papier", 2, "nav-pix")} Literatur</button>
         </nav>
       </div>
       <div class="seite-liste">
@@ -1013,8 +1013,8 @@ So antwortest du:
     const menue = `<button class="knopf menue-knopf" data-a="menue" aria-label="Menü">${ICON.menue}</button>`;
     if (["projekt", "thread", "koordinator"].includes(a.art) && a.pid) return renderProjektRahmen(a);
     if (Lernen.istLernen(a)) { haupt.innerHTML = menue + Lernen.ansicht(a); Lernen.nach(a); return; }
-    if (Labore.istLabore(a)) { haupt.innerHTML = menue + Labore.ansicht(a); Labore.nach(a); Diagramme.zeichneAlle(haupt); return; }
-    if (Literatur.istLiteratur(a)) { haupt.innerHTML = menue + Literatur.ansicht(a); Literatur.nach(a); return; }
+    if (Labore.istLabore(a)) { haupt.innerHTML = menue + Labore.ansicht(a); Labore.nach(a); Diagramme.zeichneAlle(haupt); Deko.reiterStrich($(".reiterleiste", haupt)); auftritt(haupt.lastElementChild); return; }
+    if (Literatur.istLiteratur(a)) { haupt.innerHTML = menue + Literatur.ansicht(a); Literatur.nach(a); Deko.reiterStrich($(".reiterleiste", haupt)); auftritt(haupt.lastElementChild); return; }
     let html = "";
     if (a.art === "beispiele") html = ansichtBeispiele();
     else if (a.art === "einstellungen") html = ansichtEinstellungen();
@@ -1117,6 +1117,7 @@ So antwortest du:
           <p>${esc(p.beschreibung || "Eigenes Projekt")}</p>
           <div class="fuss">${ts.length ? `<span class="marke">${ts.length} Analysen</span>` : ""}<span class="marke">${esc(seit(p.geaendert))}</span></div></button>`;
       }).join("")}</div>` : ""}
+      ${Deko.trenner()}
       <h2 class="abschnitt">So funktioniert es</h2>
       <div class="schritte">
         <div class="schritt"><div class="nr">01 ${Deko.sprite("schale", 2, "ecke")}</div><b>Daten hinzufügen</b><span class="leise">FASTA- oder GenBank-Dateien hineinziehen, Sequenzen einfügen oder NCBI-Nummern eintippen.</span></div>
@@ -1222,6 +1223,7 @@ So antwortest du:
           <button class="knopf still gefahr" data-a="projekt-loeschen" data-pid="${esc(pid)}" aria-label="Projekt löschen">${ICON.muell}</button>
         </div></div>
       ${p.beschreibung ? `<p class="leise" style="max-width:75ch;margin:12px 0 0">${esc(kuerze(p.beschreibung, 420))}</p>` : ""}
+      ${Deko.trenner()}
       <div class="module" id="module">${reihe.join("")}</div></div>`;
   }
 

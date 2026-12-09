@@ -624,6 +624,13 @@ window.LaboreModul = function (c) {
   // ==================================================================
   // Darstellung
   // ==================================================================
+  const RECHNER_PIX = { verduennung: "pipette", molaritaet: "waage", einwaage: "waage", prozent: "kolben", reihe: "reihe",
+    titration: "buerette", ph: "phstreifen", photometer: "kuevette", zentrifuge: "zentrifuge", pcr: "helix" };
+  // Reiter oben wie im Projekt: Übersicht, je Praktikum ein Reiter, rechts die Rechner
+  const reiter = (aktiv) => Deko.bereichReiter([
+    { titel: "Übersicht", aktiv: aktiv === "uebersicht", a: { a: "zeige", art: "labore" }, sprite: "haus" },
+    ...[...S.labore].sort((a, b) => a.name.localeCompare(b.name, "de")).map((l) => ({ titel: l.name, aktiv: aktiv === l.id, a: { a: "lb-labor", lid: l.id } })),
+  ], { titel: "Rechner", aktiv: aktiv === "rechner", a: { a: "zeige", art: "rechner" }, sprite: "waage" });
   const pfadLeiste = (...teile) => `<div class="pfad">${teile.map((t, i) => (i ? "<span>›</span>" : "") + t).join("")}</div>`;
   const arbeitBand = () => (S.arbeit ? `<div class="plan" style="display:flex;gap:10px;align-items:center"><div class="dreh"></div>${esc(S.arbeit.text)}</div>` : "");
   const modul = (id, titel, inhalt, extra = "", breite = 6) => `<section class="modul" style="grid-column:span ${breite}" data-modul="lb-${id}" aria-label="${esc(titel)}">
@@ -653,10 +660,10 @@ window.LaboreModul = function (c) {
         data-a="lb-rf" data-id="${R.id}" data-k="${k}" value="${esc(st.werte[k] ?? "")}">${sel}</span></label>`;
     };
     return `<details class="rechner" ${st.offen ? "open" : ""} data-a="lb-rechner" data-id="${R.id}">
-      <summary><b>${esc(R.titel)}</b></summary>
-      <p class="leise klein">${esc(R.hinweis)}</p>
-      <div class="rechner-felder">${R.felder.map(feld).join("")}</div>
-      <div class="rechner-aus" id="rk-${R.id}">${rechnerAusHtml(R)}</div></details>`;
+      <summary><span class="t-icon">${Deko.sprite(RECHNER_PIX[R.id] || "kolben", 2)}</span><span class="rechner-name"><b>${esc(R.titel)}</b>
+        <span class="leise klein">${esc(R.hinweis)}</span></span><span class="pfeil">${ICON.pfeil}</span></summary>
+      <div class="rechner-koerper"><div class="rechner-felder">${R.felder.map(feld).join("")}</div>
+      <div class="rechner-aus" id="rk-${R.id}">${rechnerAusHtml(R)}</div></div></details>`;
   }
 
   function rechnerAusHtml(R) {
@@ -680,52 +687,63 @@ window.LaboreModul = function (c) {
     const ls = [...S.labore].sort((a, b) => a.name.localeCompare(b.name, "de"));
     const versuche = ls.reduce((s, l) => s + l.versuche.length, 0);
     const fertig = ls.reduce((s, l) => s + l.versuche.filter((v) => v.erledigt).length, 0);
-    return `<div class="seite-inhalt">
-      <div class="kopfzeile"><div><h1>Labore</h1><p class="leise" style="margin:6px 0 0">${ls.length
-        ? `${ls.length} Praktika · ${versuche} Versuche · ${fertig} als fertig markiert`
-        : "Praktikumsskripte zusammenfassen, rechnen und Messreihen auswerten."}</p></div>
-        <div class="aktionen"><button class="knopf" data-a="lb-neu">${ICON.plus} Praktikum</button>
-          <button class="knopf" data-a="zeige" data-art="rechner">${ICON.regler} Rechner</button></div></div>
+    const karte = (l) => {
+      const n = l.versuche.length, f = l.versuche.filter((v) => v.erledigt).length, pdf = l.versuche.reduce((s, v) => s + v.skripte.length, 0);
+      return `<button class="t-karte" data-a="lb-labor" data-lid="${esc(l.id)}">
+        <div class="oben"><div class="t-icon">${Deko.sprite("kolben", 2)}</div><div><h3>${esc(l.name)}</h3>
+          <div class="t-status">${n && f === n ? '<i class="punkt fertig"></i>alle Versuche fertig' : `${f} von ${n} fertig`}</div></div></div>
+        <div class="zahlen"><div><b>${n}</b><span>Versuche</span></div><div><b>${f}</b><span>fertig</span></div><div><b>${pdf}</b><span>PDFs</span></div></div></button>`;
+    };
+    return reiter("uebersicht") + `<div class="projekt bereich">
       ${Ablage.modus === "desktop" ? "" : `<div class="hinweis-band"><p>Hier im Browser bleibt nichts gespeichert. In der installierten App liegen Praktika und Skripte in Dokumente/BioLabor/labore. Die Rechner funktionieren trotzdem.</p></div>`}
-      ${arbeitBand()}${ablegeZone(null, null)}
-      ${ls.length ? `<h2 class="abschnitt">Deine Praktika</h2><div class="karten">${ls.map((l) => {
-        const n = l.versuche.length, f = l.versuche.filter((v) => v.erledigt).length;
-        return `<button class="karte" data-a="lb-labor" data-lid="${esc(l.id)}"><h3>${esc(l.name)}</h3>
-          <div class="fuss"><span class="marke">${n} Versuch${n === 1 ? "" : "e"}</span>${f ? `<span class="marke">${f} fertig</span>` : ""}
-          <span class="marke">${l.versuche.reduce((s, v) => s + v.skripte.length, 0)} PDFs</span></div></button>`;
-      }).join("")}</div>` : ""}
-      <h2 class="abschnitt">Rechner</h2>
-      <p class="leise">Verdünnungen, Einwaagen, Titration, pH, Photometrie, Zentrifuge und PCR-Ansatz. Alles rechnet sofort, ohne Internet.</p>
-      <div class="rechner-liste">${RECHNER.slice(0, 4).map(rechnerKarte).join("")}</div>
-      <p class="leise klein"><button class="knopf still mini" data-a="zeige" data-art="rechner">Alle Rechner öffnen</button></p></div>`;
+      <div class="p-kopf"><div style="flex:1 1 420px"><p class="vorzeile">Praktikum und Laborarbeit</p><h1>Labore</h1>
+          <p class="p-meta">${ls.length ? `${ls.length} Praktik${ls.length === 1 ? "um" : "a"} · ${versuche} Versuche · ${fertig} fertig` : "Praktikumsskripte zusammenfassen, rechnen und Messreihen auswerten."}</p></div>
+        <div class="aktionen"><button class="knopf" data-a="lb-neu">${ICON.plus} Praktikum</button></div></div>
+      ${arbeitBand()}
+      <div class="module">
+        ${modul("praktika", "Praktika", ls.length ? `<div class="thread-raster">${ls.map(karte).join("")}</div>`
+          : `<div class="leer-klein">${Deko.sprite("phage", 2, "wackelt")}<p class="leise">Noch keine Praktika. Zieh ein Skript hinein oder lege eins mit „Praktikum“ an.</p></div>`,
+          `<button class="knopf mini" data-a="lb-neu">${ICON.plus} Praktikum</button>`, 4)}
+        ${modul("ablegen", "Skript ablegen", ablegeZone(null, null), "", 2)}
+      </div>
+      ${Deko.trenner()}
+      <div class="bereich-kopf"><div><h2 class="abschnitt" style="margin:0">Rechner</h2>
+        <p class="leise klein" style="margin:4px 0 0">Verdünnungen, Einwaagen, Titration, pH, Photometrie, Zentrifuge und PCR-Ansatz. Alles rechnet sofort, ohne Internet.</p></div>
+        <button class="knopf mini" data-a="zeige" data-art="rechner">Alle Rechner</button></div>
+      <div class="rechner-liste">${RECHNER.slice(0, 6).map(rechnerKarte).join("")}</div></div>`;
   }
 
   function ansichtRechner() {
-    return `<div class="seite-inhalt">
-      ${pfadLeiste(`<button data-a="zeige" data-art="labore">Labore</button>`, `<span>Rechner</span>`)}
-      <div class="kopfzeile"><div><h1>Rechner</h1><p class="leise" style="margin:6px 0 0">Zehn Rechner für die Laborarbeit. Die Ergebnisse stehen direkt unter den Feldern, mit Rechenweg.</p></div></div>
+    return reiter("rechner") + `<div class="projekt bereich">
+      <div class="p-kopf"><div style="flex:1 1 420px"><p class="vorzeile">Labore</p><h1>Rechner</h1>
+        <p class="p-meta">Zehn Rechner für die Laborarbeit. Ein Klick öffnet den Rechner; das Ergebnis steht neben den Feldern, mit Rechenweg.</p></div></div>
+      ${Deko.trenner()}
       <div class="rechner-liste">${RECHNER.map(rechnerKarte).join("")}</div>
       <p class="leise klein">Alle Rechner gelten für wässrige Lösungen bei 25 °C und setzen ideale Verhältnisse voraus (Aktivitätskoeffizienten gleich 1).</p></div>`;
   }
 
   function ansichtLabor(lid) {
     const l = labor(lid);
-    if (!l) return `<div class="seite-inhalt"><p class="leise">Dieses Praktikum gibt es nicht mehr.</p></div>`;
+    if (!l) return reiter("") + `<div class="projekt bereich"><div class="leer">${Deko.sprite("phageTraurig", 3)}<p>Dieses Praktikum gibt es nicht mehr.</p></div></div>`;
     const vs = sortiert(l);
-    return `<div class="seite-inhalt">
-      ${pfadLeiste(`<button data-a="zeige" data-art="labore">Labore</button>`, `<span>${esc(l.name)}</span>`)}
+    return reiter(l.id) + `<div class="projekt bereich">
       <div class="p-kopf"><div style="flex:1 1 320px"><h1 contenteditable="true" spellcheck="false" data-a="lb-name" data-lid="${esc(l.id)}" title="Zum Umbenennen klicken">${esc(l.name)}</h1>
           <p class="p-meta">${vs.length} Versuch${vs.length === 1 ? "" : "e"}</p></div>
         <div class="aktionen"><button class="knopf" data-a="lb-versuch-neu" data-lid="${esc(l.id)}">${ICON.plus} Versuch</button>
           ${Ablage.modus === "desktop" ? `<button class="knopf" data-a="lb-ordner" data-lid="${esc(l.id)}">${ICON.ordner} Ordner</button>` : ""}
           <button class="knopf still gefahr" data-a="lb-labor-loeschen" data-lid="${esc(l.id)}" aria-label="Praktikum löschen">${ICON.muell}</button></div></div>
       ${arbeitBand()}
-      <div class="vl-liste">${vs.map((v) => `<div class="vl-zeile">
-          <button class="vl-titel" data-a="lb-versuch" data-lid="${esc(l.id)}" data-vid="${esc(v.id)}"><span class="nr">${v.nr ?? "–"}</span><span><b>${esc(v.titel)}</b>
-            <span class="leise klein">${v.skripte.length} PDF${v.skripte.length === 1 ? "" : "s"}${v.zusammenfassung ? " · zusammengefasst" : ""}${(v.mess?.roh || "").trim() ? " · Messdaten" : ""}</span></span></button>
-          <div class="vl-stand"><label class="schalter klein"><input type="checkbox" data-a="lb-fertig" data-lid="${esc(l.id)}" data-vid="${esc(v.id)}" ${v.erledigt ? "checked" : ""}> fertig</label></div></div>`).join("")
-        || `<p class="leise">Noch keine Versuche. Zieh ein Skript hinein oder lege einen Versuch an.</p>`}</div>
-      <h2 class="abschnitt">Skript ablegen</h2>${ablegeZone(l, null)}</div>`;
+      <div class="module">
+        ${modul("versuche", "Versuche", vs.length ? `<div class="thread-raster">${vs.map((v) => `<div class="t-karte vs-karte ${v.erledigt ? "erledigt" : ""}">
+          <button class="vs-oeffnen" data-a="lb-versuch" data-lid="${esc(l.id)}" data-vid="${esc(v.id)}" aria-label="${esc(v.titel)} öffnen"></button>
+          <div class="oben"><div class="t-icon vs-nr">${v.nr ?? "–"}</div><div><h3>${esc(v.titel)}</h3>
+            <div class="t-status">${v.erledigt ? '<i class="punkt fertig"></i>fertig' : "offen"}</div></div></div>
+          <div class="vs-fuss"><span class="leise klein">${v.skripte.length} PDF${v.skripte.length === 1 ? "" : "s"}${v.zusammenfassung ? " · zusammengefasst" : ""}${(v.mess?.roh || "").trim() ? " · Messdaten" : ""}</span>
+            <label class="schalter klein"><input type="checkbox" data-a="lb-fertig" data-lid="${esc(l.id)}" data-vid="${esc(v.id)}" ${v.erledigt ? "checked" : ""}> fertig</label></div></div>`).join("")}</div>`
+          : `<div class="leer-klein">${Deko.sprite("phage", 2, "wackelt")}<p class="leise">Noch keine Versuche. Zieh ein Skript hinein oder lege einen Versuch an.</p></div>`,
+          `<button class="knopf mini" data-a="lb-versuch-neu" data-lid="${esc(l.id)}">${ICON.plus} Versuch</button>`, 4)}
+        ${modul("ablegen", "Skript ablegen", ablegeZone(l, null), "", 2)}
+      </div></div>`;
   }
 
   function messDiagramm(v, A) {
@@ -801,7 +819,7 @@ window.LaboreModul = function (c) {
 
   function ansichtVersuch(lid, vid) {
     const l = labor(lid), v = versuch(l, vid);
-    if (!v) return `<div class="seite-inhalt"><p class="leise">Diesen Versuch gibt es nicht mehr.</p></div>`;
+    if (!v) return reiter(lid) + `<div class="projekt bereich"><div class="leer">${Deko.sprite("phageTraurig", 3)}<p>Diesen Versuch gibt es nicht mehr.</p></div></div>`;
     const m = v.mess || {};
     const A = auswerten(v);
     const skripte = v.skripte.map((s) => `<div class="datei"><div class="datei-icon" style="color:var(--akzent)">${ICON.datei}</div>
@@ -810,14 +828,15 @@ window.LaboreModul = function (c) {
         <span class="aktionen">${Ablage.modus === "desktop" ? `<button class="knopf still mini" data-a="lb-skript-oeffnen" data-lid="${esc(l.id)}" data-name="${esc(s.name)}" aria-label="PDF öffnen" title="PDF öffnen">${ICON.hoch.replace("<svg", '<svg style="transform:rotate(45deg)"')}</button>` : ""}
         <button class="knopf still mini" data-a="lb-skript-loeschen" data-lid="${esc(l.id)}" data-vid="${esc(v.id)}" data-name="${esc(s.name)}" aria-label="Skript entfernen">${ICON.zu}</button></span></div>`).join("");
     const chat = v.chat || [];
-    return `<div class="seite-inhalt vl-ansicht">
+    return reiter(l.id) + `<div class="projekt bereich vl-ansicht">
       ${pfadLeiste(`<button data-a="zeige" data-art="labore">Labore</button>`, `<button data-a="lb-labor" data-lid="${esc(l.id)}">${esc(l.name)}</button>`, `<span>${esc(kuerze(v.titel, 40))}</span>`)}
       <div class="p-kopf"><div style="flex:1 1 360px"><h1 contenteditable="true" spellcheck="false" data-a="lb-vtitel" data-lid="${esc(l.id)}" data-vid="${esc(v.id)}" title="Zum Umbenennen klicken">${esc(v.titel)}</h1>
           <p class="p-meta">${v.nr != null ? `Versuch ${v.nr} · ` : ""}${esc(l.name)}</p></div>
         <div class="aktionen"><label class="schalter klein"><input type="checkbox" data-a="lb-fertig" data-lid="${esc(l.id)}" data-vid="${esc(v.id)}" ${v.erledigt ? "checked" : ""}> fertig</label>
           <button class="knopf still gefahr" data-a="lb-versuch-loeschen" data-lid="${esc(l.id)}" data-vid="${esc(v.id)}" aria-label="Versuch löschen">${ICON.muell}</button></div></div>
       ${arbeitBand()}
-      <div class="module" style="margin-top:14px">
+      ${Deko.trenner()}
+      <div class="module" style="margin-top:0">
         ${modul("skript", "Skript", (skripte ? `<div class="datei-liste">${skripte}</div>` : "")
           + ablegeZone(l, v).replace('class="datenzone laborzone"', 'class="datenzone laborzone klein"'), "", 3)}
         ${modul("zusammenfassung", "Zusammenfassung", v.zusammenfassung
