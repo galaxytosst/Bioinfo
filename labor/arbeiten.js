@@ -741,7 +741,7 @@ window.ArbeitenModul = function (c) {
     stil.textContent = "";
     const T = A4.h + A4.luecke, nutz = A4.h - A4.oben - A4.unten;
     const anfang = (k) => k * T + A4.oben, ende = (k) => k * T + A4.h - A4.unten;
-    const regeln = [];
+    const regeln = [], neueSeite = [];
     let schub = 0, erzwingen = false, letzt = 0, vorher = null;
     const gehen = (eltern, pfad) => {
       [...eltern.children].forEach((el, i) => {
@@ -762,6 +762,7 @@ window.ArbeitenModul = function (c) {
           const mt = parseFloat(cs.marginTop) || 0;
           const mbVor = vorher && vorher.parentElement === el.parentElement ? parseFloat(getComputedStyle(vorher).marginBottom) || 0 : 0;
           regeln.push(`${sel}{margin-top:${(Math.max(mt, mbVor) + dy).toFixed(1)}px!important}`);
+          neueSeite.push(el);
           schub += dy;
         }
         erzwingen = el.classList.contains("ar-umbruch");
@@ -770,6 +771,7 @@ window.ArbeitenModul = function (c) {
       });
     };
     gehen(ed, "#ar-seite");
+    S.neueSeite = neueSeite;
     const seiten = Math.max(1, Math.floor(Math.max(0, letzt - 1) / T) + 1 + (erzwingen ? 1 : 0));
     regeln.push(`#ar-seite.a4{min-height:${seiten * T - A4.luecke}px}`);
     stil.textContent = regeln.join("\n");
@@ -1456,7 +1458,9 @@ window.ArbeitenModul = function (c) {
   }
   function exportHtml(p, d, fuerWord = false) {
     const ed = $("#ar-seite");
+    if (ed) { seitenUmbrechen(ed); (S.neueSeite || []).forEach((el) => el.setAttribute("data-ns", "")); }
     const kopie = (ed || html2dom(d.html || "")).cloneNode(true);
+    if (ed) ed.querySelectorAll("[data-ns]").forEach((el) => el.removeAttribute("data-ns"));
     kopie.querySelectorAll(".ar-tab-griff").forEach((x) => x.remove());
     kopie.querySelectorAll(".ar-diagramm").forEach((f) => { const g = DokDiagramm.lesen(f), alt = f.querySelector("svg"); if (g && alt) alt.outerHTML = DokDiagramm.svg(g); });
     const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "");
@@ -1464,7 +1468,11 @@ window.ArbeitenModul = function (c) {
       html{background:#fff}
       body{margin:0 auto;padding:2.5cm 2cm 2cm 2.5cm;max-width:21cm;width:auto;min-height:0;border:0;box-shadow:none;background:#fff;color:#1b1b1d;font:16px/1.65 "Source Serif 4",Georgia,"Times New Roman",serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       @media print{body{padding:0;max-width:none}h1,h2,h3{break-after:avoid}figure,.ar-formel-block,tr,.ar-diagramm{break-inside:avoid}.ar-umbruch{border:0!important;height:0;margin:0;break-after:page;page-break-after:always}.ar-umbruch::after{display:none}}
-      .ar-umbruch{break-after:page;page-break-after:always}.ar-tab-griff{display:none}`;
+      .ar-umbruch{break-after:page;page-break-after:always}.ar-tab-griff{display:none}
+      /* Seitenumbrüche genau wie in der A4-Ansicht des Editors: dort beginnt ein Block auf einer neuen Seite (data-ns), sonst wird kein Block geteilt */
+      [data-ns]{break-before:page;page-break-before:always;margin-top:0!important}
+      p,li,h1,h2,h3,blockquote,figure,table,tr,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tabelle{break-inside:avoid;page-break-inside:avoid}
+      .ar-umbruch + *{margin-top:0!important}`;
     const stil = (fuerWord ? `body{font-family:"Times New Roman",serif;font-size:12pt;line-height:1.5}h1{font-size:18pt}h2{font-size:14pt}h3{font-size:12pt}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}` : "")
       + dokCss() + "\n" + seite;
     const schrift = fuerWord ? "" : '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">';
@@ -1515,7 +1523,7 @@ window.ArbeitenModul = function (c) {
       const profil = Ablage.abs(".cache/pdf-profil");
       await fs.mkdir(profil, { recursive: true }).catch(() => {});
       const r = await Netz.lauf(win ? exe.replace(/\//g, "\\") : exe, ["--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-        `--user-data-dir=${Ablage.nativ(profil)}`, "--no-pdf-header-footer", "--print-to-pdf-no-header", `--print-to-pdf=${Ablage.nativ(pdf)}`, url], 90000);
+        `--user-data-dir=${Ablage.nativ(profil)}`, "--no-pdf-header-footer", "--print-to-pdf-no-header", "--virtual-time-budget=8000", "--run-all-compositor-stages-before-draw", `--print-to-pdf=${Ablage.nativ(pdf)}`, url], 90000);
       if (!(await fs.exists(pdf))) throw new Error((r.fehler || "Der Browser hat keine PDF geschrieben.").trim().slice(0, 300));
       dialogZu(null);
       meldung(`PDF gespeichert: Dokumente/BioLabor/arbeiten/${p.ordner}/ausgabe/${name}.pdf`);
