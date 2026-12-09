@@ -938,6 +938,45 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .ar-molekuel:hover{background:#fcefe9}
 .ar-molekuel svg{max-width:100%;height:auto}
 .ar-molekuel figcaption{font:13.5px/1.4 var(--serif);color:#46464a;margin-top:4px}
+
+/* Editor: Menüband (Start/Einfügen/Ansicht), Bilder, Verschieben, Maskottchen-Knopf */
+.ar-menue{position:sticky;top:var(--rh);z-index:8;background:var(--bg);border-bottom:1px solid var(--linie)}
+.ar-menue .ar-werkzeuge{position:static;border-bottom:0;padding:4px 12px 8px}
+.ar-band-reiter{display:flex;align-items:center;gap:2px;padding:4px 12px 0;border-bottom:1px solid var(--linie)}
+.ar-band-reiter [data-band]{border:0;background:none;color:var(--leise);font:600 13px var(--sans);padding:7px 12px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.ar-band-reiter [data-band][aria-selected=true]{color:var(--ink);border-bottom-color:var(--akzent)}
+.ar-band-reiter .ar-rechts{padding-bottom:4px}
+.ar-gruppe{display:flex;flex-wrap:wrap;align-items:center;gap:3px;width:100%}
+.ar-gruppe[hidden]{display:none}
+.ar-schrift{width:auto;max-width:170px;padding:5px 8px;font-size:13.5px}
+.ar-klein{width:auto;padding:5px 6px;font-size:13px}
+.ar-wz-durch{text-decoration:line-through}
+.ar-farbe{position:relative;display:inline-flex;align-items:center;justify-content:center}
+.ar-farbe input{position:absolute;left:0;top:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.ar-marker{background:#fff176;color:#1b1b1d;padding:0 3px;border-radius:2px}
+.ar-zoom{display:inline-flex;align-items:center;gap:6px}
+.ar-zeichen{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px;margin:8px 0}
+.ar-zeichen .ar-wz{font:500 17px var(--serif);height:38px}
+.ar-dialog-seitlich{position:fixed;right:24px;top:90px;width:min(380px,92vw)}
+::highlight(ar-such){background-color:rgba(255,213,0,.45)}
+.ar-seite a{color:#1d5fbf;text-decoration:underline}
+.ar-bild{margin:1em auto;text-align:center;cursor:grab}
+.ar-bild img{max-width:100%;height:auto;display:block;margin:0 auto;border-radius:2px}
+.ar-bild figcaption{font:13.5px/1.4 var(--serif);color:#46464a;margin-top:6px;outline:none;cursor:text}
+.ar-formel,.ar-formel-block,.ar-molekuel{cursor:grab}
+.ar-zieht{opacity:.35}
+.ar-ablage-linie{height:3px;background:var(--akzent);border-radius:2px;margin:2px 0;pointer-events:none}
+.ar-umbruch{height:0;border-top:2px dashed #c9c7c2;margin:1.4em 0;position:relative}
+.ar-umbruch::after{content:"Seitenumbruch";position:absolute;left:50%;top:-.75em;transform:translateX(-50%);background:var(--papier);padding:0 8px;font:12px var(--sans);color:#8a8a8e}
+.ar-ivz{margin:0 0 1.5em;padding:.4em 0 .6em;border-bottom:1px solid #d8d6d1}
+.ar-ivz h2{margin-top:0}
+.ar-ivz-liste{padding-left:1.4em;margin:0}.ar-ivz-liste li{cursor:pointer;margin:.15em 0}.ar-ivz-liste li:hover{color:#b13d14}
+.ar-ivz-liste li.unter{margin-left:1.4em;list-style:circle}
+@media print{.ar-umbruch{border:0;break-after:page}.ar-umbruch::after{display:none}}
+.ki-knopf-schwebend.maskottchen{align-items:center;gap:8px;padding:8px 16px 8px 10px;border-radius:999px;border:1px solid var(--linie);background:var(--bg);color:var(--ink);
+  font:600 14px var(--sans);cursor:pointer;box-shadow:var(--schatten);transition:transform .15s}
+.ki-knopf-schwebend.maskottchen:hover{transform:translateY(-2px);border-color:var(--akzent)}
+.ki-knopf-schwebend.maskottchen svg{flex:none}
 </style>
 <link rel="stylesheet" href="vendor/temml/Temml-Local.css">
 </head>

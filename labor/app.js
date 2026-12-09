@@ -1418,7 +1418,7 @@ So antwortest du:
             <form class="eingabe" data-a="t-chat"><textarea rows="1" id="t-eingabe" placeholder="Frage zu diesem Ergebnis …" aria-label="Frage an die KI"></textarea>
             <button class="knopf haupt" type="submit" aria-label="Senden">${ICON.senden}</button></form>` : ""}</div>
         </aside>
-        <button class="knopf haupt ki-knopf-schwebend" data-a="ki-auf">${ICON.ki} KI</button></div>`;
+        <button class="ki-knopf-schwebend maskottchen" data-a="ki-auf" title="Die KI fragen">${Deko.sprite("phage", 3, "wackelt")}<span>Frag mich!</span></button></div>`;
       auftritt(inhalt.firstElementChild);
       huelle = $(".t-ansicht", haupt);
       const ein = $("#t-eingabe");
