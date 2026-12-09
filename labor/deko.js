@@ -390,7 +390,7 @@ window.Deko = (function () {
     huelle.id = "palette";
     huelle.className = "palette-huelle";
     huelle.innerHTML = `<div class="palette" role="dialog" aria-modal="true" aria-label="Suchen und öffnen">
-      <div class="palette-feld">${sprite("lupe", 2)}<input type="text" placeholder="Projekt, Analyse, Beispiel oder Bereich …" aria-label="Suchen" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+      <div class="palette-feld">${sprite("lupe", 2)}<input type="text" placeholder="Analyse, Auswertung oder Bereich …" aria-label="Suchen" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
       <div class="palette-liste" role="listbox"></div></div>`;
     document.body.appendChild(huelle);
     const feld = huelle.querySelector("input"), liste = huelle.querySelector(".palette-liste");
@@ -431,7 +431,7 @@ window.Deko = (function () {
     try { localStorage.setItem("biolabor-trenner-seq", trennSeq); localStorage.setItem("biolabor-trenner-name", trennName); } catch (_) { /* egal */ }
     document.querySelectorAll(".dna-trenner").forEach((el) => { el.innerHTML = trennerSvg(); el.title = trennerTitel(); });
   }
-  const trennerTitel = () => trennSeq ? `Sprossen aus ${trennName || "der Projektsequenz"}` : "Sprossen aus dem Anfang des HBB-Gens";
+  const trennerTitel = () => trennSeq ? `Sprossen aus ${trennName || "der Analysesequenz"}` : "Sprossen aus dem Anfang des HBB-Gens";
   function trennerSvg() {
     const seq = (trennSeq || HBB).replace(/[^ACGTU]/g, ""), B = 720, P = 34, F = { A: "var(--a)", C: "var(--c)", G: "var(--g)", T: "var(--t)", U: "var(--t)" };
     let r = "", k = 0;

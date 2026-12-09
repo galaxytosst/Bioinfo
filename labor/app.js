@@ -688,7 +688,7 @@
     } else if (erg.status === "netz") {
       t.status = "netz";
       t.hinweis = Netz.kann() ? "Es waren zu viele Anfragen ans Internet nötig." :
-        "Diese Analyse lädt Daten aus dem Internet (PDB, UniProt, AlphaFold). Das geht nur in der installierten App.";
+        "Diese Auswertung lädt Daten aus dem Internet (PDB, UniProt, AlphaFold). Das geht nur in der installierten App.";
     } else {
       t.status = "fehler";
       t.fehler = erg.fehler;
@@ -703,13 +703,14 @@
 
   // ================================================================ KI (Claude über "sample")
   const KI_REGELN = `Du bist der KI-Assistent in „BioLabor“, einer Lern-App für Bioinformatik. Die Person studiert Biotechnologie und lernt Bioinformatik als Hobby.
+Wortwahl der Oberfläche: Was intern „Projekt“ heißt, nennt die App „Analyse“ (ein Datensatz mit Sequenzen); was intern „Analyse“ oder „Thread“ heißt, nennt die App „Auswertung“ (ein Reiter wie DNA-Vergleich oder Stammbaum). Benutze gegenüber der Person diese Wörter.
 So antwortest du:
 - Auf Deutsch, sachlich und präzise, mit korrekter Fachsprache. Erkläre Fachbegriffe beim ersten Auftreten in einem Halbsatz.
 - Trenne erkennbar: was die Ergebnisse direkt zeigen; gesichertes Lehrbuchwissen; deine Herleitungen oder Annahmen; Unsicherheiten und Grenzen der Methode.
 - Nenne Zahlen nur, wenn sie in den Ergebnissen stehen oder gesichert sind. Sonst gib einen typischen Bereich mit Annahmen an und markiere ihn als unsicher.
 - Erfinde keine Quellen, Studien, Zitate, Datenbankeinträge oder Genfunktionen. Bei Literatur: beschreibe, wonach man suchen sollte.
 - Keine Diagnosen oder Gesundheitsempfehlungen für echte Personen; Krankheitsvarianten nur im Lern- und Forschungskontext.
-- Wenn die Ergebnisse eine Frage nicht beantworten, sag das und nenne die Analyse der App, die helfen würde (Übersicht & ORFs, DNA-Vergleich, Mutationen, Proteine, 3D-Struktur, Stammbaum).
+- Wenn die Ergebnisse eine Frage nicht beantworten, sag das und nenne die Auswertung der App, die helfen würde (Übersicht & ORFs, DNA-Vergleich, Mutationen, Proteine, 3D-Struktur, Stammbaum).
 - Form: kurze Absätze, Listen wo sinnvoll, Markdown (fett, Listen, \`Code\`) ist erlaubt, keine Tabellen. Meist unter 250 Wörtern, außer die Person möchte mehr.`;
 
   const AUFTRAG_EINORDNUNG = `AUFGABE: Ordne dieses Ergebnis für die Person ein. Gliedere mit fetten Zwischenzeilen:
@@ -894,8 +895,8 @@ So antwortest du:
         renderProjektChat(pid);
         return { gezeigt: true, titel: r.titel, status: r.status };
       }
-      antwort.werkzeuge.push(w.name === "analyse_starten" ? `Analyse gestartet: ${TYP[eingabe?.typ]?.titel || eingabe?.typ}` :
-        w.name === "ergebnis_lesen" ? `Ergebnis gelesen: ${eingabe?.analyse}` : "Analysen angesehen");
+      antwort.werkzeuge.push(w.name === "analyse_starten" ? `Auswertung gestartet: ${TYP[eingabe?.typ]?.titel || eingabe?.typ}` :
+        w.name === "ergebnis_lesen" ? `Ergebnis gelesen: ${eingabe?.analyse}` : "Auswertungen angesehen");
       renderProjektChat(pid);
       return w.execute(eingabe || {});
     } }));
@@ -959,7 +960,7 @@ So antwortest du:
     $("#seite").innerHTML = `
       <div class="seite-oben">
         <div class="logo">${Deko.sprite("marke", 2, "logo-marke")}<span>BioLabor</span></div>
-        <button class="knopf haupt" data-a="neues-projekt">${ICON.plus} Neues Projekt</button>
+        <button class="knopf haupt" data-a="neues-projekt">${ICON.plus} Neue Analyse</button>
         <button class="such-knopf" id="such-knopf" type="button">${Deko.sprite("lupe", 2)}<span>Suchen</span><kbd>Strg K</kbd></button>
         <nav>
           <button class="nav ${a.art === "start" ? "an" : ""}" data-a="zeige" data-art="start">${Deko.sprite("haus", 2, "nav-pix")} Start</button>
@@ -970,8 +971,8 @@ So antwortest du:
         </nav>
       </div>
       <div class="seite-liste">
-        <div class="seite-titel">Projekte</div>
-        ${liste.length ? liste.map(projektEintrag).join("") : '<div class="leer-klein">' + Deko.sprite("phage", 2, "wackelt") + '<p class="leise klein">Noch keine Projekte. Leg eins an oder öffne ein Beispiel.</p></div>'}
+        <div class="seite-titel">Analysen</div>
+        ${liste.length ? liste.map(projektEintrag).join("") : '<div class="leer-klein">' + Deko.sprite("phage", 2, "wackelt") + '<p class="leise klein">Noch keine Analysen. Leg eine an oder öffne ein Beispiel.</p></div>'}
       </div>
       <div class="seite-unten">
         <div class="motor" id="motor"></div>
@@ -1045,7 +1046,7 @@ So antwortest du:
     const inhalt = $("#p-inhalt");
     if (!Z.geladen[pid]) {
       inhalt.dataset.art = "laden";
-      inhalt.innerHTML = `<div class="projekt"><div class="leer"><div class="dreh"></div><p>Projekt wird geöffnet …</p></div></div>`;
+      inhalt.innerHTML = `<div class="projekt"><div class="leer"><div class="dreh"></div><p>Analyse wird geöffnet …</p></div></div>`;
       projektOeffnenDaten(pid).then(() => { if (Z.ansicht.pid === pid) render(); });
       return;
     }
@@ -1065,11 +1066,11 @@ So antwortest du:
     const pid = esc(p.id);
     const ts = threadsVon(p.id);
     el.innerHTML = `<button class="knopf still menue-knopf" data-a="menue" aria-label="Menü">${ICON.menue}</button>
-      <div class="reiter" role="tablist" aria-label="Bereiche des Projekts">
-        <button role="tab" class="reiter-knopf" aria-selected="${a.art === "projekt"}" data-a="projekt" data-pid="${pid}" title="Projekt-Übersicht: ${esc(p.name)}">${ICON.start}<span class="r-titel">Übersicht</span></button>
+      <div class="reiter" role="tablist" aria-label="Bereiche der Analyse">
+        <button role="tab" class="reiter-knopf" aria-selected="${a.art === "projekt"}" data-a="projekt" data-pid="${pid}" title="Übersicht: ${esc(p.name)}">${ICON.start}<span class="r-titel">Übersicht</span></button>
         ${ts.map((t) => `<button role="tab" class="reiter-knopf" aria-selected="${a.art === "thread" && a.tid === t.id}" data-a="thread" data-pid="${pid}" data-tid="${esc(t.id)}" title="${esc(t.titel)} · ${esc(STATUS_TEXT[t.status] || t.status)}">
           <i class="punkt ${esc(t.status)}"></i><span class="r-titel">${esc(t.titel)}</span></button>`).join("")}
-        <button class="reiter-plus" data-a="analyse-menue" data-pid="${pid}" aria-label="Analyse hinzufügen" title="Analyse hinzufügen">${ICON.plus}</button>
+        <button class="reiter-plus" data-a="analyse-menue" data-pid="${pid}" aria-label="Auswertung hinzufügen" title="Auswertung hinzufügen">${ICON.plus}</button>
       </div>
       <button class="reiter-knopf koord-knopf" aria-selected="${a.art === "koordinator"}" data-a="koordinator" data-pid="${pid}">${Deko.sprite("funke", 2)}<span>KI-Koordinator</span></button>`;
     const sel = $('.reiter [aria-selected="true"]', el);
@@ -1084,14 +1085,14 @@ So antwortest du:
     if (d?.fs) {
       if (Z.rechte === "denied") return `<div class="hinweis-band"><p><b>Dateizugriff ist ausgeschaltet.</b> Ohne ihn speichert BioLabor nichts und kann keine Daten von NCBI oder der PDB laden.</p>
         <button class="knopf haupt" data-a="rechte-verwalten">Berechtigungen öffnen</button></div>`;
-      return `<div class="hinweis-band"><p><b>Einmal Zugriff erlauben:</b> BioLabor legt deine Projekte in Dokumente/BioLabor ab und lädt Sequenzen und Strukturen mit curl aus dem Internet (NCBI, PDB, UniProt).</p>
+      return `<div class="hinweis-band"><p><b>Einmal Zugriff erlauben:</b> BioLabor legt deine Analysen in Dokumente/BioLabor ab und lädt Sequenzen und Strukturen mit curl aus dem Internet (NCBI, PDB, UniProt).</p>
         <button class="knopf haupt" data-a="rechte">Zugriff erlauben</button></div>`;
     }
-    if (Z.installZustand === "available") return `<div class="hinweis-band"><p><b>Als App installieren:</b> Dann bleiben deine Projekte gespeichert, und BioLabor lädt Daten von NCBI und 3D-Strukturen aus der PDB. Hier im Browser läuft alles nur für diese Sitzung.</p>
+    if (Z.installZustand === "available") return `<div class="hinweis-band"><p><b>Als App installieren:</b> Dann bleiben deine Analysen gespeichert, und BioLabor lädt Daten von NCBI und 3D-Strukturen aus der PDB. Hier im Browser läuft alles nur für diese Sitzung.</p>
       <button class="knopf haupt" data-a="installieren">${ICON.hoch} Als App installieren</button></div>`;
-    if (Z.installZustand === "installed") return `<div class="hinweis-band"><p><b>BioLabor ist installiert.</b> Öffne die App, damit Projekte gespeichert werden und NCBI-Daten laden.</p>
+    if (Z.installZustand === "installed") return `<div class="hinweis-band"><p><b>BioLabor ist installiert.</b> Öffne die App, damit Analysen gespeichert werden und NCBI-Daten laden.</p>
       <button class="knopf haupt" data-a="app-oeffnen">App öffnen</button></div>`;
-    return `<div class="hinweis-band"><p>Hier im Browser läuft BioLabor nur für diese Sitzung. Projekte speichern und Daten von NCBI laden geht in der installierten App: in der Claude-Desktop-App über „Als App installieren“.</p></div>`;
+    return `<div class="hinweis-band"><p>Hier im Browser läuft BioLabor nur für diese Sitzung. Analysen speichern und Daten von NCBI laden geht in der installierten App: in der Claude-Desktop-App über „Als App installieren“.</p></div>`;
   }
 
   function ansichtStart() {
@@ -1102,9 +1103,9 @@ So antwortest du:
         <div class="held-text">
           <p class="vorzeile gruss">${Deko.gruss(Z.einst.name)}</p>
           <h1>Dein Labor für DNA und Proteine</h1>
-          <p>Leg ein Projekt an und gib Sequenzen hinein. BioLabor erkennt, was in den Daten steckt, und öffnet die passenden Analysen. Die KI ordnet die Ergebnisse ein und erklärt sie auf Nachfrage.</p>
+          <p>Leg eine Analyse an und gib Sequenzen hinein. BioLabor erkennt, was in den Daten steckt, und öffnet die passenden Auswertungen. Die KI ordnet die Ergebnisse ein und erklärt sie auf Nachfrage.</p>
           <div class="knoepfe">
-            <button class="knopf haupt" data-a="neues-projekt">${ICON.plus} Neues Projekt</button>
+            <button class="knopf haupt" data-a="neues-projekt">${ICON.plus} Neue Analyse</button>
             <button class="knopf" data-a="zeige" data-art="beispiele">${ICON.beispiele} Beispiel öffnen</button>
             ${letzte[0] ? `<button class="knopf still weiter" data-a="projekt" data-pid="${esc(letzte[0].id)}">Weiter mit <b>${esc(kuerze(letzte[0].name, 40))}</b> →</button>` : ""}
           </div>
@@ -1114,14 +1115,14 @@ So antwortest du:
       ${letzte.length ? `<h2 class="abschnitt">Zuletzt bearbeitet</h2><div class="karten">${letzte.map((p) => {
         const ts = threadsVon(p.id);
         return `<button class="karte" data-a="projekt" data-pid="${esc(p.id)}"><h3>${esc(p.name)}</h3>
-          <p>${esc(p.beschreibung || "Eigenes Projekt")}</p>
-          <div class="fuss">${ts.length ? `<span class="marke">${ts.length} Analysen</span>` : ""}<span class="marke">${esc(seit(p.geaendert))}</span></div></button>`;
+          <p>${esc(p.beschreibung || "Eigene Analyse")}</p>
+          <div class="fuss">${ts.length ? `<span class="marke">${ts.length} Auswertung${ts.length === 1 ? "" : "en"}</span>` : ""}<span class="marke">${esc(seit(p.geaendert))}</span></div></button>`;
       }).join("")}</div>` : ""}
       ${Deko.trenner()}
       <h2 class="abschnitt">So funktioniert es</h2>
       <div class="schritte">
         <div class="schritt"><div class="nr">01 ${Deko.sprite("schale", 2, "ecke")}</div><b>Daten hinzufügen</b><span class="leise">FASTA- oder GenBank-Dateien hineinziehen, Sequenzen einfügen oder NCBI-Nummern eintippen.</span></div>
-        <div class="schritt"><div class="nr">02 ${Deko.sprite("lupe", 2, "ecke")}</div><b>Analysen öffnen sich</b><span class="leise">Je nach Daten: Übersicht und ORFs, DNA-Vergleich, Mutationen, Proteine, 3D-Struktur, Stammbaum.</span></div>
+        <div class="schritt"><div class="nr">02 ${Deko.sprite("lupe", 2, "ecke")}</div><b>Auswertungen öffnen sich</b><span class="leise">Je nach Daten: Übersicht und ORFs, DNA-Vergleich, Mutationen, Proteine, 3D-Struktur, Stammbaum.</span></div>
         <div class="schritt"><div class="nr">03 ${Deko.sprite("zelle", 2, "ecke")}</div><b>Die KI erklärt</b><span class="leise">Sie ordnet jedes Ergebnis ein, trennt Befund und Deutung und beantwortet deine Fragen.</span></div>
       </div></div>`;
   }
@@ -1137,7 +1138,7 @@ So antwortest du:
     const liste = Z.beispiele.filter((b) => (!f.kat || b.kategorie === f.kat) &&
       (!suche || (b.titel + " " + b.text + " " + b.ordner).toLowerCase().includes(suche)));
     return `<div class="seite-inhalt">
-      <div class="kopfzeile"><div><h1>Beispielprojekte</h1><p class="leise" style="margin:6px 0 0">${Z.beispiele.length} fertige Projekte mit echten Daten. Öffnen legt eine Kopie als neues Projekt an.</p></div>
+      <div class="kopfzeile"><div><h1>Beispiele</h1><p class="leise" style="margin:6px 0 0">${Z.beispiele.length} fertige Analysen mit echten Daten. Öffnen legt eine Kopie als neue Analyse an.</p></div>
         <input class="feld suche" type="search" id="beispiel-suche" placeholder="Suchen, z. B. Prion, Virus, Insulin" value="${esc(f.text)}" aria-label="Beispiele durchsuchen"></div>
       <div class="kategorien"><button class="chip ${!f.kat ? "an" : ""}" data-a="kategorie" data-kat="">Alle</button>
         ${kategorien.map((k) => `<button class="chip ${f.kat === k ? "an" : ""}" data-a="kategorie" data-kat="${esc(k)}">${esc(k)}</button>`).join("")}</div>
@@ -1172,9 +1173,9 @@ So antwortest du:
         <p class="leise klein" style="margin:8px 0 0">Hell oder dunkel stellst du unten links um. Strg+K öffnet die Suche.</p>
       </section>
       <section><h2>Speicherort</h2>
-        ${Ablage.modus === "desktop" ? `<p>Projekte liegen in <span class="mono">${esc(Ablage.nativ(Ablage.basis))}</span>. Jedes Projekt ist ein Ordner mit <span class="mono">daten/</span>, den Analysen (<span class="mono">threads/</span>) und den Ergebnisdateien (<span class="mono">ergebnisse/</span>, z. B. CSV für Excel).</p>
+        ${Ablage.modus === "desktop" ? `<p>Analysen liegen in <span class="mono">${esc(Ablage.nativ(Ablage.basis))}</span>. Jede Analyse ist ein Ordner mit <span class="mono">daten/</span>, den Analysen (<span class="mono">threads/</span>) und den Ergebnisdateien (<span class="mono">ergebnisse/</span>, z. B. CSV für Excel).</p>
           <button class="knopf" data-a="ordner-oeffnen">${ICON.ordner} Ordner öffnen</button>`
-          : `<p class="leise">In dieser Ansicht wird nichts gespeichert. In der installierten App liegen Projekte in Dokumente/BioLabor.</p>`}
+          : `<p class="leise">In dieser Ansicht wird nichts gespeichert. In der installierten App liegen Analysen in Dokumente/BioLabor.</p>`}
       </section>
       <section><h2>KI-Assistent</h2>
         ${KI.kann() ? `<p class="leise">Die KI läuft über dein Claude-Konto. Sie bekommt die Ergebnisse als Text, keine Dateien von deinem Rechner.</p>
@@ -1208,8 +1209,8 @@ So antwortest du:
       `<button class="knopf mini" data-a="datei-waehlen">${ICON.hoch} Dateien</button>
         <button class="knopf mini" data-a="einfuegen" data-pid="${esc(pid)}">${ICON.einfuegen} Einfügen</button>
         <button class="knopf mini" data-a="ncbi" data-pid="${esc(pid)}">${ICON.netz} NCBI</button>`);
-    const analysen = modul("analysen", "Analysen", `<div id="p-threads"></div>`,
-      `<button class="knopf mini" data-a="analyse-menue" data-pid="${esc(pid)}">${ICON.plus} Analyse</button>`);
+    const analysen = modul("analysen", "Auswertungen", `<div id="p-threads"></div>`,
+      `<button class="knopf mini" data-a="analyse-menue" data-pid="${esc(pid)}">${ICON.plus} Auswertung</button>`);
     const koord = modul("koordinator", "KI-Koordinator", `<div class="koord-modul" id="p-koord"></div>`);
     const reihe = threadsVon(pid).length ? [analysen, koord, daten] : [daten, koord, analysen];
     return `<div class="projekt">
@@ -1220,7 +1221,7 @@ So antwortest du:
         <div class="aktionen">
           <button class="knopf" data-a="gesamtbericht" data-pid="${esc(pid)}" ${Ablage.modus === "desktop" ? "" : "disabled title=\"nur in der installierten App\""}>${ICON.bericht} Gesamtbericht</button>
           ${Ablage.modus === "desktop" ? `<button class="knopf" data-a="projekt-ordner" data-pid="${esc(pid)}">${ICON.ordner} Ordner</button>` : ""}
-          <button class="knopf still gefahr" data-a="projekt-loeschen" data-pid="${esc(pid)}" aria-label="Projekt löschen">${ICON.muell}</button>
+          <button class="knopf still gefahr" data-a="projekt-loeschen" data-pid="${esc(pid)}" aria-label="Analyse löschen">${ICON.muell}</button>
         </div></div>
       ${p.beschreibung ? `<p class="leise" style="max-width:75ch;margin:12px 0 0">${esc(kuerze(p.beschreibung, 420))}</p>` : ""}
       ${Deko.trenner()}
@@ -1232,13 +1233,13 @@ So antwortest du:
     if (!el) return;
     const p = projekt(pid);
     if (!KI.kann()) {
-      el.innerHTML = `<p class="leise klein" style="margin:0">Die KI ist in dieser Ansicht nicht verfügbar. Die Analysen funktionieren trotzdem.</p>`;
+      el.innerHTML = `<p class="leise klein" style="margin:0">Die KI ist in dieser Ansicht nicht verfügbar. Die Auswertungen funktionieren trotzdem.</p>`;
       return;
     }
     const letzte = [...(p.chat || [])].reverse().find((m) => m.rolle === "ki" && m.text && !m.laeuft);
     el.innerHTML = (letzte
       ? `<div class="leise klein" style="margin-bottom:4px">Zuletzt</div><div class="text">${md(kuerze(letzte.text, 420))}</div>`
-      : `<p class="klein" style="margin:0">Der Koordinator kennt alle Daten und Analysen dieses Projekts. Er führt dich durch die Ergebnisse, erklärt Zusammenhänge und startet auf Wunsch neue Analysen.</p>`) +
+      : `<p class="klein" style="margin:0">Der Koordinator kennt alle Daten und Auswertungen dieser Analyse. Er führt dich durch die Ergebnisse, erklärt Zusammenhänge und startet auf Wunsch neue Auswertungen.</p>`) +
       `<div class="chips">${["Wo fange ich an?", "Führe mich durch die Ergebnisse"].map((c) =>
         `<button class="chip" data-a="p-frage" data-pid="${esc(pid)}" data-text="${esc(c)}">${esc(c)}</button>`).join("")}</div>
       <button class="knopf haupt" data-a="koordinator" data-pid="${esc(pid)}">${ICON.ki} Koordinator öffnen</button>`;
@@ -1316,7 +1317,7 @@ So antwortest du:
     const raster = $("#p-threads");
     const ts = threadsVon(pid);
     raster.innerHTML = ts.length ? `<div class="thread-raster">${ts.map(threadKarte).join("")}</div>`
-      : `<div class="leer-klein">${Deko.sprite("phage", 2)}<p class="leise">${dateien.length ? "Noch keine Analysen. Mit „Analyse“ kannst du eine starten." : "Sobald Daten da sind, öffnen sich hier die passenden Analysen."}</p></div>`;
+      : `<div class="leer-klein">${Deko.sprite("phage", 2)}<p class="leise">${dateien.length ? "Noch keine Auswertungen. Mit „Auswertung“ kannst du eine starten." : "Sobald Daten da sind, öffnen sich hier die passenden Auswertungen."}</p></div>`;
     Deko.statusWechsel(raster);
     renderSeite();
   }
@@ -1326,7 +1327,7 @@ So antwortest du:
     const teile = [];
     if (pl.anzahl_dna) teile.push(`${pl.anzahl_dna} DNA-Sequenz(en)`);
     if (pl.anzahl_proteine) teile.push(`${pl.anzahl_proteine} Proteinsequenz(en)`);
-    return (teile.join(" und ") || "keine Sequenzen") + (kurz ? ". Warum diese Analysen?" : ". Passende Analysen:");
+    return (teile.join(" und ") || "keine Sequenzen") + (kurz ? ". Warum diese Auswertungen?" : ". Passende Auswertungen:");
   }
 
   function dateiInfo(pid, pfad) {
@@ -1380,7 +1381,7 @@ So antwortest du:
     const p = projekt(pid);
     const chat = p.chat || [];
     el.innerHTML = chat.length ? chat.map((m, i) => nachrichtHtml(m, i === chat.length - 1 ? "p-letzte" : "")).join("")
-      : `<div class="koord-leer">${Deko.sprite("mikroskop", 3)}Frag zum Beispiel, womit du anfangen sollst. Der Koordinator liest die Ergebnisse und zeigt dir, welche Analyse du als Nächstes öffnen kannst.</div>`;
+      : `<div class="koord-leer">${Deko.sprite("mikroskop", 3)}Frag zum Beispiel, womit du anfangen sollst. Der Koordinator liest die Ergebnisse und zeigt dir, welche Auswertung du als Nächstes öffnen kannst.</div>`;
     el.scrollTop = el.scrollHeight;
     const knopf = $("form[data-a=p-chat] button[type=submit]");
     if (knopf) {
@@ -1405,8 +1406,8 @@ So antwortest du:
         <div class="t-inhalt"><div id="t-kopf"></div><div id="t-ergebnis"></div></div>
         <div class="griff" data-var="--k" data-seite="rechts" data-min="300" data-max="680" role="separator" aria-orientation="vertical" aria-label="Breite der KI-Spalte" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
         <aside class="ki-leiste" id="ki-leiste" aria-label="KI-Assistent">
-          <div class="ki-kopf"><b>${ICON.ki} KI zu dieser Analyse</b><div class="aktionen">
-            <button class="knopf still mini" data-a="koordinator" data-pid="${esc(pid)}" title="Zum KI-Koordinator des Projekts">Koordinator</button>
+          <div class="ki-kopf"><b>${ICON.ki} KI zu dieser Auswertung</b><div class="aktionen">
+            <button class="knopf still mini" data-a="koordinator" data-pid="${esc(pid)}" title="Zum KI-Koordinator dieser Analyse">Koordinator</button>
             <button class="knopf still mini" data-a="ki-zu" aria-label="KI-Spalte einklappen" title="Einklappen">${ICON.zu}</button></div></div>
           <div class="ki-verlauf" id="ki-verlauf"></div>
           <div class="ki-fuss">${KI.kann() ? `<div class="chips">${["Was bedeutet das Ergebnis?", "Wie sicher ist das?", "Erkläre die Methode", "Was als Nächstes?"].map((c) =>
@@ -1445,7 +1446,7 @@ So antwortest du:
           <button class="knopf" data-a="neu-rechnen" ${["laeuft", "wartet"].includes(t.status) ? "disabled" : ""}>${ICON.neu} Neu berechnen</button>
           <button class="knopf" data-a="t-einstellungen">${ICON.regler} Einstellungen</button>
           ${Ablage.modus === "desktop" && e ? `<button class="knopf" data-a="t-ordner">${ICON.ordner} Dateien</button>` : ""}
-          <button class="knopf still gefahr" data-a="t-loeschen" aria-label="Analyse löschen">${ICON.muell}</button></div></div>
+          <button class="knopf still gefahr" data-a="t-loeschen" aria-label="Auswertung löschen">${ICON.muell}</button></div></div>
       ${e?.kennzahlen?.length ? `<div class="zusammenfassung">${e.kennzahlen.map((k) => `<div class="zahl-kachel"><b>${esc(k.wert)}</b><span>${esc(k.name)}</span></div>`).join("")}</div>` : ""}`;
   }
 
@@ -1455,7 +1456,7 @@ So antwortest du:
       h += `<div class="status-box"><div class="dreh"></div><div><b>${t.status === "wartet" ? "Wartet auf den Rechenkern …" : "Wird berechnet …"}</b>
         <div class="leise klein">${esc(t.hinweis || (Motor.bereit ? (Motor.stufe < 4 ? "Grafik-Bibliothek lädt noch." : "Große Datensätze brauchen etwas länger.") : Motor.text))}</div></div></div>`;
     } else if (t.status === "fehler") {
-      h += `<div class="status-box fehler"><div><b>Die Analyse ist fehlgeschlagen.</b><div class="klein">${esc(t.fehler || "")}</div>
+      h += `<div class="status-box fehler"><div><b>Die Auswertung ist fehlgeschlagen.</b><div class="klein">${esc(t.fehler || "")}</div>
         ${t.spur ? `<details><summary class="klein">Technische Details</summary><pre class="text-bericht">${esc(t.spur)}</pre></details>` : ""}</div></div>`;
     } else if (t.status === "netz") {
       h += `<div class="status-box netz"><div><b>Braucht Internet</b><div class="klein">${esc(t.hinweis || "")}</div></div></div>`;
@@ -1521,16 +1522,16 @@ So antwortest du:
     if (inhalt.dataset.art !== "koordinator" || !$(".koord", inhalt)) {
       inhalt.dataset.art = "koordinator";
       inhalt.innerHTML = `<div class="koord">
-        <aside class="wegweiser" id="wegweiser" aria-label="Module und Analysen"></aside>
+        <aside class="wegweiser" id="wegweiser" aria-label="Module und Auswertungen"></aside>
         <section class="koord-chat" aria-label="KI-Koordinator">
           <div class="koord-kopf"><h1>KI-Koordinator</h1>
-            <p class="leise">Kennt alle Daten und Analysen von „${esc(p.name)}“. Er führt dich durch die Module, erklärt Zusammenhänge und startet auf Wunsch neue Analysen.</p></div>
+            <p class="leise">Kennt alle Daten und Auswertungen von „${esc(p.name)}“. Er führt dich durch die Module, erklärt Zusammenhänge und startet auf Wunsch neue Auswertungen.</p></div>
           <div class="chat-verlauf" id="p-chat-verlauf"></div>
-          ${KI.kann() ? `<div class="chips">${["Wo fange ich an?", "Führe mich durch die Ergebnisse", "Was zeigen die Ergebnisse insgesamt?", "Welche Analyse fehlt noch?"].map((c) =>
+          ${KI.kann() ? `<div class="chips">${["Wo fange ich an?", "Führe mich durch die Ergebnisse", "Was zeigen die Ergebnisse insgesamt?", "Welche Auswertung fehlt noch?"].map((c) =>
             `<button class="chip" data-a="p-frage" data-pid="${esc(pid)}" data-text="${esc(c)}">${esc(c)}</button>`).join("")}</div>
-          <form class="eingabe" data-a="p-chat" data-pid="${esc(pid)}"><textarea rows="1" id="p-eingabe" placeholder="Frag den Koordinator oder bitte ihn, eine Analyse zu starten …" aria-label="Frage an den KI-Koordinator"></textarea>
+          <form class="eingabe" data-a="p-chat" data-pid="${esc(pid)}"><textarea rows="1" id="p-eingabe" placeholder="Frag den Koordinator oder bitte ihn, eine Auswertung zu starten …" aria-label="Frage an den KI-Koordinator"></textarea>
             <button class="knopf haupt" type="submit" aria-label="Senden">${ICON.senden}</button></form>`
-            : `<p class="leise" style="padding:14px 0">Die KI ist in dieser Ansicht nicht verfügbar. Die Analysen funktionieren trotzdem.</p>`}
+            : `<p class="leise" style="padding:14px 0">Die KI ist in dieser Ansicht nicht verfügbar. Die Auswertungen funktionieren trotzdem.</p>`}
         </section></div>`;
       const ein = $("#p-eingabe");
       if (ein) { ein.value = Z.entwurf["p:" + pid] || ""; groesse(ein); }
@@ -1544,15 +1545,15 @@ So antwortest du:
     if (!el) return;
     const pr = Z.profil[pid];
     const ts = threadsVon(pid);
-    el.innerHTML = `<div class="seite-titel">Projekt</div>
+    el.innerHTML = `<div class="seite-titel">Analyse</div>
       <button class="weg" data-a="projekt" data-pid="${esc(pid)}"><span class="zeile1">${ICON.start.replace("<svg", '<svg width="15" height="15"')} Übersicht</span>
         <span class="zeile2">${pr ? `${pr.dna.length} DNA · ${pr.proteine.length} Protein(e)` : "Daten und Module"}</span></button>
-      <div class="seite-titel">Analysen</div>
+      <div class="seite-titel">Auswertungen</div>
       ${ts.map((t) => `<button class="weg" data-a="thread" data-pid="${esc(pid)}" data-tid="${esc(t.id)}">
         <span class="zeile1"><i class="punkt ${esc(t.status)}"></i>${esc(t.titel)}</span>
         <span class="zeile2">${esc((t.ergebnis?.kennzahlen || []).slice(0, 2).map((k) => `${k.name} ${k.wert}`).join(" · ") || STATUS_TEXT[t.status] || "")}</span></button>`).join("") ||
-        '<p class="leise klein" style="padding:0 10px">Noch keine Analysen.</p>'}
-      <button class="weg" data-a="analyse-menue" data-pid="${esc(pid)}"><span class="zeile1 leise">${ICON.plus.replace("<svg", '<svg width="15" height="15"')} Analyse hinzufügen</span></button>`;
+        '<p class="leise klein" style="padding:0 10px">Noch keine Auswertungen.</p>'}
+      <button class="weg" data-a="analyse-menue" data-pid="${esc(pid)}"><span class="zeile1 leise">${ICON.plus.replace("<svg", '<svg width="15" height="15"')} Auswertung hinzufügen</span></button>`;
   }
 
   function kiAuf() {
@@ -1679,14 +1680,14 @@ So antwortest du:
       <div class="unten"><button class="knopf" type="button" data-a="dialog-zu">Abbrechen</button><button class="knopf haupt" type="submit">Hinzufügen</button></div></form>`);
   }
   function neuesProjektDialog() {
-    dialog(`<h2>Neues Projekt</h2><form data-a="neues-projekt-ok">
+    dialog(`<h2>Neue Analyse</h2><form data-a="neues-projekt-ok">
       <label class="zeile">Name <input class="feld" name="name" placeholder="z. B. Hämoglobin bei Primaten" required autocomplete="off"></label>
-      <label class="zeile">Worum geht es? <span class="leise">optional, hilft auch der KI</span><textarea class="feld" name="beschreibung" rows="3" placeholder="Frage oder Ziel des Projekts"></textarea></label>
+      <label class="zeile">Worum geht es? <span class="leise">optional, hilft auch der KI</span><textarea class="feld" name="beschreibung" rows="3" placeholder="Frage oder Ziel der Analyse"></textarea></label>
       <div class="unten"><button class="knopf" type="button" data-a="dialog-zu">Abbrechen</button><button class="knopf haupt" type="submit">Anlegen</button></div></form>`);
   }
   function analyseMenue(pid) {
     const vorhanden = new Set(threadsVon(pid).map((t) => t.typ));
-    dialog(`<h2>Analyse starten</h2><p class="leise">Jede Analyse öffnet einen eigenen Thread. Gleiche Analysen mit anderen Einstellungen sind möglich.</p>
+    dialog(`<h2>Auswertung starten</h2><p class="leise">Jede Auswertung öffnet einen eigenen Reiter. Gleiche Auswertungen mit anderen Einstellungen sind möglich.</p>
       <div class="karten" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">${TYP_REIHE.map((typ) => `<button class="karte" data-a="analyse-neu" data-pid="${esc(pid)}" data-typ="${typ}">
         <div class="oben" style="display:flex;gap:10px;align-items:center"><div class="t-icon">${TYP[typ].icon}</div><h3>${esc(TYP[typ].titel)}</h3></div>
         <p>${esc(TYP[typ].methode.split(";")[0].split(":").slice(-1)[0].trim())}</p>${vorhanden.has(typ) ? '<div class="fuss"><span class="marke">schon offen</span></div>' : ""}</button>`).join("")}</div>
@@ -1801,7 +1802,7 @@ So antwortest du:
   async function threadLoeschen(pid, tid) {
     const p = projekt(pid);
     const t = threadVon(pid, tid);
-    if (!(await bestaetigen("Analyse löschen?", `„${t.titel}“ mit Ergebnis und Chat wird gelöscht.`))) return;
+    if (!(await bestaetigen("Auswertung löschen?", `„${t.titel}“ mit Ergebnis und Chat wird gelöscht.`))) return;
     t.laufendeKi?.abort();
     Schlange.liste = Schlange.liste.filter((e) => e.tid !== tid);
     p.threads = p.threads.filter((x) => x !== tid);
@@ -1814,7 +1815,7 @@ So antwortest du:
 
   async function projektLoeschen(pid) {
     const p = projekt(pid);
-    if (!(await bestaetigen("Projekt löschen?", `„${p.name}“ mit allen Daten und Analysen wird ${Ablage.modus === "desktop" ? "in den Papierkorb verschoben" : "gelöscht"}.`))) return;
+    if (!(await bestaetigen("Analyse löschen?", `„${p.name}“ mit allen Daten und Auswertungen wird ${Ablage.modus === "desktop" ? "in den Papierkorb verschoben" : "gelöscht"}.`))) return;
     for (const t of threadsVon(pid)) t.laufendeKi?.abort();
     Schlange.liste = Schlange.liste.filter((e) => e.pid !== pid);
     await Ablage.papierkorb(`projekte/${p.ordner}`);
@@ -1826,7 +1827,7 @@ So antwortest du:
   async function dateiLoeschen(pid, pfad) {
     const p = projekt(pid);
     const name = pfad === "daten/accessions.txt" ? "die NCBI-Liste" : pfad.split("/")[1];
-    if (!(await bestaetigen("Datei entfernen?", `${name} wird aus dem Projekt entfernt. Die Analysen werden danach neu berechnet.`, "Entfernen"))) return;
+    if (!(await bestaetigen("Datei entfernen?", `${name} wird aus der Analyse entfernt. Die Auswertungen werden danach neu berechnet.`, "Entfernen"))) return;
     delete Z.daten[pid][pfad];
     await Ablage.loeschen(`projekte/${p.ordner}/${pfad}`);
     await projektPruefen(pid, { automatisch: true });
@@ -2028,7 +2029,7 @@ So antwortest du:
       if (a?.startsWith("lb-") && await Labore.absenden(form)) return;
       if (a?.startsWith("lt-") && await Literatur.absenden(form)) return;
       if (a === "neues-projekt-ok") {
-        const name = form.elements.name.value.trim() || "Neues Projekt";
+        const name = form.elements.name.value.trim() || "Neue Analyse";
         const p = await projektAnlegen(name, { beschreibung: form.elements.beschreibung.value.trim() });
         dialogZu(null);
         zeige({ art: "projekt", pid: p.id });
@@ -2242,20 +2243,22 @@ So antwortest du:
 
   // Einträge der Befehlspalette (Strg+K); ausgeführt über die normale Klick-Weiche
   function paletteEintraege() {
-    if (!Z.beispiele) beispieleLaden();
     const e = [
-      { titel: "Neues Projekt", art: "Aktion", sprite: "kolben", a: { a: "neues-projekt" } },
+      { titel: "Neue Analyse", art: "Aktion", sprite: "kolben", a: { a: "neues-projekt" } },
       { titel: "Start", art: "Bereich", sprite: "haus", a: { a: "zeige", art: "start" } },
       { titel: "Beispiele", art: "Bereich", sprite: "kolben", a: { a: "zeige", art: "beispiele" } },
       { titel: "Lernen", art: "Bereich", sprite: "buch", a: { a: "zeige", art: "lernen" } },
+      { titel: "Labore", art: "Bereich", sprite: "reihe", a: { a: "zeige", art: "labore" } },
+      { titel: "Rechner", sub: "Labore", art: "Bereich", sprite: "waage", a: { a: "zeige", art: "rechner" } },
+      { titel: "Literatur", art: "Bereich", sprite: "papier", a: { a: "zeige", art: "literatur" } },
+      { titel: "Merkliste", sub: "Literatur", art: "Bereich", sprite: "papier", a: { a: "zeige", art: "merkliste" } },
       { titel: "Einstellungen", art: "Bereich", sprite: "zelle", a: { a: "zeige", art: "einstellungen" } },
       { titel: "Hell/Dunkel umschalten", art: "Aktion", sprite: istDunkel() ? "sonne" : "mond", a: { a: "modus" } },
     ];
     for (const p of Z.projekte) {
-      e.push({ titel: p.name, sub: p.beschreibung ? kuerze(p.beschreibung, 60) : "", art: "Projekt", sprite: "schale", a: { a: "projekt", pid: p.id } });
-      for (const t of threadsVon(p.id)) e.push({ titel: t.titel, sub: p.name, art: "Analyse", sprite: "lupe", a: { a: "thread", pid: p.id, tid: t.id } });
+      e.push({ titel: p.name, sub: p.beschreibung ? kuerze(p.beschreibung, 60) : "", art: "Analyse", sprite: "schale", a: { a: "projekt", pid: p.id } });
+      for (const t of threadsVon(p.id)) e.push({ titel: t.titel, sub: p.name, art: "Auswertung", sprite: "lupe", a: { a: "thread", pid: p.id, tid: t.id } });
     }
-    for (const b of Z.beispiele || []) e.push({ titel: b.titel, sub: b.kategorie, art: "Beispiel", sprite: Deko.kategorieName(b.kategorie), a: { a: "beispiel", ordner: b.ordner } });
     return e;
   }
 
