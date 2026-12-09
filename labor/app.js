@@ -1418,7 +1418,7 @@ So antwortest du:
             <form class="eingabe" data-a="t-chat"><textarea rows="1" id="t-eingabe" placeholder="Frage zu diesem Ergebnis …" aria-label="Frage an die KI"></textarea>
             <button class="knopf haupt" type="submit" aria-label="Senden">${ICON.senden}</button></form>` : ""}</div>
         </aside>
-        <button class="knopf haupt ki-knopf-schwebend" data-a="ki-auf">${ICON.ki} KI</button></div>`;
+        <button class="ki-knopf-schwebend maskottchen" data-a="ki-auf" title="Die KI fragen">${Deko.sprite("phage", 3, "wackelt")}<span>Frag mich!</span></button></div>`;
       auftritt(inhalt.firstElementChild);
       huelle = $(".t-ansicht", haupt);
       const ein = $("#t-eingabe");
@@ -2176,8 +2176,9 @@ So antwortest du:
   }
   const Formeln = window.FormelModul({ esc, dialog, dialogZu, KI, meldung });
   const Molekuel = window.MolekuelModul({ esc, dialog, dialogZu, meldung, Netz });
+  const DokDiagramm = window.DokDiagrammModul({ esc, dialog, dialogZu });
   const Arbeiten = window.ArbeitenModul({ Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON,
-    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln, Molekuel,
+    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln, Molekuel, DokDiagramm,
     merkliste: () => Literatur.merkliste(), literaturHolen: (q, o) => Literatur.holen(q, o) });
   window.__labor = { Z, KI, Netz, Literatur, Arbeiten };     // Zugriff für die Playwright-Tests
 
