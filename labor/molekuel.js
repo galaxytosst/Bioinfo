@@ -201,6 +201,98 @@ window.MolekuelModul = function (c) {
     }
   }
 
+  // ================================================================ Formatieren (gleichmäßige Skelettformel)
+  /* Kleinste Ringe: je Bindung der kürzeste andere Weg zwischen ihren Enden (bis 8 Atome). */
+  function ringeFinden(m) {
+    const ringe = [], gesehen = new Set();
+    for (const b of m.bindungen) {
+      const vor = new Map([[b.a, null]]), schlange = [b.a];
+      while (schlange.length && !vor.has(b.b)) {
+        const x = schlange.shift();
+        for (const { b: y, n } of nachbarn(m, x)) if (y.id !== b.id && !vor.has(n.id)) { vor.set(n.id, x); schlange.push(n.id); }
+      }
+      if (!vor.has(b.b)) continue;
+      const weg = []; for (let x = b.b; x != null; x = vor.get(x)) weg.push(x);
+      if (weg.length > 8) continue;
+      const k = [...weg].sort((x, y) => x - y).join(",");
+      if (!gesehen.has(k)) { gesehen.add(k); ringe.push(weg); }
+    }
+    return ringe;
+  }
+
+  /* Abstandsbedingungen (Bindung = 1, Winkel über 1-3-Abstände, Ringe als regelmäßige Vielecke, Ketten im Zickzack),
+   * iterativ erfüllt; danach so gedreht, dass die Lage der alten möglichst gleicht und viele Bindungen auf 30°-Rastern liegen. */
+  function formatieren(m) {
+    if (m.atome.length < 2) return m;
+    const idx = new Map(m.atome.map((a, i) => [a.id, i]));
+    const P = m.atome.map((a) => ({ x: a.x, y: a.y }));
+    const alt = P.map((p) => ({ ...p }));
+    const B = [];                                   // [i, j, soll, gewicht, nurAbstossen]
+    const paare = new Set();
+    const setze = (i, j, soll, w, nurAb = false) => { const k = i < j ? `${i},${j}` : `${j},${i}`; if (paare.has(k) && !nurAb) return; paare.add(k); B.push([i, j, soll, w, nurAb]); };
+    const ringe = ringeFinden(m);
+    for (const r of ringe) {                        // regelmäßige Vielecke
+      const n = r.length, R = L / (2 * Math.sin(Math.PI / n));
+      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+        const k = Math.min(b - a, n - (b - a));
+        setze(idx.get(r[a]), idx.get(r[b]), 2 * R * Math.sin((k * Math.PI) / n), 1);
+      }
+    }
+    for (const b of m.bindungen) setze(idx.get(b.a), idx.get(b.b), L, 1);
+    const imRing = new Set(ringe.flat());
+    for (const a of m.atome) {
+      const nb = nachbarn(m, a.id);
+      const linear = nb.some(({ b }) => b.ord === 3) || (nb.length === 2 && nb.every(({ b }) => b.ord === 2));
+      const grad = nb.length;
+      const soll = linear ? 2 * L : grad >= 4 ? L * Math.SQRT2 : L * Math.sqrt(3);
+      for (let x = 0; x < nb.length; x++) for (let y = x + 1; y < nb.length; y++) {
+        const i = idx.get(nb[x].n.id), j = idx.get(nb[y].n.id);
+        // an Ringatomen gibt der Ring den Winkel vor; Substituenten bekommen den größten Abstand
+        const beideRing = imRing.has(a.id) && imRing.has(nb[x].n.id) && imRing.has(nb[y].n.id) && ringe.some((r) => r.includes(a.id) && r.includes(nb[x].n.id) && r.includes(nb[y].n.id));
+        if (!beideRing) setze(i, j, imRing.has(a.id) && grad === 3 ? L * Math.sqrt(3) : soll, 0.6, grad >= 4 && !linear);
+      }
+    }
+    // Zickzack: 1-4-Abstand in Ketten (trans)
+    for (const b of m.bindungen) {
+      if (imRing.has(b.a) && imRing.has(b.b)) continue;
+      for (const { n: x } of nachbarn(m, b.a)) for (const { n: y } of nachbarn(m, b.b)) {
+        if (x.id === b.b || y.id === b.a || x.id === y.id) continue;
+        if (nachbarn(m, b.a).length === 2 && nachbarn(m, b.b).length === 2) setze(idx.get(x.id), idx.get(y.id), L * Math.sqrt(7), 0.3);
+      }
+    }
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (!paare.has(`${i},${j}`)) setze(i, j, L * 1.25, 0.5, true);
+    // lösen
+    for (let it = 0; it < 600; it++) {
+      const s = it < 450 ? 1 : 0.5;
+      for (const [i, j, soll, w, nurAb] of B) {
+        const dx = P[j].x - P[i].x, dy = P[j].y - P[i].y;
+        let d = Math.hypot(dx, dy);
+        if (d < 1e-6) { P[j].x += 0.01 * (Math.random() - 0.5); P[j].y += 0.01; continue; }
+        if (nurAb && d >= soll) continue;
+        const k = ((d - soll) / d) * 0.5 * w * s;
+        P[i].x += dx * k; P[i].y += dy * k; P[j].x -= dx * k; P[j].y -= dy * k;
+      }
+    }
+    // Lage an die alte anpassen (Drehung um den Schwerpunkt, ohne Spiegeln)
+    const mitte = (Q) => ({ x: Q.reduce((s, p) => s + p.x, 0) / Q.length, y: Q.reduce((s, p) => s + p.y, 0) / Q.length });
+    const ca = mitte(alt), cn = mitte(P);
+    let sxx = 0, sxy = 0;
+    P.forEach((p, i) => { const ax = alt[i].x - ca.x, ay = alt[i].y - ca.y, nx = p.x - cn.x, ny = p.y - cn.y; sxx += nx * ax + ny * ay; sxy += nx * ay - ny * ax; });
+    let dreh = Math.atan2(sxy, sxx);
+    // auf das 30°-Raster einrasten, das die meisten Bindungen trifft
+    const winkelNach = (w) => m.bindungen.map((b) => { const p = P[idx.get(b.a)], q = P[idx.get(b.b)]; return Math.atan2(q.y - p.y, q.x - p.x) + w; });
+    let besteZahl = -1, besterDreh = dreh;
+    for (const w0 of winkelNach(dreh)) {
+      const korr = Math.round(w0 / (Math.PI / 6)) * (Math.PI / 6) - w0;
+      if (Math.abs(korr) > Math.PI / 12) continue;
+      const zahl = winkelNach(dreh + korr).filter((w) => Math.abs(w - Math.round(w / (Math.PI / 6)) * (Math.PI / 6)) < 0.035).length;
+      if (zahl > besteZahl) { besteZahl = zahl; besterDreh = dreh + korr; }
+    }
+    const cos = Math.cos(besterDreh), sin = Math.sin(besterDreh);
+    m.atome.forEach((a, i) => { const x = P[i].x - cn.x, y = P[i].y - cn.y; a.x = ca.x + x * cos - y * sin; a.y = ca.y + x * sin + y * cos; });
+    return m;
+  }
+
   // ================================================================ Zeichnen (SVG)
   function beschriftung(m, a) {
     const h = hAnzahl(m, a), nb = nachbarn(m, a.id);
@@ -352,6 +444,7 @@ window.MolekuelModul = function (c) {
         ${WERKZEUGE.map(([id, z, t]) => knopf("werkzeug", id, z, t)).join("")}<span class="ar-trenn"></span>
         ${ELEMENT_KNOEPFE.map((e) => knopf("element", e, e, `Element ${e}: Klick auf ein Atom ändert es, Klick ins Leere setzt es`)).join("")}<span class="ar-trenn"></span>
         ${RINGE.map(([id, z, , , t]) => knopf("ring", id, z, t + ": Klick ins Leere, auf eine Bindung (anellieren) oder ein Atom (als Substituent)")).join("")}<span class="ar-trenn"></span>
+        <button type="button" class="mz-knopf mz-text" data-mz="formatieren" title="Gleiche Bindungslängen, 120°-Winkel, regelmäßige Ringe, Zickzack-Ketten (Strg+F)">✦ Formatieren</button><span class="ar-trenn"></span>
         ${knopf("rueck", "", "↶", "Rückgängig (Strg+Z)")}${knopf("vor", "", "↷", "Wiederholen")}${knopf("leeren", "", "✕", "Alles löschen")}
       </div>
       <div class="mz-bereich"><svg class="mz-flaeche" tabindex="0" aria-label="Zeichenfläche"></svg><p class="mz-tipp leise klein"></p></div>
@@ -500,6 +593,7 @@ window.MolekuelModul = function (c) {
     d.addEventListener("keydown", (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); ev.shiftKey ? vor() : rueck(); }
       else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "y") { ev.preventDefault(); vor(); }
+      else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "f") { ev.preventDefault(); d.querySelector('[data-mz="formatieren"]').click(); }
       else if ((ev.key === "Delete" || ev.key === "Backspace") && ev.target === flaeche && st.auswahl) {
         sichern();
         if (st.auswahl.atom) { m.atome = m.atome.filter((x) => x.id !== st.auswahl.atom); m.bindungen = m.bindungen.filter((x) => x.a !== st.auswahl.atom && x.b !== st.auswahl.atom); }
@@ -516,6 +610,7 @@ window.MolekuelModul = function (c) {
       else if (was === "ring") st.ring = st.ring === k.dataset.id ? null : k.dataset.id;
       else if (was === "rueck") return rueck();
       else if (was === "vor") return vor();
+      else if (was === "formatieren") { if (m.atome.length > 1) { sichern(); formatieren(m); } }
       else if (was === "leeren") { if (m.atome.length) { sichern(); m = leer(); ansicht = { x: -6, y: -4, w: 12, h: 8 }; } }
       else if (was === "pubchem") {
         const name = d.querySelector('[data-mz="name"]').value.trim();
@@ -545,5 +640,5 @@ window.MolekuelModul = function (c) {
     return ende;
   }
 
-  return { bearbeiten, element, neuSetzen, alsText, svg, summenformel, smiles, ausMolfile, hAnzahl, intern: { ring, freieRichtung, leer, neuesAtom, verbinden } };
+  return { bearbeiten, element, neuSetzen, alsText, svg, summenformel, smiles, ausMolfile, hAnzahl, formatieren, intern: { ring, freieRichtung, leer, neuesAtom, verbinden, ringeFinden } };
 };
