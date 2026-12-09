@@ -917,6 +917,26 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .fm-ki{display:flex;gap:8px}.fm-ki .feld{flex:1}
 .fm-gut{color:var(--gruen);margin:0}.fm-warn{color:var(--warn);margin:0}
 .fm-bilanz{margin:6px 0}.fm-bilanz .fm-falsch td,.fm-bilanz .fm-falsch th{color:var(--rot);font-weight:600}
+
+/* Molekül-Zeichner (molekuel.js) */
+.dialog:has(.mz){width:min(1080px,96vw);max-width:none}
+.mz h2{margin-bottom:10px}
+.mz-leiste{display:flex;flex-wrap:wrap;gap:3px;align-items:center;padding:6px;border:1px solid var(--linie);border-radius:8px;background:var(--flaeche)}
+.mz-knopf{min-width:34px;height:34px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:none;color:var(--ink);cursor:pointer;font:600 15px/1 var(--sans)}
+.mz-knopf:hover{background:var(--hover);border-color:var(--linie)}
+.mz-knopf[aria-pressed=true]{background:var(--akzent-zart);border-color:var(--akzent);color:var(--akzent-text)}
+.mz-bereich{margin:10px 0 8px}
+.mz-flaeche{display:block;width:100%;height:min(440px,52vh);border:1px solid var(--linie);border-radius:8px;background:var(--papier);color:#1b1b1d;touch-action:none;cursor:crosshair;outline:none}
+.mz-flaeche:focus-visible{box-shadow:0 0 0 2px var(--akzent)}
+.mz-punkt{fill:transparent;cursor:pointer}.mz-punkt:hover,.mz-punkt.an{fill:rgba(226,87,44,.18)}
+.mz-tipp{margin:6px 2px 0;min-height:1.4em}
+.mz-unten{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.mz-info{flex:1 1 320px;font-size:14px}.mz-info .mono{word-break:break-all}
+.mz-name{display:flex;gap:8px;flex:1 1 300px}.mz-name .feld{flex:1}
+.ar-molekuel{margin:.8em 0 1em;text-align:center;cursor:pointer;border-radius:6px;padding:6px 0}
+.ar-molekuel:hover{background:#fcefe9}
+.ar-molekuel svg{max-width:100%;height:auto}
+.ar-molekuel figcaption{font:13.5px/1.4 var(--serif);color:#46464a;margin-top:4px}
 </style>
 <link rel="stylesheet" href="vendor/temml/Temml-Local.css">
 </head>
@@ -941,6 +961,7 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 <script src="vendor/temml/temml.min.js"></script>
 <script src="vendor/temml/mhchem.min.js"></script>
 <script src="formeln.js"></script>
+<script src="molekuel.js"></script>
 <script src="arbeiten.js"></script>
 <script src="app.js"></script>
 </body>

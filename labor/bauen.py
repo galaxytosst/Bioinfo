@@ -27,7 +27,7 @@ MODULE = {
     "primer.py": os.path.join(REPO, "primer.py"),
     "labor.py": os.path.join(HIER, "labor.py"),
 }
-OBERFLAECHE = ["index.html", "app.js", "lernen.js", "labore.js", "literatur.js", "arbeiten.js", "formeln.js", "vendor/temml/temml.min.js", "vendor/temml/mhchem.min.js", "vendor/temml/Temml-Local.css", "vendor/temml/LICENSE", "diagramme.js", "struktur3d.js", "deko.js", "worker.js"]
+OBERFLAECHE = ["index.html", "app.js", "lernen.js", "labore.js", "literatur.js", "arbeiten.js", "formeln.js", "molekuel.js", "vendor/temml/temml.min.js", "vendor/temml/mhchem.min.js", "vendor/temml/Temml-Local.css", "vendor/temml/LICENSE", "diagramme.js", "struktur3d.js", "deko.js", "worker.js"]
 
 # Kurze Titel für die Beispielkarten (Ordnernummer -> Titel)
 TITEL = {

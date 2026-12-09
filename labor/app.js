@@ -2175,8 +2175,9 @@ So antwortest du:
       kennzahlen: (t.ergebnis?.kennzahlen || []).map((k) => ({ name: k.name, wert: k.wert })), einordnung: t.einordnung?.text || "" })) };
   }
   const Formeln = window.FormelModul({ esc, dialog, dialogZu, KI, meldung });
+  const Molekuel = window.MolekuelModul({ esc, dialog, dialogZu, meldung, Netz });
   const Arbeiten = window.ArbeitenModul({ Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON,
-    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln,
+    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln, Molekuel,
     merkliste: () => Literatur.merkliste(), literaturHolen: (q, o) => Literatur.holen(q, o) });
   window.__labor = { Z, KI, Netz, Literatur, Arbeiten };     // Zugriff für die Playwright-Tests
 
