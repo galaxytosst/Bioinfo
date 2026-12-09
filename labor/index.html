@@ -828,6 +828,79 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
   .reiter-strich,.modul-inhalt,.abschnitt-inhalt,.pfeil,.logo-marke,.modus-knopf{transition:none!important}
   .dreh::before,.dialog,.dialog-huelle,.meldung,.t-icon svg,.koord-knopf svg{animation:none!important}
   .auftritt :is(.karte,.t-karte,.schritt,.modul){animation:none!important}}
+
+/* ---------- Projekte: Übersicht und Dokumenten-Editor (arbeiten.js) ---------- */
+.ar-knapp{color:var(--warn);font-weight:600}
+.ar-warnkachel{border-color:color-mix(in srgb,var(--warn) 45%,var(--linie))!important;background:var(--warn-bg)}
+.zahl-kachel small{font-size:15px}
+.ar-ziel{height:6px;border-radius:99px;background:var(--flaeche2);overflow:hidden;margin:-6px 0 18px}
+.ar-ziel i{display:block;height:100%;background:var(--akzent);border-radius:99px}
+.ar-dokliste{display:grid;gap:6px}
+.ar-dokzeile{display:flex;gap:6px;align-items:center}
+.ar-dokknopf{flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--linie);border-radius:8px;background:var(--bg);padding:9px 11px;cursor:pointer;color:inherit;font:inherit}
+.ar-dokknopf:hover{border-color:color-mix(in srgb,var(--akzent) 55%,var(--linie))}
+.ar-dokknopf span{display:grid;min-width:0}.ar-dokknopf small{font-size:12px}
+.ar-verkn{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--linie)}
+.ar-verkn:last-child{border-bottom:0}
+.ar-link{border:0;background:none;padding:0;cursor:pointer;color:inherit;font:inherit;display:inline-flex;gap:6px;align-items:center;text-align:left}
+.ar-link:hover b{color:var(--akzent-text)}.ar-link svg{width:15px;height:15px;flex:none}
+.ar-auswertung{padding:2px 0}
+.ar-auswahl{display:grid;gap:8px;max-height:52vh;overflow:auto;margin:8px 0}
+.ar-auswahl .schalter{align-items:flex-start}
+.ar-wahlzeile{display:grid;gap:2px;width:100%;text-align:left;border:1px solid var(--linie);border-radius:8px;background:var(--bg);padding:9px 11px;margin:0 0 6px;cursor:pointer;color:inherit;font:inherit}
+.ar-wahlzeile:hover{border-color:var(--akzent)}
+/* Editor */
+.ar-arbeitsflaeche{min-width:0;display:flex;flex-direction:column;background:var(--flaeche)}
+.ar-werkzeuge{position:sticky;top:var(--rh);z-index:8;display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:7px 12px;background:var(--bg);border-bottom:1px solid var(--linie)}
+.ar-absatz{width:auto;padding:5px 8px;font-size:13.5px;margin-right:6px}
+.ar-wz{min-width:30px;height:30px;padding:0 7px;border:1px solid transparent;border-radius:6px;background:none;color:var(--ink);cursor:pointer;font:600 13.5px/1 var(--sans)}
+.ar-wz:hover{background:var(--hover);border-color:var(--linie)}
+.ar-wz-kursiv{font-style:italic;font-family:var(--serif)}.ar-wz-unter{text-decoration:underline}
+.ar-wz-zitat,.ar-wz-verzeichnis{font-family:var(--mono);font-size:12px}
+.ar-trenn{width:1px;height:20px;background:var(--linie);margin:0 5px}
+.ar-rechts{margin-left:auto;display:flex;gap:10px;align-items:center}
+.ar-papierbahn{padding:28px clamp(10px,3vw,40px) 90px;display:grid;justify-items:center;gap:12px}
+.ar-doktitel{width:min(794px,100%);border:0;background:none;font:600 14px var(--sans);color:var(--leise);padding:4px 2px;outline:none}
+.ar-doktitel:focus{color:var(--ink)}
+.ar-seite{width:min(794px,100%);min-height:1050px;background:var(--papier);color:#1b1b1d;border:1px solid var(--linie);box-shadow:var(--schatten);
+  padding:72px clamp(24px,8vw,90px);font:16px/1.65 var(--serif);outline:none;color-scheme:light;caret-color:#e2572c}
+.ar-seite:focus{box-shadow:var(--schatten),0 0 0 2px color-mix(in srgb,var(--akzent) 35%,transparent)}
+.ar-seite h1{font:700 28px/1.25 var(--serif);margin:0 0 .7em;letter-spacing:-.01em}
+.ar-seite h2{font:700 20px/1.3 var(--serif);margin:1.3em 0 .45em}
+.ar-seite h3{font:700 17px/1.3 var(--serif);margin:1.1em 0 .4em}
+.ar-seite p{margin:0 0 .75em}.ar-seite ul,.ar-seite ol{margin:0 0 .8em;padding-left:1.5em}
+.ar-seite blockquote{margin:0 0 .8em 1.2em;padding-left:1em;border-left:3px solid #d8d6d1;font-style:italic;color:#46464a}
+.ar-seite table{border-collapse:collapse;margin:0 0 1em;min-width:50%}
+.ar-seite td,.ar-seite th{border:1px solid #bdbbb6;padding:5px 9px;min-width:60px;vertical-align:top}
+.ar-seite th{background:#f3f2ef;text-align:left}
+.ar-zit{color:#b13d14;font-weight:600;cursor:default;white-space:nowrap;border-radius:3px}
+.ar-zit:hover{background:#fcefe9}
+.ar-litverz{margin-top:2em;padding-top:.6em;border-top:1px solid #d8d6d1;font-size:14.5px;user-select:text}
+.ar-litverz ol{padding-left:1.6em}.ar-litverz li{margin:.25em 0}
+::highlight(ar-warn){background-color:rgba(242,176,40,.28);text-decoration:underline wavy #c27c00}
+::highlight(ar-fokus){background-color:rgba(226,87,44,.32)}
+/* KI-Spalte im Editor */
+.ar-ki-reiter{display:flex;gap:2px;padding:6px 10px 0;border-bottom:1px solid var(--linie)}
+.ar-ki-reiter button{border:0;background:none;color:var(--leise);font:600 13px var(--sans);padding:8px 10px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.ar-ki-reiter button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--akzent)}
+.ar-pruefen{display:grid;gap:12px}
+.ar-knoepfe{display:flex;gap:8px;flex-wrap:wrap}
+.schalter input.ar-jahr{width:64px;height:auto;padding:3px 6px;display:inline-block;margin-left:4px}
+.ar-pruefen .schalter{flex-wrap:wrap;gap:6px 10px}
+.ar-ergebnis{display:grid;gap:10px}
+.ar-hinweis{border:1px solid var(--linie);border-left:3px solid var(--leise);border-radius:8px;padding:10px 12px;background:var(--bg);cursor:pointer;display:grid;gap:4px}
+.ar-hinweis.hoch{border-left-color:var(--rot)}.ar-hinweis.mittel{border-left-color:var(--warn)}
+.ar-hinweis:hover,.ar-hinweis.fokus{box-shadow:0 0 0 2px color-mix(in srgb,var(--akzent) 40%,transparent)}
+.ar-hinweis.erledigt{opacity:.5}.ar-hinweis.erledigt .ar-stelle{text-decoration:line-through}
+.ar-hinweis p{margin:0}
+.ar-h-kopf{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ar-erledigt{margin-left:auto}
+.ar-stelle{font:italic 13.5px/1.45 var(--serif);color:var(--leise)}
+.ar-vorschlag{color:var(--ink)}
+.marke.rot{background:var(--rot-bg);color:var(--rot)}
+.ar-qzeile{padding:8px 0;border-bottom:1px solid var(--linie)}
+@media (max-width:760px){.ar-seite{padding:36px 20px;min-height:70vh}.ar-rechts{margin-left:0}}
+@media print{.seite,.reiterleiste,.ar-werkzeuge,.ki-leiste,.griff,.ar-doktitel,.menue-knopf{display:none!important}.ar-seite{border:0;box-shadow:none;padding:0}}
 </style>
 </head>
 <body>
@@ -848,6 +921,7 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 <script src="lernen.js"></script>
 <script src="labore.js"></script>
 <script src="literatur.js"></script>
+<script src="arbeiten.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
