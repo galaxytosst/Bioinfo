@@ -125,6 +125,35 @@ window.ArbeitenModul = function (c) {
 
   /* Eingefügtes HTML (z. B. aus Word) auf erlaubte Tags reduzieren, alle Attribute weg. */
   const ERLAUBT = new Set(["P", "H1", "H2", "H3", "B", "STRONG", "I", "EM", "U", "SUP", "SUB", "UL", "OL", "LI", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH", "BLOCKQUOTE", "BR"]);
+  /* Reiner Text: Leerzeile trennt Absätze, einzelne Zeilenumbrüche bleiben als <br>. */
+  function textAbsaetze(text) {
+    return text.replace(/\r/g, "").split(/\n[ \t]*\n+/).map((a) => a.trim()).filter(Boolean)
+      .map((a) => `<p>${esc(a).replace(/\n/g, "<br>")}</p>`).join("");
+  }
+  /* Struktur aufräumen, damit jede Zeile einem Absatz gehört: lose Texte in <p>, <p> an Leerzeilen (<br><br>) teilen,
+     klassenlose <div> auflösen. Ändert nur die Gliederung, nicht den Text. */
+  const BLOCK = /^(P|H1|H2|H3|H4|H5|H6|UL|OL|LI|BLOCKQUOTE|TABLE|FIGURE|DIV|SECTION|ARTICLE|PRE|HR)$/;
+  function normalisieren(ed) {
+    let geaendertJa = false;
+    ed.querySelectorAll(":scope > div:not([class]), :scope > section, :scope > article").forEach((dv) => {
+      if ([...dv.children].some((x) => BLOCK.test(x.tagName))) dv.replaceWith(...dv.childNodes);
+      else { const p = document.createElement("p"); p.append(...dv.childNodes); dv.replaceWith(p); }
+      geaendertJa = true;
+    });
+    let lose = [];
+    const packen = () => { if (lose.some((n) => n.nodeType === 1 || n.textContent.trim())) { const p = document.createElement("p"); lose[0].before(p); p.append(...lose); geaendertJa = true; } lose = []; };
+    [...ed.childNodes].forEach((n) => { if (n.nodeType === 3 || (n.nodeType === 1 && !BLOCK.test(n.tagName) && !n.className)) lose.push(n); else packen(); });
+    packen();
+    ed.querySelectorAll(":scope > p").forEach((p) => {
+      if (!/<br>\s*(<br>\s*)+/i.test(p.innerHTML)) return;
+      const teile = p.innerHTML.split(/<br>\s*(?:<br>\s*)+/i).filter((x) => x.replace(/<br>|\s|&nbsp;/g, ""));
+      if (teile.length < 2) return;
+      const stil = p.getAttribute("style");
+      p.replaceWith(...teile.map((t) => { const q = document.createElement("p"); q.innerHTML = t.replace(/^(<br>\s*)+|(<br>\s*)+$/g, ""); if (stil) q.setAttribute("style", stil); return q; }));
+      geaendertJa = true;
+    });
+    return geaendertJa;
+  }
   function saeubern(html) {
     const quelle = new DOMParser().parseFromString(html, "text/html").body;
     const ziel = document.createElement("div");
@@ -132,7 +161,12 @@ window.ArbeitenModul = function (c) {
       for (const n of von.childNodes) {
         if (n.nodeType === 3) { nach.append(n.textContent); continue; }
         if (n.nodeType !== 1 || /^(SCRIPT|STYLE|META|LINK|TITLE|XML)$/.test(n.tagName)) continue;
-        if (ERLAUBT.has(n.tagName)) { const k = document.createElement(n.tagName); nach.append(k); kopiere(n, k); } else kopiere(n, nach);
+        if (ERLAUBT.has(n.tagName)) { const k = document.createElement(n.tagName); nach.append(k); kopiere(n, k); }
+        else if (/^(H4|H5|H6)$/.test(n.tagName)) { const k = document.createElement("h3"); nach.append(k); kopiere(n, k); }
+        else if (/^(DIV|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|DD|DT|FIGCAPTION|CAPTION|PRE)$/.test(n.tagName) && nach === ziel) {
+          if ([...n.children].some((x) => /^(P|H\d|UL|OL|TABLE|BLOCKQUOTE|DIV|SECTION|ARTICLE|PRE)$/.test(x.tagName))) kopiere(n, nach);
+          else if (n.textContent.trim()) { const k = document.createElement("p"); nach.append(k); kopiere(n, k); }
+        } else kopiere(n, nach);
       }
     };
     kopiere(quelle, ziel);
@@ -703,6 +737,7 @@ window.ArbeitenModul = function (c) {
     woerterZeigen(d);
     kiNeu();
     markierungen(d);
+    if (normalisieren(ed)) { nummerieren(p, ed); d.html = ed.innerHTML; dokSpeichernBald(p, d, 500); }
     editorEinrichten(p, d, ed);
   }
 
@@ -743,20 +778,25 @@ window.ArbeitenModul = function (c) {
     const anfang = (k) => k * T + A4.oben, ende = (k) => k * T + A4.h - A4.unten;
     const regeln = [], neueSeite = [];
     let schub = 0, erzwingen = false, letzt = 0, vorher = null;
+    const zoom = parseFloat($("#ar-stapel")?.style.zoom) || 1, edOben = ed.getBoundingClientRect().top;
+    const lage = (el) => { const r = el.getBoundingClientRect(); return { top: (r.top - edOben) / zoom, h: r.height / zoom }; };
+    // Behälter, deren Kinder einzeln umbrochen werden dürfen (Listen, Zitatblöcke, eingefügte div-Gruppen)
+    const behaelter = (el) => /^(UL|OL|BLOCKQUOTE|DIV|SECTION|ARTICLE)$/.test(el.tagName) && !el.className && el.children.length > 1;
     const gehen = (eltern, pfad) => {
       [...eltern.children].forEach((el, i) => {
         const sel = `${pfad} > :nth-child(${i + 1})`;
         const cs = getComputedStyle(el);
         if (cs.display === "none" || cs.position === "absolute") return;
-        const top = el.offsetTop + schub, h = el.offsetHeight;
+        const { top: top0, h } = lage(el), top = top0 + schub;
         const k = Math.max(0, Math.floor(top / T));
         let ziel = null;
         if (erzwingen) { if (top > anfang(k) + 1) ziel = anfang(k + 1); }
         else if (top > ende(k) - 1) ziel = anfang(k + 1);                                  // beginnt im unteren Rand
         else if (top + h > ende(k) + 1 && top > anfang(k) + 1) {
-          if (/^(UL|OL)$/.test(el.tagName) && el.children.length > 1) { erzwingen = false; gehen(el, sel); vorher = el; return; }
+          if (behaelter(el)) { erzwingen = false; gehen(el, sel); vorher = el; return; }
           if (h <= nutz) ziel = anfang(k + 1);
-        }
+          else if (el.classList.contains("ar-tabelle")) { zeilenUmbrechen(el, sel); vorher = el; return; }
+        } else if (h > nutz && el.classList.contains("ar-tabelle")) { zeilenUmbrechen(el, sel); vorher = el; return; }
         if (ziel !== null) {
           const dy = ziel - top;
           const mt = parseFloat(cs.marginTop) || 0;
@@ -766,9 +806,31 @@ window.ArbeitenModul = function (c) {
           schub += dy;
         }
         erzwingen = el.classList.contains("ar-umbruch");
-        letzt = Math.max(letzt, el.offsetTop + schub - (ziel !== null ? 0 : 0) + h);
+        letzt = Math.max(letzt, top0 + schub + h);
         vorher = el;
       });
+    };
+    /* Tabelle höher als eine Seite: Zeilen einzeln auf die nächste Seite schieben (Abstand über padding-top der Zellen). */
+    const zeilenUmbrechen = (fig, sel) => {
+      const t = fig.querySelector(":scope > table"); if (!t) return;
+      [...t.rows].forEach((tr) => {
+        const { top: top0, h } = lage(tr), top = top0 + schub, k = Math.max(0, Math.floor(top / T));
+        if ((top + h > ende(k) + 1 && top > anfang(k) + 1 && h <= nutz) || top > ende(k) - 1) {
+          const dy = anfang(k + 1) - top;
+          const teil = tr.parentElement === t ? "" : ` > ${tr.parentElement.tagName.toLowerCase()}:nth-of-type(${[...t.children].filter((x) => x.tagName === tr.parentElement.tagName).indexOf(tr.parentElement) + 1})`;
+          const pt = parseFloat(getComputedStyle(tr.cells[0] || tr).paddingTop) || 0;
+          const zs = `${sel} > table${teil} > tr:nth-child(${[...tr.parentElement.children].indexOf(tr) + 1}) > *`;
+          regeln.push(`${zs}{padding-top:${(pt + dy).toFixed(1)}px!important}`);
+          // Gitterlinien nicht durch die Lücke zwischen den Seiten ziehen: senkrechte Linien erst ab der neuen Seite zeichnen
+          if (fig.classList.contains("gitter")) regeln.push(`${zs}{border-left-color:transparent!important;border-right-color:transparent!important;background-color:transparent!important;
+            background-image:linear-gradient(#bdbbb6,#bdbbb6),linear-gradient(#bdbbb6,#bdbbb6),linear-gradient(#bdbbb6,#bdbbb6)!important;background-repeat:no-repeat!important;
+            background-size:1px calc(100% - ${dy.toFixed(1)}px),1px calc(100% - ${dy.toFixed(1)}px),100% 1px!important;background-position:left bottom,right bottom,left ${dy.toFixed(1)}px!important}`);
+          neueSeite.push(tr);
+          schub += dy;
+        }
+        letzt = Math.max(letzt, top0 + schub + h);
+      });
+      vorher = fig;
     };
     gehen(ed, "#ar-seite");
     S.neueSeite = neueSeite;
@@ -811,9 +873,12 @@ window.ArbeitenModul = function (c) {
     });
     ed.addEventListener("paste", (ev) => {
       const html = ev.clipboardData?.getData("text/html");
-      if (!html) return;                                    // reiner Text: Browser macht das richtig
+      const text = ev.clipboardData?.getData("text/plain") || "";
+      if (!html && !/\n/.test(text)) return;                // eine Zeile reiner Text: Browser macht das richtig
       ev.preventDefault();
-      document.execCommand("insertHTML", false, saeubern(html));
+      document.execCommand("insertHTML", false, html ? saeubern(html) : textAbsaetze(text));
+      normalisieren(ed);
+      geaendert(p, d, ed);
     });
     ed.addEventListener("dblclick", (ev) => {
       const dg = ev.target.closest?.(".ar-diagramm");
@@ -1739,5 +1804,5 @@ window.ArbeitenModul = function (c) {
 
   const istArbeiten = (a) => ["arbeiten", "arbeit", "dokument"].includes(a?.art);
   return { laden, ansicht, nach, klick, absenden, eingabe, wahl, umbenennen, tasten, verlassen, istArbeiten, kiNeu,
-    liste: () => S.liste, intern: { S, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
+    liste: () => S.liste, intern: { S, normalisieren, textAbsaetze, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
 };
