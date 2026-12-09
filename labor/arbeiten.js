@@ -8,7 +8,7 @@
  * Gespeichert in Dokumente/BioLabor/arbeiten/<name>_<id>/projekt.json und dokumente/<dokument-id>.json. */
 "use strict";
 window.ArbeitenModul = function (c) {
-  const { Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, Formeln, Molekuel } = c;
+  const { Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, Formeln, Molekuel, DokDiagramm } = c;
 
   const S = { liste: [], doks: {}, analysen: {}, arbeit: null, kiReiter: "pruefen", fokus: null, bereich: null,
     pruefOpt: { neu: true, vonJahr: String(new Date().getFullYear() - 5) }, laufend: null };
@@ -110,7 +110,9 @@ window.ArbeitenModul = function (c) {
   /* Absätze mit Kennung A1, A2 … für die KI. */
   function absaetze(wurzel) {
     const liste = [];
-    wurzel.querySelectorAll("h1,h2,h3,p,li,blockquote,td,th,.ar-formel-block,.ar-molekuel,.ar-bild figcaption").forEach((el) => {
+    wurzel.querySelectorAll("h1,h2,h3,p,li,blockquote,td,th,.ar-formel-block,.ar-molekuel,.ar-bild figcaption,.ar-diagramm,.ar-tabelle figcaption").forEach((el) => {
+      if (el.classList.contains("ar-diagramm")) { const g = DokDiagramm.lesen(el); if (g) liste.push({ el, text: `Abbildung ${el.querySelector(".ar-abb-nr")?.textContent || ""}Diagramm (${g.art}) „${g.titel || ""}“, x: ${g.xAchse || "-"}, y: ${g.yAchse || "-"}, Daten: ${String(g.daten).replace(/\n/g, " | ")}`, art: "abbildung" }); return; }
+      if (el.tagName === "FIGCAPTION" && el.closest(".ar-tabelle")) { liste.push({ el, text: `Tabelle ${el.textContent.trim()}`, art: "tabelle" }); return; }
       if (el.closest(".ar-litverz,.ar-ivz") || el.querySelector("p,li")) return;
       if (el.tagName === "FIGCAPTION") { liste.push({ el, text: `Abbildung (Bild) ${el.textContent.trim()}`, art: "abbildung" }); return; }
       if (el.classList.contains("ar-molekuel")) { liste.push({ el, text: `Abbildung ${el.querySelector(".ar-abb-nr")?.textContent || ""}${Molekuel.alsText(el).trim()}`, art: "abbildung" }); return; }
@@ -161,6 +163,8 @@ window.ArbeitenModul = function (c) {
       const html = `<h2>Inhalt</h2><ol class="ar-ivz-liste">${kopf.map((h, i) => `<li class="${h.tagName === "H3" ? "unter" : ""}" data-ziel="${i}">${esc(h.textContent.trim())}</li>`).join("")}</ol>`;
       if (ivz.innerHTML !== html) ivz.innerHTML = html;
     }
+    tabellenEinhuellen(ed);
+    ed.querySelectorAll(".ar-tab-nr").forEach((n, i) => { if (n.textContent !== `Tab. ${i + 1}: `) n.textContent = `Tab. ${i + 1}: `; });
     ed.querySelectorAll(".ar-abb-nr").forEach((n, i) => { if (n.textContent !== `Abb. ${i + 1}: `) n.textContent = `Abb. ${i + 1}: `; });
     ed.querySelectorAll(".ar-formel-block .ar-formel-nr").forEach((n, i) => { if (n.textContent !== `(${i + 1})`) n.textContent = `(${i + 1})`; });
     let v = ed.querySelector(".ar-litverz");
@@ -508,18 +512,25 @@ window.ArbeitenModul = function (c) {
       ["liste", "•", "Aufzählung", "insertUnorderedList"], ["nliste", "1.", "Nummerierte Liste", "insertOrderedList"],
       ["einzug-", "⇠", "Einzug verkleinern"], ["einzug+", "⇢", "Einzug vergrößern"], "abstand", "|",
       ["undo", "↶", "Rückgängig (Strg+Z)", "undo"], ["redo", "↷", "Wiederholen (Strg+Y)", "redo"]],
-    einfuegen: [["tabelle", "▦ Tabelle", "Tabelle einfügen"], ["bild", "🖼 Bild", "Bild einfügen (PNG, JPG, SVG)"], ["link", "🔗 Link", "Link einfügen"],
+    einfuegen: [["tabelle", "▦ Tabelle", "Tabelle einfügen"], ["diagramm", "📊 Diagramm", "Interaktives Diagramm einfügen (Balken, Linie, Punkte, Kreis)"], ["bild", "🖼 Bild", "Bild einfügen (PNG, JPG, SVG)"], ["link", "🔗 Link", "Link einfügen"],
       ["zeichen", "Ω Symbol", "Sonderzeichen einfügen (°, µ, ±, α …)"], "|",
       ["formel", "∑ Formel", "Formel einfügen"], ["reaktion", "⇌ Reaktion", "Chemische Gleichung einfügen"], ["molekuel", "⌬ Molekül", "Molekül zeichnen (Skelett- und Keilstrichformel)"], "|",
       ["zitat", "[1] Zitat", "Quelle zitieren"], ["verzeichnis", "Literatur", "Literaturverzeichnis einfügen oder aktualisieren"],
       ["ivz", "≡ Inhalt", "Inhaltsverzeichnis an der Cursorstelle einfügen oder aktualisieren"], ["umbruch", "⤓ Seitenumbruch", "Seitenumbruch: der Text danach beginnt auf einer neuen Seite (Strg+Enter)"]],
-    ansicht: ["zoom", "|", ["suchen", "🔍 Suchen & Ersetzen", "Suchen und Ersetzen (Strg+H)"], ["statistik", "Wörter zählen", "Wörter, Zeichen, Absätze"],
+    tabelle: [["z-oben", "⤒ Zeile oben", "Zeile oberhalb einfügen"], ["z-unten", "⤓ Zeile unten", "Zeile unterhalb einfügen"],
+      ["s-links", "⇤ Spalte links", "Spalte links einfügen"], ["s-rechts", "⇥ Spalte rechts", "Spalte rechts einfügen"], "|",
+      ["z-weg", "Zeile löschen", "Zeile löschen"], ["s-weg", "Spalte löschen", "Spalte löschen"], ["t-weg", "🗑 Tabelle", "Ganze Tabelle löschen"], "|",
+      ["kopf", "Kopfzeile", "Erste Zeile als Kopfzeile an/aus"], ["t-titel", "Beschriftung", "Tabellenbeschriftung „Tab. n“ an/aus"], "tabstil", "zellfarbe", "|",
+      ["gleich", "⇹ gleich breit", "Alle Spalten gleich breit"], ["t-hoch", "↑", "Tabelle einen Block nach oben"], ["t-runter", "↓", "Tabelle einen Block nach unten"]],
+    ansicht: [["zoom-", "−", "Verkleinern (Strg+−, Strg+Mausrad)"], "zoom", ["zoom+", "+", "Vergrößern (Strg++, Strg+Mausrad)"], "|", ["suchen", "🔍 Suchen & Ersetzen", "Suchen und Ersetzen (Strg+H)"], ["statistik", "Wörter zählen", "Wörter, Zeichen, Absätze"],
       ["rechtschreib", "abc Rechtschreibung", "Rechtschreibprüfung des Browsers an/aus"]],
   };
   const SCHRIFTEN = [["", "Standard (Source Serif)"], ['"Times New Roman", Times, serif', "Times New Roman"], ["Georgia, serif", "Georgia"],
     ["Cambria, Georgia, serif", "Cambria"], ["Arial, Helvetica, sans-serif", "Arial"], ["Calibri, Carlito, sans-serif", "Calibri"],
     ['"Hanken Grotesk", sans-serif', "Hanken Grotesk"], ['Consolas, "JetBrains Mono", monospace', "Consolas (Code)"]];
   const GROESSEN = [8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48];
+  const TABSTILE = [["gitter", "Gitter"], ["wiss", "Wissenschaftlich (3 Linien)"], ["streifen", "Gestreift"], ["ohne", "Ohne Rahmen"]];
+  const ZOOMSTUFEN = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200];
   const alleWerkzeuge = () => Object.values(BAND).flat().filter(Array.isArray);
 
   function bandHtml(name) {
@@ -531,7 +542,13 @@ window.ArbeitenModul = function (c) {
         <button type="button" class="ar-wz" data-ar="marker-weg" title="Hervorhebung entfernen" aria-label="Hervorhebung entfernen">⊘</button>`;
       if (w === "abstand") return `<select class="feld ar-klein" data-ar="abstand" title="Zeilenabstand" aria-label="Zeilenabstand"><option value="">Zeilen …</option>
         ${["1.0", "1.15", "1.5", "2.0"].map((x) => `<option value="${x}">${x.replace(".", ",")}</option>`).join("")}</select>`;
-      if (w === "zoom") return `<label class="klein leise ar-zoom">Zoom <select class="feld ar-klein" data-ar="zoom" aria-label="Zoom">${[75, 90, 100, 110, 125, 150, 175, 200].map((z) =>
+      if (w === "tabstil") return `<select class="feld ar-klein" data-ar="tabstil" title="Tabellenformat" aria-label="Tabellenformat"><option value="">Format …</option>
+        ${TABSTILE.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select>
+        <select class="feld ar-klein" data-ar="tabausr" title="Ausrichtung und Breite" aria-label="Tabellenbreite"><option value="">Breite …</option>
+        <option value="auto">automatisch</option><option value="voll">volle Breite</option><option value="mitte">zentriert</option></select>`;
+      if (w === "zellfarbe") return `<label class="ar-wz ar-farbe" title="Zellfarbe"><span>▧</span><input type="color" data-ar="zellfarbe" value="#eef4fb" aria-label="Zellfarbe"></label>
+        <button type="button" class="ar-wz" data-ar="zellfarbe-weg" title="Zellfarbe entfernen" aria-label="Zellfarbe entfernen">⊘</button>`;
+      if (w === "zoom") return `<label class="klein leise ar-zoom">Zoom <select class="feld ar-klein" data-ar="zoom" aria-label="Zoom">${ZOOMSTUFEN.map((z) =>
         `<option value="${z}" ${Z.einst.arZoom === z ? "selected" : ""}>${z} %</option>`).join("")}<option value="0" ${!Z.einst.arZoom ? "selected" : ""}>Seitenbreite</option></select></label>`;
       return `<button type="button" class="ar-wz ar-wz-${w[0].replace(/[^a-z]/g, "")}" data-ar="${w[0]}" title="${esc(w[2])}" aria-label="${esc(w[2])}">${esc(w[1])}</button>`;
     }).join("");
@@ -542,9 +559,10 @@ window.ArbeitenModul = function (c) {
     return reiter(d.id, p) + `<div class="t-ansicht ar-editor ${Z.einst.kiZu ? "ki-zu" : ""}">
       <div class="ar-arbeitsflaeche">
         <div class="ar-menue">
-          <div class="ar-band-reiter" role="tablist">${[["start", "Start"], ["einfuegen", "Einfügen"], ["ansicht", "Ansicht"]].map(([k, t]) =>
-            `<button type="button" role="tab" data-band="${k}" aria-selected="${band === k}">${t}</button>`).join("")}
-            <span class="ar-rechts"><span class="leise klein" id="ar-woerter"></span><span class="leise klein" id="ar-zustand">gespeichert</span>
+          <div class="ar-band-reiter" role="tablist">${[["start", "Start"], ["einfuegen", "Einfügen"], ["ansicht", "Ansicht"], ["tabelle", "Tabelle"]].map(([k, t]) =>
+            `<button type="button" role="tab" data-band="${k}" aria-selected="${band === k}" ${k === "tabelle" ? 'class="ar-kontext" hidden' : ""}>${t}</button>`).join("")}
+            <span class="ar-rechts"><span class="ar-zoomleiste"><button type="button" class="ar-wz" data-a="ar-zoom" data-z="-1" title="Verkleinern (Strg+−)" aria-label="Verkleinern">−</button><button type="button" class="ar-zoomwert klein" data-a="ar-zoom" data-z="0" title="Seitenbreite" id="ar-zoomwert">100 %</button><button type="button" class="ar-wz" data-a="ar-zoom" data-z="1" title="Vergrößern (Strg++)" aria-label="Vergrößern">+</button></span>
+              <span class="leise klein" id="ar-woerter"></span><span class="leise klein" id="ar-zustand">gespeichert</span>
               <button type="button" class="knopf mini" data-a="ar-export">${ICON.bericht} Ausgeben</button></span></div>
           <div class="ar-werkzeuge" role="toolbar" aria-label="Format">
             <div class="ar-gruppe" data-band-inhalt="start" ${band === "start" ? "" : "hidden"}>
@@ -556,6 +574,7 @@ window.ArbeitenModul = function (c) {
               <span class="ar-trenn"></span>${bandHtml("start")}</div>
             <div class="ar-gruppe" data-band-inhalt="einfuegen" ${band === "einfuegen" ? "" : "hidden"}>${bandHtml("einfuegen")}</div>
             <div class="ar-gruppe" data-band-inhalt="ansicht" ${band === "ansicht" ? "" : "hidden"}>${bandHtml("ansicht")}</div>
+            <div class="ar-gruppe" data-band-inhalt="tabelle" hidden>${bandHtml("tabelle")}</div>
           </div>
           <input type="file" id="ar-bilddatei" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
         </div>
@@ -701,6 +720,16 @@ window.ArbeitenModul = function (c) {
     if (!st || !bahn) return;
     const z = Z.einst.arZoom ? Z.einst.arZoom / 100 : Math.max(0.4, Math.min(1.25, (bahn.clientWidth - 40) / 794));
     if (Math.abs((parseFloat(st.style.zoom) || 1) - z) > 0.005) st.style.zoom = z.toFixed(3);
+    const w = $("#ar-zoomwert"); if (w) w.textContent = `${Math.round(z * 100)} %`;
+    const sel = $('[data-ar="zoom"]'); if (sel) sel.value = String(Z.einst.arZoom || 0);
+  }
+  function zoomSchritt(richtung) {
+    const jetzt = Math.round((parseFloat($("#ar-stapel")?.style.zoom) || 1) * 100);
+    const neu = richtung > 0 ? ZOOMSTUFEN.find((z) => z > jetzt + 1) ?? 200 : [...ZOOMSTUFEN].reverse().find((z) => z < jetzt - 1) ?? 50;
+    Z.einst.arZoom = richtung === 0 ? 0 : neu;
+    c.einstSpeichern();
+    zoomSetzen();
+    const ed = $("#ar-seite"); if (ed) seitenBald(ed);
   }
   function seitenBald(ed) {
     if (S.seitenRaf) return;
@@ -764,6 +793,11 @@ window.ArbeitenModul = function (c) {
     S.bahnGroesse?.disconnect();
     S.bahnGroesse = new ResizeObserver(() => zoomSetzen());
     S.bahnGroesse.observe($(".ar-papierbahn"));
+    $(".ar-papierbahn").addEventListener("wheel", (ev) => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); zoomSchritt(ev.deltaY < 0 ? 1 : -1); }, { passive: false });
+    $(".ar-zoomleiste").addEventListener("mousedown", (ev) => ev.preventDefault());
+    $(".ar-zoomleiste").addEventListener("click", (ev) => { const b = ev.target.closest("[data-z]"); if (b) zoomSchritt(+b.dataset.z); });
+    DokDiagramm.binden(ed);
+    spaltenZiehen(p, d, ed);
     zoomSetzen();
     seitenUmbrechen(ed);
     woerterZeigen(d);
@@ -780,6 +814,8 @@ window.ArbeitenModul = function (c) {
       document.execCommand("insertHTML", false, saeubern(html));
     });
     ed.addEventListener("dblclick", (ev) => {
+      const dg = ev.target.closest?.(".ar-diagramm");
+      if (dg) { ev.preventDefault(); diagrammEinfuegen(p, d, DokDiagramm.lesen(dg) || {}, dg); return; }
       const mol = ev.target.closest?.(".ar-molekuel");
       if (mol) {
         ev.preventDefault();
@@ -802,12 +838,15 @@ window.ArbeitenModul = function (c) {
     ed.addEventListener("keydown", (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "h") { ev.preventDefault(); suchDialog(p, d, ed); return; }
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); befehl(p, d, "umbruch"); return; }
+      if ((ev.ctrlKey || ev.metaKey) && ["+", "=", "-", "0"].includes(ev.key)) { ev.preventDefault(); zoomSchritt(ev.key === "-" ? -1 : ev.key === "0" ? 0 : 1); return; }
+      if (ev.key === "Tab" && ev.target.closest && zelleVon(ed)) { ev.preventDefault(); zelleWeiter(p, d, ed, ev.shiftKey ? -1 : 1); return; }
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); dokSpeichern(p, d); }
     });
     const merken = () => {
       const sel = document.getSelection();
       if (sel?.rangeCount && ed.contains(sel.anchorNode)) {
         S.bereich = sel.getRangeAt(0).cloneRange();
+        tabReiter(!!zelleVon(ed));
         const block = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
         const art = block?.closest("h1,h2,h3,blockquote,p,li")?.tagName.toLowerCase();
         const wahl = $(".ar-absatz");
@@ -832,6 +871,7 @@ window.ArbeitenModul = function (c) {
       if (!b) return;
       befehl(p, d, b.dataset.ar);
     });
+    $(".ar-band-reiter").addEventListener("mousedown", (ev) => { if (ev.target.closest("[data-band]")) ev.preventDefault(); });
     $(".ar-band-reiter").addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-band]");
       if (!b) return;
@@ -842,6 +882,7 @@ window.ArbeitenModul = function (c) {
     leiste.addEventListener("change", (ev) => {
       const el = ev.target, art = el.dataset.ar;
       if (!art) return;
+      if (art === "tabstil" || art === "tabausr" || art === "zellfarbe") { tabelleAendern(p, d, ed, art, el.value); if (art !== "zellfarbe") el.value = ""; return; }
       if (art === "absatz") { auswahlZurueck(ed); document.execCommand("formatBlock", false, `<${el.value}>`); }
       else if (art === "schrift") stilSetzen(ed, "fontFamily", el.value);
       else if (art === "groesse" && el.value) stilSetzen(ed, "fontSize", el.value + "pt");
@@ -924,7 +965,7 @@ window.ArbeitenModul = function (c) {
   }
 
   /* Formeln, Moleküle, Bilder per Ziehen verschieben */
-  const ZIEHBAR = ".ar-formel,.ar-formel-block,.ar-molekuel,.ar-bild";
+  const ZIEHBAR = ".ar-formel,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tab-griff";
   function ziehbar(ed) { ed.querySelectorAll(ZIEHBAR).forEach((x) => { if (x.getAttribute("draggable") !== "true") x.setAttribute("draggable", "true"); }); }
   function ziehenEinrichten(p, d, ed) {
     let el = null;
@@ -932,6 +973,7 @@ window.ArbeitenModul = function (c) {
     linie.className = "ar-ablage-linie";
     ed.addEventListener("dragstart", (ev) => {
       el = ev.target.closest?.(ZIEHBAR);
+      if (el?.classList.contains("ar-tab-griff")) { el = el.closest(".ar-tabelle"); ev.dataTransfer.setDragImage?.(el, 10, 10); }
       if (!el || !ed.contains(el)) { el = null; return; }
       ev.dataTransfer.effectAllowed = "move";
       ev.dataTransfer.setData("text/plain", " ");
@@ -1040,10 +1082,14 @@ window.ArbeitenModul = function (c) {
     if (art === "tabelle") {
       auswahlZurueck(ed);
       const zelle = "<td><br></td>";
-      document.execCommand("insertHTML", false, `<table class="ar-tab"><tbody><tr>${"<th><br></th>".repeat(3)}</tr><tr>${zelle.repeat(3)}</tr><tr>${zelle.repeat(3)}</tr></tbody></table><p><br></p>`);
+      document.execCommand("insertHTML", false, `<figure class="ar-tabelle gitter">${TAB_GRIFF}<figcaption><span class="ar-tab-nr" contenteditable="false"></span>Beschriftung</figcaption><table class="ar-tab"><tbody><tr>${"<th><br></th>".repeat(3)}</tr><tr>${zelle.repeat(3)}</tr><tr>${zelle.repeat(3)}</tr></tbody></table></figure><p><br></p>`);
+      geaendert(p, d, ed);
     } else if (art === "formel" || art === "reaktion") {
       formelEinfuegen(p, d, { art: art === "reaktion" ? "chemie" : "mathe" });
     } else if (art === "molekuel") molekuelEinfuegen(p, d, {});
+    else if (art === "diagramm") diagrammEinfuegen(p, d, {});
+    else if (["z-oben", "z-unten", "s-links", "s-rechts", "z-weg", "s-weg", "t-weg", "kopf", "t-titel", "gleich", "t-hoch", "t-runter", "zellfarbe-weg"].includes(art)) tabelleAendern(p, d, ed, art);
+    else if (art === "zoom-" || art === "zoom+") zoomSchritt(art === "zoom+" ? 1 : -1);
     else if (art === "zitat") zitierDialog(p, d);
     else if (art === "verzeichnis") {
       nummerieren(p, ed, { verzeichnis: true });
@@ -1080,6 +1126,127 @@ window.ArbeitenModul = function (c) {
     d.html = ed.innerHTML;
     woerterZeigen(d);
     dokSpeichernBald(p, d, 50);
+  }
+
+  async function diagrammEinfuegen(p, d, vorher, alt = null) {
+    const ed = $("#ar-seite");
+    const w = await DokDiagramm.bearbeiten(vorher);
+    if (!w || !ed) return;
+    const html = DokDiagramm.element(w);
+    if (alt && ed.contains(alt)) alt.replaceWith(html2dom(html).firstElementChild);
+    else { auswahlZurueck(ed); document.execCommand("insertHTML", false, html + "<p><br></p>"); }
+    geaendert(p, d, ed);
+  }
+
+  /* ---------------------------------------------------------------- Tabellen
+     Jede Tabelle steckt in <figure class="ar-tabelle STIL"> mit Griff zum Verschieben (⠿) und optionaler Beschriftung „Tab. n“.
+     Spaltenbreiten stehen in <colgroup> (in %), damit sie im Export und PDF gleich bleiben. */
+  const TAB_GRIFF = '<span class="ar-tab-griff" contenteditable="false" draggable="true" title="Tabelle verschieben (ziehen)">⠿</span>';
+  function tabellenEinhuellen(ed) {
+    ed.querySelectorAll("table").forEach((t) => {
+      if (t.closest(".ar-tabelle") || t.closest(".ar-litverz,.fm-bilanz")) return;
+      const fig = document.createElement("figure");
+      fig.className = "ar-tabelle gitter";
+      t.before(fig); fig.append(t);
+      t.classList.add("ar-tab");
+    });
+    ed.querySelectorAll(".ar-tabelle").forEach((fig) => {
+      if (!fig.querySelector(":scope > table")) { fig.remove(); return; }
+      if (!fig.querySelector(":scope > .ar-tab-griff")) fig.insertAdjacentHTML("afterbegin", TAB_GRIFF);
+    });
+  }
+  const zelleVon = (ed) => { const n = (S.bereich || document.getSelection()?.getRangeAt?.(0))?.startContainer; const el = n && (n.nodeType === 1 ? n : n.parentElement); return el && ed.contains(el) ? el.closest("td,th") : null; };
+  function tabReiter(an) {
+    const r = $('.ar-band-reiter [data-band="tabelle"]');
+    if (!r || r.hidden === !an) return;
+    r.hidden = !an;
+    if (!an && S.band === "tabelle") $('.ar-band-reiter [data-band="start"]')?.click();
+  }
+  function raster(t) {                       // Zellen als Matrix (ohne verbundene Zellen)
+    return [...t.rows].map((r) => [...r.cells]);
+  }
+  function cursorIn(el) { const r = document.createRange(); r.selectNodeContents(el); r.collapse(true); const s = document.getSelection(); s.removeAllRanges(); s.addRange(r); S.bereich = r.cloneRange(); }
+  function zelleWeiter(p, d, ed, schritt) {
+    const z = zelleVon(ed); if (!z) return;
+    const t = z.closest("table"), alle = [...t.querySelectorAll("td,th")];
+    let i = alle.indexOf(z) + schritt;
+    if (i >= alle.length) { tabelleAendern(p, d, ed, "z-unten"); return; }
+    if (i < 0) i = 0;
+    cursorIn(alle[i]);
+  }
+  function tabelleAendern(p, d, ed, art, wert) {
+    auswahlZurueck(ed);
+    const z = zelleVon(ed);
+    if (!z) { meldung("Setze den Cursor zuerst in eine Tabellenzelle.", "fehler"); return; }
+    const t = z.closest("table"), fig = t.closest(".ar-tabelle");
+    const zeile = z.parentElement, spalte = z.cellIndex, M = raster(t);
+    const neueZelle = (wie) => { const x = document.createElement(wie.tagName === "TH" && wie.parentElement.rowIndex === 0 ? "th" : "td"); x.innerHTML = "<br>"; if (wie.style.backgroundColor) x.style.backgroundColor = wie.style.backgroundColor; return x; };
+    const cols = () => { let cg = t.querySelector("colgroup"); return cg ? [...cg.children] : null; };
+    if (art === "z-oben" || art === "z-unten") {
+      const neu = document.createElement("tr");
+      [...zeile.cells].forEach((c) => { const x = document.createElement(art === "z-oben" && zeile.rowIndex === 0 && c.tagName === "TH" ? "th" : "td"); x.innerHTML = "<br>"; neu.append(x); });
+      if (art === "z-oben") zeile.before(neu); else zeile.after(neu);
+      cursorIn(neu.cells[Math.min(spalte, neu.cells.length - 1)]);
+    } else if (art === "s-links" || art === "s-rechts") {
+      M.forEach((r) => { const ref = r[Math.min(spalte, r.length - 1)]; const x = neueZelle(ref); if (art === "s-links") ref.before(x); else ref.after(x); });
+      const cg = cols(); if (cg) { const c0 = cg[spalte]; const nc = document.createElement("col"); if (art === "s-links") c0?.before(nc); else c0?.after(nc); spaltenGleich(t); }
+    } else if (art === "z-weg") {
+      if (t.rows.length <= 1) { tabelleAendern(p, d, ed, "t-weg"); return; }
+      const nach = zeile.nextElementSibling || zeile.previousElementSibling; zeile.remove(); cursorIn(nach.cells[Math.min(spalte, nach.cells.length - 1)]);
+    } else if (art === "s-weg") {
+      if (M[0].length <= 1) { tabelleAendern(p, d, ed, "t-weg"); return; }
+      M.forEach((r) => r[spalte]?.remove()); cols()?.[spalte]?.remove(); if (cols()) spaltenGleich(t);
+      cursorIn(zeile.cells[Math.max(0, spalte - 1)]);
+    } else if (art === "t-weg") {
+      const nach = (fig || t).nextElementSibling; (fig || t).remove(); if (nach) cursorIn(nach);
+    } else if (art === "kopf") {
+      const r0 = t.rows[0], istKopf = [...r0.cells].every((c) => c.tagName === "TH");
+      [...r0.cells].forEach((c) => { const x = document.createElement(istKopf ? "td" : "th"); x.innerHTML = c.innerHTML; x.style.cssText = c.style.cssText; c.replaceWith(x); });
+    } else if (art === "t-titel" && fig) {
+      const cap = fig.querySelector(":scope > figcaption");
+      if (cap) cap.remove(); else fig.querySelector(".ar-tab-griff").insertAdjacentHTML("afterend", '<figcaption><span class="ar-tab-nr" contenteditable="false"></span>Beschriftung</figcaption>');
+    } else if (art === "gleich") spaltenGleich(t);
+    else if ((art === "t-hoch" || art === "t-runter") && fig) {
+      if (art === "t-hoch" && fig.previousElementSibling) fig.previousElementSibling.before(fig);
+      if (art === "t-runter" && fig.nextElementSibling) fig.nextElementSibling.after(fig);
+      fig.scrollIntoView({ block: "nearest" });
+    } else if (art === "tabstil" && fig && wert) { TABSTILE.forEach(([k]) => fig.classList.remove(k)); fig.classList.add(wert); }
+    else if (art === "tabausr" && fig && wert) { fig.classList.remove("voll", "mitte"); if (wert !== "auto") fig.classList.add(wert); }
+    else if (art === "zellfarbe" || art === "zellfarbe-weg") {
+      const r = S.bereich; const zellen = [...t.querySelectorAll("td,th")].filter((c) => r && !r.collapsed ? r.intersectsNode(c) : c === z);
+      zellen.forEach((c) => { c.style.backgroundColor = art === "zellfarbe" ? wert : ""; });
+    }
+    geaendert(p, d, ed);
+  }
+  function spaltenGleich(t) {
+    const n = Math.max(...[...t.rows].map((r) => r.cells.length));
+    t.querySelector("colgroup")?.remove();
+    t.insertAdjacentHTML("afterbegin", `<colgroup>${`<col style="width:${(100 / n).toFixed(2)}%">`.repeat(n)}</colgroup>`);
+    t.style.width = "100%"; t.style.tableLayout = "fixed";
+  }
+  /* Spaltenbreite mit der Maus: am rechten Rand einer Zelle ziehen. */
+  function spaltenZiehen(p, d, ed) {
+    const RAND = 5;
+    const amRand = (ev) => { const c = ev.target.closest?.("td,th"); if (!c || !ed.contains(c) || !c.closest(".ar-tabelle")) return null; const r = c.getBoundingClientRect(); return r.right - ev.clientX <= RAND && ev.clientX <= r.right + 1 && c.nextElementSibling ? c : null; };
+    ed.addEventListener("mousemove", (ev) => { if (S.spalteZieh) return; const c = amRand(ev); ed.classList.toggle("ar-spaltenrand", !!c); });
+    ed.addEventListener("mousedown", (ev) => {
+      const c = amRand(ev); if (!c || ev.button !== 0) return;
+      ev.preventDefault();
+      const t = c.closest("table"), n = Math.max(...[...t.rows].map((r) => r.cells.length));
+      const breiten = [...t.rows[0].cells].map((x) => x.getBoundingClientRect().width);
+      const gesamt = t.getBoundingClientRect().width;
+      if (!t.querySelector("colgroup") || t.querySelector("colgroup").children.length !== n) { t.querySelector("colgroup")?.remove(); t.insertAdjacentHTML("afterbegin", `<colgroup>${breiten.map((b) => `<col style="width:${(b / gesamt * 100).toFixed(2)}%">`).join("")}</colgroup>`); }
+      t.style.width = t.style.width || (gesamt / (t.closest(".ar-tabelle")?.getBoundingClientRect().width || gesamt) * 100).toFixed(1) + "%"; t.style.tableLayout = "fixed";
+      const col = t.querySelectorAll("col"), i = c.cellIndex, x0 = ev.clientX, a0 = breiten[i], b0 = breiten[i + 1];
+      S.spalteZieh = true;
+      const bew = (e) => {
+        const dx = Math.max(24 - a0, Math.min(b0 - 24, e.clientX - x0));
+        col[i].style.width = ((a0 + dx) / gesamt * 100).toFixed(2) + "%";
+        col[i + 1].style.width = ((b0 - dx) / gesamt * 100).toFixed(2) + "%";
+      };
+      const los = () => { document.removeEventListener("mousemove", bew); document.removeEventListener("mouseup", los); S.spalteZieh = false; ed.classList.remove("ar-spaltenrand"); geaendert(p, d, ed); };
+      document.addEventListener("mousemove", bew); document.addEventListener("mouseup", los);
+    });
   }
 
   async function molekuelEinfuegen(p, d, vorher, alt = null) {
@@ -1262,14 +1429,46 @@ window.ArbeitenModul = function (c) {
   }
 
   // ---------------------------------------------------------------- Ausgeben
+  /* Export mit denselben Regeln wie im Editor: alle CSS-Regeln für .ar-seite und die eingebetteten Blöcke werden aus den
+     Stylesheets der App übernommen (.ar-seite → body, CSS-Variablen durch ihre Werte ersetzt). Seite A4, Ränder 2,5/2/2/2,5 cm
+     wie die A4-Ansicht des Editors, Grundschrift 16 px = 12 pt. */
+  const EXPORT_AUSLASSEN = /:hover|:focus|\.a4|ar-ablage-linie|ar-zieht|ar-spaltenrand|caret/;
+  function dokCss() {
+    const wurzel = getComputedStyle(document.documentElement);
+    const wert = (n) => { const v = wurzel.getPropertyValue(n).trim(); const m = /^light-dark\((.*?),(.*)\)$/.exec(v); return m ? m[1].trim() : v; };
+    const ersetzen = (t) => { let alt; do { alt = t; t = t.replace(/var\((--[\w-]+)(?:,\s*([^()]*))?\)/g, (_, n, f) => wert(n) || f || "initial"); } while (t !== alt && /var\(/.test(t)); return t; };
+    const regeln = [];
+    for (const sh of document.styleSheets) {
+      if (sh.ownerNode?.id === "ar-umbr-stil") continue;
+      let liste; try { liste = sh.cssRules; } catch (_) { continue; }
+      const temml = /temml/i.test(sh.href || "");
+      for (const r of liste) {
+        if (r.type === CSSRule.FONT_FACE_RULE) continue;
+        if (r.type !== CSSRule.STYLE_RULE) continue;
+        const sel = r.selectorText;
+        if (!temml && !/\.ar-|\.dd-|^math/.test(sel)) continue;
+        if (EXPORT_AUSLASSEN.test(sel)) continue;
+        if (/\.ar-(seite|formel|formel-block|formel-inhalt|formel-nr|molekuel|bild|zit|litverz|ivz|ivz-liste|tabelle|tab|tab-nr|tab-griff|diagramm|umbruch|abb-nr)\b|^math/.test(sel) || temml)
+          regeln.push(ersetzen(r.cssText.replace(/\.ar-seite(?![\w-])/g, "body")));
+      }
+    }
+    return regeln.join("\n");
+  }
   function exportHtml(p, d, fuerWord = false) {
     const ed = $("#ar-seite");
-    const inhalt = (ed ? ed.innerHTML : d.html).replace(/​/g, "").replace(/ contenteditable="false"/g, "");
-    const stil = `body{font-family:"Times New Roman",serif;font-size:12pt;line-height:1.5;max-width:17cm;margin:2cm auto}h1{font-size:18pt}h2{font-size:14pt}h3{font-size:12pt}
-      table{border-collapse:collapse}math{font-family:"Cambria Math","STIX Two Math",math}.ar-formel-block{display:flex;align-items:center;margin:.6em 0}.ar-formel-inhalt{flex:1;text-align:center}figure{text-align:center;margin:1em auto}figure img{max-width:100%}.ar-umbruch{break-after:page;page-break-after:always}.ar-ivz li.unter{margin-left:1.2em;list-style:none}figcaption{font-size:10pt}td,th{border:1px solid #999;padding:4px 8px}blockquote{margin-left:1cm;font-style:italic}.ar-litverz ol{padding-left:1.4em}
-      .ar-zit{white-space:nowrap}a{color:#1d5fbf}.ar-ivz{margin-bottom:1.5em}.ar-ivz li{list-style:decimal}
-      @page{size:A4;margin:2.5cm 2cm 2cm 2.5cm}@media print{body{max-width:none;margin:0}h1,h2,h3{break-after:avoid}figure,.ar-formel-block,table{break-inside:avoid}}`;
-    return `<!DOCTYPE html><html lang="de"${fuerWord ? ' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"' : ""}><head><meta charset="utf-8"><title>${esc(d.titel)}</title><style>${stil}</style></head><body>${inhalt}</body></html>`;
+    const kopie = (ed || html2dom(d.html || "")).cloneNode(true);
+    kopie.querySelectorAll(".ar-tab-griff").forEach((x) => x.remove());
+    kopie.querySelectorAll(".ar-diagramm").forEach((f) => { const g = DokDiagramm.lesen(f), alt = f.querySelector("svg"); if (g && alt) alt.outerHTML = DokDiagramm.svg(g); });
+    const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "");
+    const seite = `@page{size:A4;margin:2.5cm 2cm 2cm 2.5cm}
+      html{background:#fff}
+      body{margin:0 auto;padding:2.5cm 2cm 2cm 2.5cm;max-width:21cm;width:auto;min-height:0;border:0;box-shadow:none;background:#fff;color:#1b1b1d;font:16px/1.65 "Source Serif 4",Georgia,"Times New Roman",serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      @media print{body{padding:0;max-width:none}h1,h2,h3{break-after:avoid}figure,.ar-formel-block,tr,.ar-diagramm{break-inside:avoid}.ar-umbruch{border:0!important;height:0;margin:0;break-after:page;page-break-after:always}.ar-umbruch::after{display:none}}
+      .ar-umbruch{break-after:page;page-break-after:always}.ar-tab-griff{display:none}`;
+    const stil = (fuerWord ? `body{font-family:"Times New Roman",serif;font-size:12pt;line-height:1.5}h1{font-size:18pt}h2{font-size:14pt}h3{font-size:12pt}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}` : "")
+      + dokCss() + "\n" + seite;
+    const schrift = fuerWord ? "" : '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">';
+    return `<!DOCTYPE html><html lang="de"${fuerWord ? ' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"' : ""}><head><meta charset="utf-8"><title>${esc(d.titel)}</title>${schrift}<style>${stil}</style></head><body>${inhalt}</body></html>`;
   }
   function exportieren(p, d) {
     dialog(`<h2>Dokument ausgeben</h2>
@@ -1531,5 +1730,5 @@ window.ArbeitenModul = function (c) {
 
   const istArbeiten = (a) => ["arbeiten", "arbeit", "dokument"].includes(a?.art);
   return { laden, ansicht, nach, klick, absenden, eingabe, wahl, umbenennen, tasten, verlassen, istArbeiten, kiNeu,
-    liste: () => S.liste, intern: { S, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
+    liste: () => S.liste, intern: { S, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
 };

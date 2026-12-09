@@ -989,6 +989,39 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .ar-seite.a4 .ar-umbruch{margin:.6em 0;border-top:1px dashed #d3d1cc}
 @media (max-width:760px){.ar-seite.a4{padding:94px 76px 76px 94px}}
 @media print{.ar-seite.a4{background:none;filter:none;min-height:0!important}.ar-nummern{display:none}}
+/* Tabellen im Dokument */
+.ar-tabelle{position:relative;margin:.4em 0 1.1em}
+.ar-tabelle.mitte{display:table;margin-left:auto;margin-right:auto}.ar-tabelle.mitte table{margin:0 auto}
+.ar-tabelle.voll table{width:100%}
+.ar-tabelle table{border-collapse:collapse;margin:0;min-width:0}
+.ar-tabelle figcaption{font:600 14.5px/1.4 var(--serif);color:#2c2c30;margin:0 0 .35em;outline:none}
+.ar-tabelle td,.ar-tabelle th{padding:5px 9px;vertical-align:top;min-width:40px;word-break:break-word}
+.ar-tabelle.gitter td,.ar-tabelle.gitter th{border:1px solid #bdbbb6}.ar-tabelle.gitter th{background:#f3f2ef;text-align:left}
+.ar-tabelle.wiss table{border-top:2px solid #1b1b1d;border-bottom:2px solid #1b1b1d}.ar-tabelle.wiss td,.ar-tabelle.wiss th{border:0}
+.ar-tabelle.wiss th{border-bottom:1px solid #1b1b1d;text-align:left;background:none}
+.ar-tabelle.streifen td,.ar-tabelle.streifen th{border:0;border-bottom:1px solid #e1dfda}.ar-tabelle.streifen tr:nth-child(even) td{background:#f6f5f2}
+.ar-tabelle.streifen th{background:#2f6fd6;color:#fff;text-align:left}
+.ar-tabelle.ohne td,.ar-tabelle.ohne th{border:0}.ar-tabelle.ohne th{text-align:left}
+.ar-tab-griff{position:absolute;left:-26px;top:2px;width:20px;height:22px;display:grid;place-items:center;border-radius:4px;color:#8a8a8e;cursor:grab;opacity:0;transition:opacity .12s;user-select:none;font-size:15px}
+.ar-tabelle:hover .ar-tab-griff,.ar-tabelle:focus-within .ar-tab-griff{opacity:1}.ar-tab-griff:hover{background:#f0eee9;color:#e2572c}
+.ar-spaltenrand,.ar-spaltenrand *{cursor:col-resize!important}
+.ar-band-reiter .ar-kontext{color:#e2572c;font-weight:600}
+.ar-zoomleiste{display:inline-flex;align-items:center;gap:2px;margin-right:4px}
+.ar-zoomwert{border:0;background:none;color:var(--leise);min-width:46px;cursor:pointer;font-variant-numeric:tabular-nums;font-family:var(--sans)}
+.ar-zoomwert:hover{color:var(--ink)}
+/* Diagramme im Dokument (dokdiagramm.js) */
+.ar-diagramm{margin:.8em auto 1em;text-align:center;cursor:grab;border-radius:6px;padding:4px 0}
+.ar-diagramm:hover{background:#fbf6f2}
+.ar-diagramm svg{width:100%;height:auto;display:block}
+.ar-diagramm figcaption{font:13.5px/1.4 var(--serif);color:#46464a;margin-top:4px}
+.ar-diagramm .dd-teil{transition:opacity .12s}.ar-diagramm svg:hover .dd-teil{opacity:.55}.ar-diagramm svg .dd-teil:hover{opacity:1}
+.dd-tipp{position:fixed;z-index:9999;pointer-events:none;background:#1b1b1d;color:#fff;font:12.5px/1.3 var(--sans);padding:5px 8px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.dialog.breit{width:min(1060px,94vw);max-width:none}
+.dd-dialog{display:grid;gap:10px}
+.dd-raster{display:grid;grid-template-columns:minmax(280px,1fr) minmax(320px,1.25fr);gap:16px;align-items:start}
+.dd-zwei{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dd-vorschau{background:#fff;color:#1b1b1d;border:1px dashed var(--linie);border-radius:8px;padding:8px}.dd-vorschau svg{width:100%;height:auto}
+@media (max-width:760px){.dd-raster{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="vendor/temml/Temml-Local.css">
 </head>
@@ -1014,6 +1047,7 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 <script src="vendor/temml/mhchem.min.js"></script>
 <script src="formeln.js"></script>
 <script src="molekuel.js"></script>
+<script src="dokdiagramm.js"></script>
 <script src="arbeiten.js"></script>
 <script src="app.js"></script>
 </body>

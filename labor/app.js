@@ -2176,8 +2176,9 @@ So antwortest du:
   }
   const Formeln = window.FormelModul({ esc, dialog, dialogZu, KI, meldung });
   const Molekuel = window.MolekuelModul({ esc, dialog, dialogZu, meldung, Netz });
+  const DokDiagramm = window.DokDiagrammModul({ esc, dialog, dialogZu });
   const Arbeiten = window.ArbeitenModul({ Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON,
-    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln, Molekuel,
+    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln, Molekuel, DokDiagramm,
     merkliste: () => Literatur.merkliste(), literaturHolen: (q, o) => Literatur.holen(q, o) });
   window.__labor = { Z, KI, Netz, Literatur, Arbeiten };     // Zugriff für die Playwright-Tests
 
