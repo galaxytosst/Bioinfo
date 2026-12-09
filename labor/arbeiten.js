@@ -1466,7 +1466,8 @@ window.ArbeitenModul = function (c) {
     const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "");
     const seite = `@page{size:A4;margin:2.5cm 2cm 2cm 2.5cm}
       html{background:#fff}
-      body{margin:0 auto;padding:2.5cm 2cm 2cm 2.5cm;max-width:21cm;width:auto;min-height:0;border:0;box-shadow:none;background:#fff;color:#1b1b1d;font:16px/1.65 "Source Serif 4",Georgia,"Times New Roman",serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body{margin:0 auto;padding:2.5cm 2cm 2cm 2.5cm;max-width:21cm;width:auto;min-height:0;border:0;box-shadow:none;background:#fff;color:#1b1b1d;font:16px/1.65 "Source Serif 4",Georgia,"Times New Roman",serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow-wrap:break-word;word-wrap:break-word}
+      img,svg,table,math{max-width:100%}
       @media print{body{padding:0;max-width:none}h1,h2,h3{break-after:avoid}figure,.ar-formel-block,tr,.ar-diagramm{break-inside:avoid}.ar-umbruch{border:0!important;height:0;margin:0;break-after:page;page-break-after:always}.ar-umbruch::after{display:none}}
       .ar-umbruch{break-after:page;page-break-after:always}.ar-tab-griff{display:none}
       /* Seitenumbrüche genau wie in der A4-Ansicht des Editors: dort beginnt ein Block auf einer neuen Seite (data-ns), sonst wird kein Block geteilt */
