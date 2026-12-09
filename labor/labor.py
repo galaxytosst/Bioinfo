@@ -548,7 +548,7 @@ def plane(pid):
                                                if n_proteine >= 2 else ": Kennzahlen des Proteins"))
         laenge = (gene or [x["laenge"] for x in prot])[0]
         if E["STRUKTUR"] or E["UNIPROT"] or laenge <= 1500:
-            dazu("struktur", ("Struktur " + str(E["STRUKTUR"]) + " ist im Projekt eingestellt") if E["STRUKTUR"]
+            dazu("struktur", ("Struktur " + str(E["STRUKTUR"]) + " ist in dieser Analyse eingestellt") if E["STRUKTUR"]
                  else f"Protein mit {laenge} Aminosäuren: passende 3D-Struktur in der PDB suchen", netz=True)
     if dna:
         kurz = [x for x in dna if x["laenge"] <= 300_000]
@@ -760,7 +760,7 @@ def _primer_analyse(daten, aus, einstellungen_json, proteine):
     sequenzen = {n: s for n, s in sequenzen.items() if s and art_der_sequenz(s) == "dna"}
     if not sequenzen:
         return {"name": "", "laenge": 0, "paare": [], "namen": [], "einstellungen": {},
-                "warnungen": ["Im Projekt ist keine DNA-Sequenz. Primer lassen sich nur für DNA entwerfen."],
+                "warnungen": ["In dieser Analyse ist keine DNA-Sequenz. Primer lassen sich nur für DNA entwerfen."],
                 "text": "Keine DNA-Sequenz vorhanden."}
     E = _primer_einstellungen(einstellungen_json)
     namen = list(sequenzen)
@@ -870,7 +870,7 @@ def _primer_html(R):
         teile.append(f"<li><b>{kurz}:</b> Haarnadel {x['haarnadel']} bp, Selbstdimer {x['selbstdimer']} bp "
                      f"(am 3'-Ende {x['selbstdimer3']} bp), Bindestellen mit höchstens einer Fehlpaarung: "
                      f"{eigen} in dieser Sequenz"
-                     + (f", {fremd} in anderen Sequenzen des Projekts" if fremd else "") + "</li>")
+                     + (f", {fremd} in anderen Sequenzen dieser Analyse" if fremd else "") + "</li>")
     teile.append(f"<li><b>Paar:</b> Kreuzdimer {p['kreuzdimer']} bp (am 3'-Ende {p['kreuzdimer3']} bp), "
                  f"Tm-Unterschied {abs(p['f']['tm'] - p['r']['tm']):.1f} °C</li>".replace(".", ","))
     h.append('<div class="box"><b>Bestes Paar im Detail</b><ul class="liste">' + "".join(teile) + "</ul>"
