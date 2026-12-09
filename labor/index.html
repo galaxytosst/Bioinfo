@@ -901,7 +901,24 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .ar-qzeile{padding:8px 0;border-bottom:1px solid var(--linie)}
 @media (max-width:760px){.ar-seite{padding:36px 20px;min-height:70vh}.ar-rechts{margin-left:0}}
 @media print{.seite,.reiterleiste,.ar-werkzeuge,.ki-leiste,.griff,.ar-doktitel,.menue-knopf{display:none!important}.ar-seite{border:0;box-shadow:none;padding:0}}
+
+/* Formeln (formeln.js, Temml) */
+.ar-formel{display:inline-block;padding:0 2px;border-radius:4px;cursor:pointer}
+.ar-formel:hover,.ar-formel-block:hover{background:#fcefe9}
+.ar-formel-block{display:flex;align-items:center;margin:.5em 0 .9em;padding:4px 0;border-radius:6px;cursor:pointer}
+.ar-formel-inhalt{flex:1;text-align:center;overflow-x:auto}
+.ar-formel-nr{flex:none;min-width:3em;text-align:right;color:#46464a}
+.ar-seite math{font-size:1.05em}
+.fm-fehler{color:var(--rot);font-family:var(--mono);font-size:.85em}
+.fm-dialog{display:grid;gap:10px;min-width:min(560px,80vw)}
+.fm-art{padding:0;margin-bottom:2px}
+.fm-knoepfe{padding:0}.fm-knoepfe .chip{min-width:34px;justify-content:center}
+.fm-vorschau{min-height:64px;display:grid;place-items:center;border:1px dashed var(--linie);border-radius:8px;padding:10px;background:var(--papier);color:#1b1b1d;overflow-x:auto;font-size:1.15em}
+.fm-ki{display:flex;gap:8px}.fm-ki .feld{flex:1}
+.fm-gut{color:var(--gruen);margin:0}.fm-warn{color:var(--warn);margin:0}
+.fm-bilanz{margin:6px 0}.fm-bilanz .fm-falsch td,.fm-bilanz .fm-falsch th{color:var(--rot);font-weight:600}
 </style>
+<link rel="stylesheet" href="vendor/temml/Temml-Local.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -921,6 +938,9 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 <script src="lernen.js"></script>
 <script src="labore.js"></script>
 <script src="literatur.js"></script>
+<script src="vendor/temml/temml.min.js"></script>
+<script src="vendor/temml/mhchem.min.js"></script>
+<script src="formeln.js"></script>
 <script src="arbeiten.js"></script>
 <script src="app.js"></script>
 </body>

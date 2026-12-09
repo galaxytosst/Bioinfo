@@ -2174,8 +2174,9 @@ So antwortest du:
       titel: t.titel, methode: TYP[t.typ]?.methode || t.typ, status: t.status,
       kennzahlen: (t.ergebnis?.kennzahlen || []).map((k) => ({ name: k.name, wert: k.wert })), einordnung: t.einordnung?.text || "" })) };
   }
+  const Formeln = window.FormelModul({ esc, dialog, dialogZu, KI, meldung });
   const Arbeiten = window.ArbeitenModul({ Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON,
-    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo,
+    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln,
     merkliste: () => Literatur.merkliste(), literaturHolen: (q, o) => Literatur.holen(q, o) });
   window.__labor = { Z, KI, Netz, Literatur, Arbeiten };     // Zugriff für die Playwright-Tests
 

@@ -8,7 +8,7 @@
  * Gespeichert in Dokumente/BioLabor/arbeiten/<name>_<id>/projekt.json und dokumente/<dokument-id>.json. */
 "use strict";
 window.ArbeitenModul = function (c) {
-  const { Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON } = c;
+  const { Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, Formeln } = c;
 
   const S = { liste: [], doks: {}, analysen: {}, arbeit: null, kiReiter: "pruefen", fokus: null, bereich: null,
     pruefOpt: { neu: true, vonJahr: String(new Date().getFullYear() - 5) }, laufend: null };
@@ -89,13 +89,18 @@ window.ArbeitenModul = function (c) {
 
   // ================================================================ Text-Hilfen
   const html2dom = (html) => { const t = document.createElement("div"); t.innerHTML = html || ""; return t; };
-  function reinText(html, { ohneVerzeichnis = true } = {}) {
-    const t = html2dom(html);
+  /* Formeln als Quelltext ($…$ bzw. [Reaktion: …]) oder ganz weg (zum Wörterzählen). */
+  function formelnErsetzen(wurzel, alsQuelle = true) {
+    wurzel.querySelectorAll(".ar-formel,.ar-formel-block").forEach((f) => f.replaceWith(alsQuelle ? Formeln.alsText(f) : " "));
+    return wurzel;
+  }
+  function reinText(html, { ohneVerzeichnis = true, formeln = true } = {}) {
+    const t = formelnErsetzen(html2dom(html), formeln);
     if (ohneVerzeichnis) t.querySelectorAll(".ar-litverz").forEach((x) => x.remove());
     t.querySelectorAll("p,h1,h2,h3,li,blockquote,tr,div").forEach((x) => x.append("\n"));
     return t.textContent.replace(/ /g, " ").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
   }
-  const woerter = (html) => (reinText(html).match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length;
+  const woerter = (html) => (reinText(html, { formeln: false }).match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length;
   function zitierteIds(html) {
     const ids = [];
     html2dom(html).querySelectorAll(".ar-zit").forEach((z) => { for (const id of (z.dataset.lit || "").split(" ")) if (id && !ids.includes(id)) ids.push(id); });
@@ -104,9 +109,10 @@ window.ArbeitenModul = function (c) {
   /* Absätze mit Kennung A1, A2 … für die KI. */
   function absaetze(wurzel) {
     const liste = [];
-    wurzel.querySelectorAll("h1,h2,h3,p,li,blockquote,td,th").forEach((el) => {
+    wurzel.querySelectorAll("h1,h2,h3,p,li,blockquote,td,th,.ar-formel-block").forEach((el) => {
       if (el.closest(".ar-litverz") || el.querySelector("p,li")) return;
-      const t = el.textContent.replace(/ /g, " ").replace(/\s+/g, " ").trim();
+      if (el.classList.contains("ar-formel-block")) { liste.push({ el, text: Formeln.alsText(el).trim() + ` (Gleichung ${el.querySelector(".ar-formel-nr")?.textContent || ""})`, art: "formel" }); return; }
+      const t = formelnErsetzen(el.cloneNode(true)).textContent.replace(/ /g, " ").replace(/\s+/g, " ").trim();
       if (t) liste.push({ el, text: t, art: el.tagName.toLowerCase() });
     });
     return liste;
@@ -145,6 +151,7 @@ window.ArbeitenModul = function (c) {
       const text = `[${n.join(", ")}]`;
       if (z.textContent !== text) z.textContent = text;
     });
+    ed.querySelectorAll(".ar-formel-block .ar-formel-nr").forEach((n, i) => { if (n.textContent !== `(${i + 1})`) n.textContent = `(${i + 1})`; });
     let v = ed.querySelector(".ar-litverz");
     if (!v && !verzeichnis) return reihe;
     const html = `<h2>Literatur</h2>${reihe.length ? `<ol>${reihe.map((id) => { const t = litVon(p, id); return `<li>${esc(t ? verweis(t) : "Quelle nicht mehr im Projekt (" + id + ")")}</li>`; }).join("")}</ol>`
@@ -331,7 +338,7 @@ window.ArbeitenModul = function (c) {
   function stelleFinden(ed, stelle) {
     if (!stelle || !ed) return null;
     const knoten = [];
-    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest(".ar-litverz") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest(".ar-litverz,.ar-formel,.ar-formel-block") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     let gesamt = "";
     for (let n = w.nextNode(); n; n = w.nextNode()) { knoten.push({ n, start: gesamt.length }); gesamt += n.data; }
     const norm = (s) => s.replace(/[ \s]+/g, " ").toLowerCase();
@@ -485,6 +492,7 @@ window.ArbeitenModul = function (c) {
     ["fett", "B", "Fett (Strg+B)", "bold"], ["kursiv", "I", "Kursiv (Strg+I)", "italic"], ["unter", "U", "Unterstrichen (Strg+U)", "underline"],
     ["hoch", "x²", "Hochgestellt", "superscript"], ["tief", "x₂", "Tiefgestellt", "subscript"], null,
     ["liste", "•", "Aufzählung", "insertUnorderedList"], ["nliste", "1.", "Nummerierte Liste", "insertOrderedList"], ["tabelle", "▦", "Tabelle einfügen"], null,
+    ["formel", "∑", "Formel einfügen"], ["reaktion", "⇌", "Chemische Gleichung einfügen"], null,
     ["zitat", "[1]", "Quelle zitieren"], ["verzeichnis", "Lit.", "Literaturverzeichnis einfügen oder aktualisieren"], null,
     ["undo", "↶", "Rückgängig (Strg+Z)", "undo"], ["redo", "↷", "Wiederholen (Strg+Y)", "redo"],
   ];
@@ -617,6 +625,7 @@ window.ArbeitenModul = function (c) {
     const ed = $("#ar-seite");
     ed.innerHTML = d.html || "<p><br></p>";
     ed.querySelectorAll(".ar-zit,.ar-litverz").forEach((x) => { x.contentEditable = "false"; });
+    Formeln.neuSetzen(ed);
     try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (_) { /* egal */ }
     woerterZeigen(d);
     kiNeu();
@@ -642,6 +651,12 @@ window.ArbeitenModul = function (c) {
       if (!html) return;                                    // reiner Text: Browser macht das richtig
       ev.preventDefault();
       document.execCommand("insertHTML", false, saeubern(html));
+    });
+    ed.addEventListener("dblclick", (ev) => {
+      const f = ev.target.closest?.(".ar-formel,.ar-formel-block");
+      if (!f) return;
+      ev.preventDefault();
+      formelEinfuegen(p, d, { tex: f.dataset.tex, art: f.dataset.art, block: f.classList.contains("ar-formel-block") }, f);
     });
     ed.addEventListener("keydown", (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); dokSpeichern(p, d); }
@@ -683,6 +698,8 @@ window.ArbeitenModul = function (c) {
       auswahlZurueck(ed);
       const zelle = "<td><br></td>";
       document.execCommand("insertHTML", false, `<table class="ar-tab"><tbody><tr>${"<th><br></th>".repeat(3)}</tr><tr>${zelle.repeat(3)}</tr><tr>${zelle.repeat(3)}</tr></tbody></table><p><br></p>`);
+    } else if (art === "formel" || art === "reaktion") {
+      formelEinfuegen(p, d, { art: art === "reaktion" ? "chemie" : "mathe" });
     } else if (art === "zitat") zitierDialog(p, d);
     else if (art === "verzeichnis") {
       nummerieren(p, ed, { verzeichnis: true });
@@ -690,6 +707,35 @@ window.ArbeitenModul = function (c) {
       dokSpeichernBald(p, d, 50);
       meldung("Literaturverzeichnis steht am Ende des Dokuments.");
     }
+  }
+
+  /* Neue Formel an der Cursorstelle oder eine vorhandene (alt) ersetzen. */
+  async function formelEinfuegen(p, d, vorher, alt = null) {
+    const ed = $("#ar-seite");
+    const w = await Formeln.bearbeiten(vorher);
+    if (!w || !ed) return;
+    const html = Formeln.element(w);
+    if (alt && ed.contains(alt)) {
+      const neu = html2dom(html).firstElementChild;
+      if (w.block && !alt.classList.contains("ar-formel-block") && alt.closest("p,li,h1,h2,h3,blockquote")) {
+        alt.closest("p,li,h1,h2,h3,blockquote").after(neu); alt.remove();
+      } else alt.replaceWith(neu);
+    } else {
+      auswahlZurueck(ed);
+      if (w.block) document.execCommand("insertHTML", false, html + "<p><br></p>");
+      else {                                 // inline per Range: insertHTML würde den Absatz um das MathML herum teilen
+        const sel = document.getSelection();
+        const r = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
+        const knoten = html2dom(html).firstElementChild, luecke = document.createTextNode("\u200b");
+        if (r) { r.deleteContents(); r.insertNode(luecke); r.insertNode(knoten); } else (ed.querySelector("p:last-of-type") || ed).append(knoten, luecke);
+        const neu = document.createRange(); neu.setStartAfter(luecke); neu.collapse(true);
+        sel.removeAllRanges(); sel.addRange(neu);
+      }
+    }
+    nummerieren(p, ed);
+    d.html = ed.innerHTML;
+    woerterZeigen(d);
+    dokSpeichernBald(p, d, 50);
   }
 
   function zitatEinfuegen(p, d, t) {
@@ -749,7 +795,7 @@ window.ArbeitenModul = function (c) {
     const ed = $("#ar-seite");
     const inhalt = (ed ? ed.innerHTML : d.html).replace(/​/g, "").replace(/ contenteditable="false"/g, "");
     const stil = `body{font-family:"Times New Roman",serif;font-size:12pt;line-height:1.5;max-width:17cm;margin:2cm auto}h1{font-size:18pt}h2{font-size:14pt}h3{font-size:12pt}
-      table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}blockquote{margin-left:1cm;font-style:italic}.ar-litverz ol{padding-left:1.4em}`;
+      table{border-collapse:collapse}math{font-family:"Cambria Math","STIX Two Math",math}.ar-formel-block{display:flex;align-items:center;margin:.6em 0}.ar-formel-inhalt{flex:1;text-align:center}td,th{border:1px solid #999;padding:4px 8px}blockquote{margin-left:1cm;font-style:italic}.ar-litverz ol{padding-left:1.4em}`;
     return `<!DOCTYPE html><html lang="de"${fuerWord ? ' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"' : ""}><head><meta charset="utf-8"><title>${esc(d.titel)}</title><style>${stil}</style></head><body>${inhalt}</body></html>`;
   }
   function exportieren(p, d) {

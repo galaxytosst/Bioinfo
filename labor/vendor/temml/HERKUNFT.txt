@@ -1,0 +1,3 @@
+Temml 0.14.0 (https://temml.org), MIT-Lizenz (LICENSE), aus dem npm-Paket temml@0.14.0.
+mhchem.min.js: mhchem 3.3.0 für Temml, MIT bzw. Apache-2.0 (siehe mhchem_LIZENZKOPF.txt).
+Temml-Local.css ohne @font-face (Temml.woff2 nicht mitgeliefert, nur für \mathscr nötig).
