@@ -977,6 +977,18 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
   font:600 14px var(--sans);cursor:pointer;box-shadow:var(--schatten);transition:transform .15s}
 .ki-knopf-schwebend.maskottchen:hover{transform:translateY(-2px);border-color:var(--akzent)}
 .ki-knopf-schwebend.maskottchen svg{flex:none}
+/* A4-Seiten im Editor */
+.ar-papierbahn{overflow-x:auto;padding-left:20px;padding-right:20px}
+.ar-stapel{position:relative;width:794px;max-width:none}
+.ar-seite.a4{position:relative;width:794px;max-width:none;min-height:1123px;padding:94px 76px 76px 94px;border:0;box-shadow:none;
+  background:repeating-linear-gradient(to bottom,var(--papier) 0 1123px,transparent 1123px 1151px);
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.14)) drop-shadow(0 4px 14px rgba(0,0,0,.07))}
+.ar-seite.a4:focus{box-shadow:none}
+.ar-nummern{position:absolute;inset:0;pointer-events:none}
+.ar-nummern span{position:absolute;left:0;right:0;text-align:center;font:11px var(--sans);color:#9a9a9e}
+.ar-seite.a4 .ar-umbruch{margin:.6em 0;border-top:1px dashed #d3d1cc}
+@media (max-width:760px){.ar-seite.a4{padding:94px 76px 76px 94px}}
+@media print{.ar-seite.a4{background:none;filter:none;min-height:0!important}.ar-nummern{display:none}}
 </style>
 <link rel="stylesheet" href="vendor/temml/Temml-Local.css">
 </head>

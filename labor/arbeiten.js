@@ -512,7 +512,7 @@ window.ArbeitenModul = function (c) {
       ["zeichen", "Ω Symbol", "Sonderzeichen einfügen (°, µ, ±, α …)"], "|",
       ["formel", "∑ Formel", "Formel einfügen"], ["reaktion", "⇌ Reaktion", "Chemische Gleichung einfügen"], ["molekuel", "⌬ Molekül", "Molekül zeichnen (Skelett- und Keilstrichformel)"], "|",
       ["zitat", "[1] Zitat", "Quelle zitieren"], ["verzeichnis", "Literatur", "Literaturverzeichnis einfügen oder aktualisieren"],
-      ["ivz", "≡ Inhalt", "Inhaltsverzeichnis an der Cursorstelle einfügen oder aktualisieren"], ["umbruch", "⤓ Seitenumbruch", "Seitenumbruch (beim Drucken neue Seite)"]],
+      ["ivz", "≡ Inhalt", "Inhaltsverzeichnis an der Cursorstelle einfügen oder aktualisieren"], ["umbruch", "⤓ Seitenumbruch", "Seitenumbruch: der Text danach beginnt auf einer neuen Seite (Strg+Enter)"]],
     ansicht: ["zoom", "|", ["suchen", "🔍 Suchen & Ersetzen", "Suchen und Ersetzen (Strg+H)"], ["statistik", "Wörter zählen", "Wörter, Zeichen, Absätze"],
       ["rechtschreib", "abc Rechtschreibung", "Rechtschreibprüfung des Browsers an/aus"]],
   };
@@ -532,7 +532,7 @@ window.ArbeitenModul = function (c) {
       if (w === "abstand") return `<select class="feld ar-klein" data-ar="abstand" title="Zeilenabstand" aria-label="Zeilenabstand"><option value="">Zeilen …</option>
         ${["1.0", "1.15", "1.5", "2.0"].map((x) => `<option value="${x}">${x.replace(".", ",")}</option>`).join("")}</select>`;
       if (w === "zoom") return `<label class="klein leise ar-zoom">Zoom <select class="feld ar-klein" data-ar="zoom" aria-label="Zoom">${[75, 90, 100, 110, 125, 150, 175, 200].map((z) =>
-        `<option value="${z}" ${(Z.einst.arZoom || 100) === z ? "selected" : ""}>${z} %</option>`).join("")}</select></label>`;
+        `<option value="${z}" ${Z.einst.arZoom === z ? "selected" : ""}>${z} %</option>`).join("")}<option value="0" ${!Z.einst.arZoom ? "selected" : ""}>Seitenbreite</option></select></label>`;
       return `<button type="button" class="ar-wz ar-wz-${w[0].replace(/[^a-z]/g, "")}" data-ar="${w[0]}" title="${esc(w[2])}" aria-label="${esc(w[2])}">${esc(w[1])}</button>`;
     }).join("");
   }
@@ -561,8 +561,10 @@ window.ArbeitenModul = function (c) {
         </div>
         <div class="ar-papierbahn">
           <input class="ar-doktitel" data-a="ar-doktitel" value="${esc(d.titel)}" aria-label="Titel des Dokuments" spellcheck="false">
-          <article class="ar-seite" id="ar-seite" data-did="${esc(d.id)}" contenteditable="true" spellcheck="${Z.einst.arRechtschreib === false ? "false" : "true"}" lang="de"
-            style="zoom:${(Z.einst.arZoom || 100) / 100}" aria-label="Dokument ${esc(d.titel)}"></article>
+          <div class="ar-stapel" id="ar-stapel" style="zoom:${Z.einst.arZoom ? Z.einst.arZoom / 100 : 1}">
+            <article class="ar-seite a4" id="ar-seite" data-did="${esc(d.id)}" contenteditable="true" spellcheck="${Z.einst.arRechtschreib === false ? "false" : "true"}" lang="de"
+              aria-label="Dokument ${esc(d.titel)}"></article>
+            <div class="ar-nummern" id="ar-nummern" aria-hidden="true"></div></div>
         </div>
       </div>
       <div class="griff" data-var="--k" data-seite="rechts" data-min="300" data-max="680" role="separator" aria-orientation="vertical" aria-label="Breite der KI-Spalte" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
@@ -685,13 +687,86 @@ window.ArbeitenModul = function (c) {
     editorEinrichten(p, d, ed);
   }
 
+  /* ---------------------------------------------------------------- A4-Seiten
+     Das Dokument bleibt ein einziges bearbeitbares Element. Die Seiten entstehen nur in der Darstellung:
+     Ein Block, der über den unteren Rand (2 cm) einer Seite ragen würde, bekommt einen zusätzlichen Abstand oben,
+     sodass er am Anfang der nächsten Seite (2,5 cm Rand) beginnt. Die Abstände stehen in einem eigenen <style>,
+     nicht im Text, und werden deshalb nicht mitgespeichert. Nach einem manuellen Umbruch (.ar-umbruch) beginnt
+     der nächste Block immer auf einer neuen Seite. Listenpunkte werden einzeln umbrochen.
+     Grenzen: Ein einzelner Absatz oder eine Tabelle, die höher als eine ganze Seite ist, wird nicht geteilt. */
+  const A4 = { h: 1123, luecke: 28, oben: 94, unten: 76 };     // 297 mm bei 96 dpi; Ränder 2,5 cm / 2 cm wie im PDF
+  /* Zoom: fester Wert oder „Seitenbreite“ (Standard), dann so groß, dass das A4-Blatt in die Spalte passt (höchstens 125 %). */
+  function zoomSetzen() {
+    const st = $("#ar-stapel"), bahn = $(".ar-papierbahn");
+    if (!st || !bahn) return;
+    const z = Z.einst.arZoom ? Z.einst.arZoom / 100 : Math.max(0.4, Math.min(1.25, (bahn.clientWidth - 40) / 794));
+    if (Math.abs((parseFloat(st.style.zoom) || 1) - z) > 0.005) st.style.zoom = z.toFixed(3);
+  }
+  function seitenBald(ed) {
+    if (S.seitenRaf) return;
+    S.seitenRaf = requestAnimationFrame(() => { S.seitenRaf = 0; if (ed.isConnected) seitenUmbrechen(ed); });
+  }
+  function seitenUmbrechen(ed) {
+    let stil = document.getElementById("ar-umbr-stil");
+    if (!stil) { stil = document.createElement("style"); stil.id = "ar-umbr-stil"; document.head.appendChild(stil); }
+    stil.textContent = "";
+    const T = A4.h + A4.luecke, nutz = A4.h - A4.oben - A4.unten;
+    const anfang = (k) => k * T + A4.oben, ende = (k) => k * T + A4.h - A4.unten;
+    const regeln = [];
+    let schub = 0, erzwingen = false, letzt = 0, vorher = null;
+    const gehen = (eltern, pfad) => {
+      [...eltern.children].forEach((el, i) => {
+        const sel = `${pfad} > :nth-child(${i + 1})`;
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.position === "absolute") return;
+        const top = el.offsetTop + schub, h = el.offsetHeight;
+        const k = Math.max(0, Math.floor(top / T));
+        let ziel = null;
+        if (erzwingen) { if (top > anfang(k) + 1) ziel = anfang(k + 1); }
+        else if (top > ende(k) - 1) ziel = anfang(k + 1);                                  // beginnt im unteren Rand
+        else if (top + h > ende(k) + 1 && top > anfang(k) + 1) {
+          if (/^(UL|OL)$/.test(el.tagName) && el.children.length > 1) { erzwingen = false; gehen(el, sel); vorher = el; return; }
+          if (h <= nutz) ziel = anfang(k + 1);
+        }
+        if (ziel !== null) {
+          const dy = ziel - top;
+          const mt = parseFloat(cs.marginTop) || 0;
+          const mbVor = vorher && vorher.parentElement === el.parentElement ? parseFloat(getComputedStyle(vorher).marginBottom) || 0 : 0;
+          regeln.push(`${sel}{margin-top:${(Math.max(mt, mbVor) + dy).toFixed(1)}px!important}`);
+          schub += dy;
+        }
+        erzwingen = el.classList.contains("ar-umbruch");
+        letzt = Math.max(letzt, el.offsetTop + schub - (ziel !== null ? 0 : 0) + h);
+        vorher = el;
+      });
+    };
+    gehen(ed, "#ar-seite");
+    const seiten = Math.max(1, Math.floor(Math.max(0, letzt - 1) / T) + 1 + (erzwingen ? 1 : 0));
+    regeln.push(`#ar-seite.a4{min-height:${seiten * T - A4.luecke}px}`);
+    stil.textContent = regeln.join("\n");
+    const nr = $("#ar-nummern");
+    if (nr && nr.childElementCount !== seiten) nr.innerHTML = Array.from({ length: seiten }, (_, k) => `<span style="top:${k * T + A4.h - 46}px">${k + 1}</span>`).join("");
+    if (S.seiten !== seiten) { S.seiten = seiten; const d = S.doks[ed.dataset.did]; if (d) woerterZeigen(d); }
+  }
+
   function woerterZeigen(d) {
     const el = $("#ar-woerter");
-    if (el) { const n = woerter(d.html); el.textContent = `${n.toLocaleString("de-DE")} Wörter`; }
+    if (el) { const n = woerter(d.html); el.textContent = `${n.toLocaleString("de-DE")} Wörter${S.seiten ? ` · ${S.seiten} ${S.seiten === 1 ? "Seite" : "Seiten"}` : ""}`; }
   }
 
   function editorEinrichten(p, d, ed) {
     const leiste = $(".ar-werkzeuge");
+    S.seitenBeob?.disconnect(); S.seitenGroesse?.disconnect();
+    S.seitenBeob = new MutationObserver(() => seitenBald(ed));
+    S.seitenBeob.observe(ed, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class"] });
+    S.seitenGroesse = new ResizeObserver(() => seitenBald(ed));
+    S.seitenGroesse.observe(ed);
+    S.bahnGroesse?.disconnect();
+    S.bahnGroesse = new ResizeObserver(() => zoomSetzen());
+    S.bahnGroesse.observe($(".ar-papierbahn"));
+    zoomSetzen();
+    seitenUmbrechen(ed);
+    woerterZeigen(d);
     ed.addEventListener("input", () => {
       nummerieren(p, ed);
       d.html = ed.innerHTML;
@@ -726,6 +801,7 @@ window.ArbeitenModul = function (c) {
     });
     ed.addEventListener("keydown", (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "h") { ev.preventDefault(); suchDialog(p, d, ed); return; }
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); befehl(p, d, "umbruch"); return; }
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); dokSpeichern(p, d); }
     });
     const merken = () => {
@@ -772,7 +848,7 @@ window.ArbeitenModul = function (c) {
       else if (art === "abstand" && el.value) { for (const b of bloeckeInAuswahl(ed)) b.style.lineHeight = el.value; el.value = ""; }
       else if (art === "farbe") { auswahlZurueck(ed); document.execCommand("styleWithCSS", false, true); document.execCommand("foreColor", false, el.value); }
       else if (art === "marker") { auswahlZurueck(ed); document.execCommand("styleWithCSS", false, true); document.execCommand("hiliteColor", false, el.value); }
-      else if (art === "zoom") { Z.einst.arZoom = parseInt(el.value, 10); c.einstSpeichern(); ed.style.zoom = Z.einst.arZoom / 100; return; }
+      else if (art === "zoom") { Z.einst.arZoom = parseInt(el.value, 10) || 0; c.einstSpeichern(); zoomSetzen(); seitenBald(ed); return; }
       else return;
       if (art !== "farbe" && art !== "marker") ed.focus({ preventScroll: true });
       geaendert(p, d, ed);
@@ -841,7 +917,7 @@ window.ArbeitenModul = function (c) {
   function schrittGroesse(ed, richtung) {
     const n = S.bereich?.startContainer;
     const el = n ? (n.nodeType === 1 ? n : n.parentElement) : ed;
-    const jetztPt = parseFloat(getComputedStyle(el).fontSize) * 0.75 / ((Z.einst.arZoom || 100) / 100 || 1);
+    const jetztPt = parseFloat(getComputedStyle(el).fontSize) * 0.75 / (parseFloat($("#ar-stapel")?.style.zoom) || 1);
     const liste = GROESSEN;
     const naechste = richtung > 0 ? liste.find((g) => g > jetztPt + 0.1) || 72 : [...liste].reverse().find((g) => g < jetztPt - 0.1) || 6;
     stilSetzen(ed, "fontSize", naechste + "pt");

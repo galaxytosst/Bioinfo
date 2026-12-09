@@ -20,26 +20,47 @@ window.MolekuelModul = function (c) {
   const nachbarn = (m, id) => m.bindungen.filter((b) => b.a === id || b.b === id).map((b) => ({ b, n: atom(m, b.a === id ? b.b : b.a) }));
   const bindungZwischen = (m, x, y) => m.bindungen.find((b) => (b.a === x && b.b === y) || (b.a === y && b.b === x));
 
+  const ONIUM = new Set(["N", "P", "O", "S", "Se", "F", "Cl", "Br", "I"]);
+  const bindSumme = (m, a) => nachbarn(m, a.id).reduce((s, { b }) => s + b.ord, 0);
+  /* Verschiebung der Wertigkeit durch eine Ladung: C+ und C− haben 3 Bindungen, N+ 4 (Ammonium), O+ 3 (Oxonium),
+     S+ 3 (Sulfonium), Cl+ 2 (Chloronium), B− 4 (Borat). */
+  function verschiebung(el, q) {
+    if (el === "C" || el === "Si") return -Math.abs(q);
+    if (el === "B") return -q;
+    if (ONIUM.has(el)) return q;
+    return -Math.abs(q);
+  }
+  /* Formalladung automatisch aus der Bindungszahl, solange der Nutzer sie nicht selbst gesetzt hat (a.qFest).
+     Eine Bindung über der kleinsten Wertigkeit ergibt ein Onium-Ion (+1), B mit 4 Bindungen ein Borat (−1).
+     Was sich so nicht erklären lässt (C mit 5, O mit 4 Bindungen), bleibt ungeladen und wird als Fehler markiert. */
+  function autoLadung(m, a) {
+    const werte = WERTIGKEIT[a.el], summe = bindSumme(m, a);
+    if (!werte || werte.includes(summe)) return 0;
+    if (ONIUM.has(a.el) && summe === Math.min(...werte) + 1) return 1;
+    if (a.el === "B" && summe === 4) return -1;
+    return 0;
+  }
+  function ladungenAnpassen(m) {
+    for (const a of m.atome) if (!a.qFest) { const q = autoLadung(m, a); if (q) { a.ladung = q; a.qAuto = true; } else if (a.qAuto || !a.ladung) { a.ladung = 0; delete a.qAuto; } }
+    return m;
+  }
   function hAnzahl(m, a) {
-    const summe = nachbarn(m, a.id).reduce((s, { b }) => s + b.ord, 0);
-    const q = a.ladung || 0;
-    let wert = (WERTIGKEIT[a.el] || [0])[0];
-    if (a.el === "C") wert = 4 - Math.abs(q);
-    else if (["N", "P"].includes(a.el)) wert += q;            // NH4+ → 4, N− → 2
-    else if (["O", "S", "Se"].includes(a.el)) wert += q;      // H3O+ → 3, O− → 1
-    else if (WERTIGKEIT[a.el]) wert -= Math.abs(q);
-    const passend = (WERTIGKEIT[a.el] || [wert]).map((v) => v + (wert - (WERTIGKEIT[a.el] || [wert])[0])).find((v) => v >= summe);
-    return Math.max(0, (passend ?? wert) - summe);
+    const summe = bindSumme(m, a), q = a.ladung || 0;
+    const werte = WERTIGKEIT[a.el];
+    if (!werte) return 0;
+    const d = verschiebung(a.el, q);
+    const passend = werte.map((v) => v + d).find((v) => v >= summe);
+    return Math.max(0, (passend ?? Math.max(...werte) + d) - summe);
   }
   function zuViel(m, a) {
-    const summe = nachbarn(m, a.id).reduce((s, { b }) => s + b.ord, 0);
     const werte = WERTIGKEIT[a.el];
     if (!werte) return false;
-    const max = Math.max(...werte) + (["N", "O", "S", "P"].includes(a.el) ? Math.max(0, a.ladung || 0) : 0);
-    return summe > max;
+    return bindSumme(m, a) > Math.max(...werte) + verschiebung(a.el, a.ladung || 0);
   }
+  const maxBindungen = (a) => Math.max(...(WERTIGKEIT[a.el] || [0])) + verschiebung(a.el, a.ladung || 0);
 
   function summenformel(m) {
+    ladungenAnpassen(m);
     const z = {};
     let q = 0;
     for (const a of m.atome) { z[a.el] = (z[a.el] || 0) + 1; const h = hAnzahl(m, a); if (h) z.H = (z.H || 0) + h; q += a.ladung || 0; }
@@ -55,6 +76,7 @@ window.MolekuelModul = function (c) {
   /* SMILES per Tiefensuche, Ringschlüsse mit Ziffern. Ohne Aromatizität und ohne Stereo. */
   function smiles(m) {
     if (!m.atome.length) return "";
+    ladungenAnpassen(m);
     const besucht = new Set(), teile = [];
     const ringe = new Map();      // Bindungs-id → Ringnummer
     let nr = 1;
@@ -312,7 +334,8 @@ window.MolekuelModul = function (c) {
   }
 
   function svg(m, { auswahl = null, export: aus = false, rand = 0.7 } = {}) {
-    if (!m.atome.length) return aus ? "" : "";
+    if (!m.atome.length) return "";
+    ladungenAnpassen(m);
     const xs = m.atome.map((a) => a.x), ys = m.atome.map((a) => a.y);
     const x0 = Math.min(...xs) - rand, y0 = Math.min(...ys) - rand, w = Math.max(...xs) - x0 + rand, h = Math.max(...ys) - y0 + rand;
     const strich = aus ? "#1b1b1d" : "currentColor";
@@ -399,7 +422,7 @@ window.MolekuelModul = function (c) {
     const laengen = bd.filter((b) => !weg.has(b.a) && !weg.has(b.b)).map((b) => { const A = roh[b.a - 1], B = roh[b.b - 1]; return Math.hypot(A.x - B.x, A.y - B.y); }).sort((x, y) => x - y);
     const f = laengen.length ? L / laengen[Math.floor(laengen.length / 2)] : 1;
     const neu = new Map();
-    for (const a of roh) if (!weg.has(a.id)) { const x = { id: m.naechste++, el: a.el, x: a.x * f, y: a.y * f, ladung: a.ladung }; m.atome.push(x); neu.set(a.id, x.id); }
+    for (const a of roh) if (!weg.has(a.id)) { const x = { id: m.naechste++, el: a.el, x: a.x * f, y: a.y * f, ladung: a.ladung, ...(a.ladung ? { qFest: true } : {}) }; m.atome.push(x); neu.set(a.id, x.id); }
     for (const b of bd) if (neu.has(b.a) && neu.has(b.b)) m.bindungen.push({ id: m.naechste++, a: neu.get(b.a), b: neu.get(b.b), ord: b.ord === 4 ? 1 : b.ord, stereo: [1, 6].includes(b.stereo) ? b.stereo : 0 });
     return m;
   }
@@ -430,7 +453,7 @@ window.MolekuelModul = function (c) {
   const WERKZEUGE = [["zeichnen", "✎", "Zeichnen: Klick setzt C oder verlängert die Kette, Ziehen zieht eine Bindung, Klick auf Bindung erhöht die Ordnung"],
     ["keil", "◀", "Keilbindung (zum Betrachter): Klick auf eine Bindung, nochmal klicken dreht sie um"],
     ["strich", "┆", "Strichkeil (vom Betrachter weg): Klick auf eine Bindung"],
-    ["kette", "〰", "Kette ziehen: von einem Atom aus ziehen"], ["ladung", "±", "Ladung: Klick auf Atom wechselt 0 → + → − → 0"],
+    ["kette", "〰", "Kette ziehen: von einem Atom aus ziehen"], ["ladung", "±", "Ladung: Klick wechselt + → − → 0 → automatisch"],
     ["schieben", "✥", "Verschieben: Atom ziehen"], ["radierer", "⌫", "Löschen: Klick auf Atom oder Bindung"]];
   const ELEMENT_KNOEPFE = ["C", "N", "O", "S", "P", "H", "F", "Cl", "Br", "I"];
   const RINGE = [["benzol", "⌬", 6, true, "Benzolring"], ["r6", "⬡", 6, false, "Sechsring"], ["r5", "⬠", 5, false, "Fünfring"], ["r3", "△", 3, false, "Dreiring"]];
@@ -465,7 +488,7 @@ window.MolekuelModul = function (c) {
       const t = { zeichnen: "Klick ins Leere setzt ein Atom, Klick auf ein Atom hängt eine Bindung an (Zickzack), Ziehen zieht eine Bindung, Klick auf eine Bindung: Einfach → Doppel → Dreifach.",
         keil: "Klick auf eine Bindung macht sie zum Keil (zeigt zum Betrachter). Die schmale Seite liegt am Stereozentrum; nochmal klicken dreht.",
         strich: "Klick auf eine Bindung macht sie zum Strichkeil (zeigt vom Betrachter weg).", kette: "Von einem Atom (oder ins Leere) ziehen: Zickzack-Kette in Zugrichtung.",
-        ladung: "Klick auf ein Atom: 0 → + → − → 0.", schieben: "Atom ziehen verschiebt es.", radierer: "Klick auf Atom oder Bindung löscht." }[st.werkzeug];
+        ladung: "Formalladungen setzt der Zeichner selbst (z. B. N mit 4 Bindungen = N⁺). Klick auf ein Atom legt sie fest: + → − → 0 → wieder automatisch.", schieben: "Atom ziehen verschiebt es.", radierer: "Klick auf Atom oder Bindung löscht." }[st.werkzeug];
       d.querySelector(".mz-tipp").textContent = st.ring ? "Ring: Klick ins Leere, auf eine Bindung (anellieren) oder ein Atom (als Substituent)." : st.element !== "C" && st.werkzeug === "zeichnen" ? `Element ${st.element}: Klick auf ein Atom ändert es, Klick ins Leere setzt es, Ziehen hängt es an.` : t;
     };
     const zeichnen = () => {
@@ -490,10 +513,12 @@ window.MolekuelModul = function (c) {
         k.setAttribute("aria-pressed", String(an));
       });
       const f = summenformel(m);
-      const probleme = m.atome.filter((a) => zuViel(m, a)).map((a) => a.el);
+      const probleme = [...new Set(m.atome.filter((a) => zuViel(m, a)).map((a) => `${a.el}${a.ladung ? (a.ladung > 0 ? "⁺" : "⁻") : ""} hat ${bindSumme(m, a)} Bindungen, möglich sind höchstens ${maxBindungen(a)}`))];
+      const auto = m.atome.filter((a) => a.qAuto && a.ladung).length;
       d.querySelector(".mz-info").innerHTML = m.atome.length ? `<b>${formelHtml(f.text)}</b> · M = ${f.masse.toFixed(2).replace(".", ",")} g/mol
         <br><span class="leise klein mono">SMILES ${esc(smiles(m))}</span>
-        ${probleme.length ? `<br><span class="fm-warn klein">Wertigkeit überschritten bei: ${esc([...new Set(probleme)].join(", "))} (rot markiert)</span>` : ""}
+        ${probleme.length ? `<br><span class="fm-warn klein">Wertigkeit überschritten (rot markiert): ${esc(probleme.join("; "))}</span>` : ""}
+        ${auto ? `<br><span class="leise klein">${auto === 1 ? "Eine Formalladung wurde" : auto + " Formalladungen wurden"} aus der Bindungszahl gesetzt. Mit dem Werkzeug ± lässt sie sich festlegen.</span>` : ""}
         ${m.bindungen.some((b) => b.stereo) ? '<br><span class="leise klein">Keil- und Strichbindungen sind gezeichnet, im SMILES aber nicht enthalten.</span>' : ""}` : '<span class="leise klein">Noch leer.</span>';
       tipp();
     };
@@ -561,7 +586,7 @@ window.MolekuelModul = function (c) {
         else if (z.bindung) m.bindungen = m.bindungen.filter((x) => x.id !== z.bindung.id);
         else st.rueck.pop();
       } else if (st.werkzeug === "ladung") {
-        if (z.atom) z.atom.ladung = z.atom.ladung === 0 ? 1 : z.atom.ladung > 0 ? -1 : 0; else st.rueck.pop();
+        if (z.atom) { const a = z.atom; if (!a.qFest) { a.qFest = true; a.ladung = a.ladung > 0 ? -1 : 1; } else if (a.ladung > 0) a.ladung = -1; else if (a.ladung < 0) a.ladung = 0; else { delete a.qFest; delete a.qAuto; a.ladung = 0; } delete a.qAuto; } else st.rueck.pop();
       } else if (st.werkzeug === "keil" || st.werkzeug === "strich") {
         const sollen = st.werkzeug === "keil" ? 1 : 6;
         if (z.bindung) {
@@ -640,5 +665,5 @@ window.MolekuelModul = function (c) {
     return ende;
   }
 
-  return { bearbeiten, element, neuSetzen, alsText, svg, summenformel, smiles, ausMolfile, hAnzahl, formatieren, intern: { ring, freieRichtung, leer, neuesAtom, verbinden, ringeFinden } };
+  return { bearbeiten, element, neuSetzen, alsText, svg, summenformel, smiles, ausMolfile, hAnzahl, formatieren, intern: { ring, freieRichtung, leer, neuesAtom, verbinden, ringeFinden, zuViel, ladungenAnpassen } };
 };
