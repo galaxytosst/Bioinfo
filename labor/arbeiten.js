@@ -278,7 +278,7 @@ window.ArbeitenModul = function (c) {
   function reinText(html, { ohneVerzeichnis = true, formeln = true, ohneKi = true } = {}) {
     const t = formelnErsetzen(html2dom(html), formeln);
     if (ohneVerzeichnis) t.querySelectorAll(".ar-litverz,.ar-ivz").forEach((x) => x.remove());
-    t.querySelectorAll(ohneKi ? ".ar-ki-block" : ".ar-ki-block button").forEach((x) => x.remove());   // Notizen, Aufgaben, Bewertungen der KI
+    t.querySelectorAll(ohneKi ? ".ar-ki-block" : ".ar-ki-block button").forEach((x) => x.remove());   // Notizen der KI
     t.querySelectorAll("p,h1,h2,h3,li,blockquote,tr,div").forEach((x) => x.append("\n"));
     return t.textContent.replace(/ /g, " ").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
   }
@@ -391,7 +391,6 @@ window.ArbeitenModul = function (c) {
     ed.querySelectorAll(".ar-tab-nr").forEach((n, i) => { if (n.textContent !== `Tab. ${i + 1}: `) n.textContent = `Tab. ${i + 1}: `; });
     [...ed.querySelectorAll(".ar-abb-nr")].filter((n) => !n.closest(".ohne-titel")).forEach((n, i) => { if (n.textContent !== `Abb. ${i + 1}: `) n.textContent = `Abb. ${i + 1}: `; });
     ed.querySelectorAll(".ar-formel-block .ar-formel-nr").forEach((n, i) => { if (n.textContent !== `(${i + 1})`) n.textContent = `(${i + 1})`; });
-    LernKi.nummerieren(ed);
     let v = ed.querySelector(".ar-litverz");
     if (!v && !verzeichnis) return reihe;
     const html = `<h2>Literatur</h2>${reihe.length ? `<ol>${reihe.map((id) => { const t = litVon(p, id); return `<li>${esc(t ? verweis(t) : "Quelle nicht mehr im Projekt (" + id + ")")}</li>`; }).join("")}</ol>`
@@ -565,7 +564,7 @@ window.ArbeitenModul = function (c) {
     const verlauf = d.chat.filter((m) => m.text && !m.laeuft).slice(-10);
     while (verlauf.length && verlauf[0].rolle !== "du") verlauf.shift();
     const nachrichten = verlauf.map((m, i) => ({ role: m.rolle === "du" ? "user" : "assistant", content: i === 0 ? `${kontext}\n\nFRAGE: ${m.text}` : m.text }));
-    let roh = "", bewerten = [];
+    let roh = "";
     try {
       roh = await KI.frage(nachrichten, { signal: ctrl.signal,
         onText: ({ text }) => {
@@ -577,7 +576,7 @@ window.ArbeitenModul = function (c) {
           }
         } });
       antwort.text = roh;
-      if (schreibt) bewerten = await LernKi.chatAktionen(p, d, antwort, roh, bl.karte);
+      if (schreibt) await LernKi.chatAktionen(p, d, antwort, roh, bl.karte);
     } catch (f) {
       antwort.text = f.message === "abgebrochen" ? (antwort.text ? antwort.text + "\n\n*(abgebrochen)*" : "*(abgebrochen)*") : `*KI-Fehler: ${f.message}*`;
     } finally {
@@ -585,11 +584,6 @@ window.ArbeitenModul = function (c) {
       S.laufend = null;
       await dokSpeichern(p, d);
       kiNeu();
-    }
-    for (const nr of bewerten) {                                  // „bewerte Aufgabe 2“ aus dem Chat
-      const aid = LernKi.nrZuAid(nr);
-      if (!aid) { meldung(`Aufgabe ${nr} gibt es im Dokument nicht.`, "fehler"); continue; }
-      if ((await LernKi.bewerten(p, d, aid)) === "abgebrochen") break;
     }
   }
 
@@ -925,13 +919,13 @@ window.ArbeitenModul = function (c) {
 
     const kopf = `<div class="ki-kopf"><b>${ICON.ki} Schreibassistent</b><div class="aktionen">
         <button class="knopf mini" data-a="ki-zu" title="Spalte schließen" aria-label="KI-Spalte schließen">${ICON.zu}</button></div></div>
-      ${KI.kann() ? `<label class="ar-ki-schreibt" title="Die KI darf in diesem Dokument Notizen setzen, Übungsaufgaben stellen und deine Lösungen bewerten">
+      ${KI.kann() ? `<label class="ar-ki-schreibt" title="Die KI darf in diesem Dokument Notizen setzen">
         <input type="checkbox" role="switch" data-a="ar-ki-schreibt" ${d.kiSchreibt ? "checked" : ""}><span><b>KI schreibt ins Dokument</b><br>
-        <span class="leise">${d.kiSchreibt ? "Notizen, Übungsaufgaben und Bewertung sind an" : "aus: die KI liest nur mit"}</span></span></label>` : ""}
+        <span class="leise">${d.kiSchreibt ? "Notizen sind an" : "aus: die KI liest nur mit"}</span></span></label>` : ""}
       <div class="ar-ki-reiter" role="tablist">
         <button role="tab" aria-selected="${S.kiReiter === "pruefen"}" data-a="ar-kireiter" data-r="pruefen">Prüfen${pr ? ` (${pr.hinweise.filter((h) => !h.erledigt).length})` : ""}</button>
         <button role="tab" aria-selected="${S.kiReiter === "chat"}" data-a="ar-kireiter" data-r="chat">Fragen</button>
-        ${d.kiSchreibt ? `<button role="tab" aria-selected="${S.kiReiter === "ueben"}" data-a="ar-kireiter" data-r="ueben">Üben</button>` : ""}
+        ${d.kiSchreibt ? `<button role="tab" aria-selected="${S.kiReiter === "ueben"}" data-a="ar-kireiter" data-r="ueben">Notizen</button>` : ""}
         <button role="tab" aria-selected="${S.kiReiter === "quellen"}" data-a="ar-kireiter" data-r="quellen">Quellen</button></div>`;
     if (!KI.kann()) return kopf + `<div class="ki-verlauf"><p class="leise">Die KI ist für diese App nicht freigegeben. Schreiben, Zitieren und das Literaturverzeichnis gehen trotzdem.</p></div>`;
     if (S.kiReiter === "ueben" && !d.kiSchreibt) S.kiReiter = "chat";
@@ -956,7 +950,7 @@ window.ArbeitenModul = function (c) {
       </div>`;
     } else if (S.kiReiter === "chat") {
       inhalt = `<div class="chat-verlauf" id="ar-chat">${d.chat.map((m, i) => c.nachrichtHtml(m, i === d.chat.length - 1 ? "ar-chat-letzte" : "") + LernKi.aktionenHtml(m)).join("")}</div>
-        ${d.chat.length ? "" : `<p class="leise klein">Frag etwas zum Text. Ist eine Stelle markiert, bekommt die KI sie mit.${d.kiSchreibt ? " Die KI kann auch ins Dokument schreiben, z. B. „Schreib mir das Wichtigste als Notiz hin“ oder „Stell mir 2 Aufgaben dazu“." : ""}</p>`}`;
+        ${d.chat.length ? "" : `<p class="leise klein">Frag etwas zum Text. Ist eine Stelle markiert, bekommt die KI sie mit.${d.kiSchreibt ? " Die KI kann auch ins Dokument schreiben, z. B. „Schreib mir das Wichtigste als Notiz hin“." : ""}</p>`}`;
     } else if (S.kiReiter === "ueben") {
       const e = $("#ar-seite");
       inhalt = LernKi.ueberHtml(p, d, e && e.dataset.did === d.id && e.childElementCount ? e : html2dom(d.html));
@@ -970,7 +964,7 @@ window.ArbeitenModul = function (c) {
       inhalt = `<h3 class="abschnitt">Im Projekt (${p.literatur.length})</h3>${p.literatur.map((t) => zeile(t, true)).join("") || '<p class="leise klein">Keine. Über „Aus Merkliste“ in der Übersicht oder unten aus der Prüfung hinzufügen.</p>'}
         ${neu.length ? `<h3 class="abschnitt">Bei der letzten Prüfung neu gefunden (${neu.length})</h3>${neu.map((t) => zeile(t, false)).join("")}` : ""}`;
     }
-    const fuss = S.kiReiter === "chat" ? `<div class="ki-fuss"><div class="chips">${(d.kiSchreibt ? ["Schreib mir das Wichtigste als Notiz hin", "Stell mir 2 Aufgaben zur Markierung", "Ist der Absatz fachlich richtig?"]
+    const fuss = S.kiReiter === "chat" ? `<div class="ki-fuss"><div class="chips">${(d.kiSchreibt ? ["Schreib mir das Wichtigste als Notiz hin", "Ist der Absatz fachlich richtig?"]
         : ["Ist der Absatz fachlich richtig?", "Formuliere die Markierung wissenschaftlicher", "Was fehlt in der Gliederung?"]).map((q) =>
         `<button class="chip" data-a="ar-chat-vorschlag" data-text="${esc(q)}">${esc(q)}</button>`).join("")}</div>
       <form class="eingabe" data-a="ar-chat"><textarea id="ar-eingabe" rows="1" placeholder="Frage zum Text …" aria-label="Frage an den Schreibassistenten"></textarea>
@@ -1268,7 +1262,7 @@ window.ArbeitenModul = function (c) {
       d.html = ed.innerHTML;
       woerterZeigen(d);
       dokSpeichernBald(p, d);
-      if (ed.querySelector(":scope > .ar-aufgabe") || S.kiReiter === "ueben") uebenBald();
+      if (S.kiReiter === "ueben") uebenBald();
     });
     ed.addEventListener("paste", (ev) => {
       const bilder = [...(ev.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
@@ -1407,7 +1401,7 @@ window.ArbeitenModul = function (c) {
     dokSpeichernBald(p, d, 300);
     uebenBald();
   }
-  /* Liste im Reiter „Üben“ nachziehen, wenn sich das Dokument ändert (z. B. Aufgabe per Tastatur gelöscht) */
+  /* Liste im Reiter „Notizen“ nachziehen, wenn sich das Dokument ändert (z. B. Notiz per Tastatur gelöscht) */
   function uebenBald() {
     if (S.kiReiter !== "ueben") return;
     clearTimeout(timer.ueben);
@@ -2606,7 +2600,7 @@ window.ArbeitenModul = function (c) {
       const { p, d } = aktuell();
       if (!p || !d) return true;
       d.kiSchreibt = el.checked;
-      if (d.kiSchreibt) { S.kiReiter = "ueben"; meldung("Die KI darf jetzt in dieses Dokument schreiben: Notizen, Übungsaufgaben und Bewertungen. Ausschalten geht jederzeit hier."); }
+      if (d.kiSchreibt) { S.kiReiter = "ueben"; meldung("Die KI darf jetzt in dieses Dokument schreiben: Notizen. Ausschalten geht jederzeit hier."); }
       else if (S.kiReiter === "ueben") S.kiReiter = "chat";
       dokSpeichernBald(p, d, 100);
       kiNeu();
@@ -2644,7 +2638,7 @@ window.ArbeitenModul = function (c) {
     if (window.CSS?.highlights) { CSS.highlights.delete("ar-warn"); CSS.highlights.delete("ar-fokus"); }
   }
 
-  /* Lernen mit der KI im Dokument (Notizen, Übungsaufgaben, Bewertung): lernki.js */
+  /* Lernen mit der KI im Dokument (Notizen): lernki.js */
   const LernKi = window.LernKiModul({ KI, $, esc, md, meldung, bestaetigen, jetzt, kuerze, neueId, Formeln, Tinte, ICON,
     zustand: () => S, regeln: () => REGELN, formelnErsetzen: (el) => formelnErsetzen(el), geaendert: (p, d, ed) => geaendert(p, d, ed), kiNeu: () => kiNeu(),
     arbeit: (t) => { S.arbeit = t; kiNeu(); } });
