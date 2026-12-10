@@ -435,12 +435,18 @@ window.DiagrammModul = function (ctx) {
   function binde(container) {
     if (container._dgGebunden) return;
     container._dgGebunden = true;
-    container.addEventListener("pointermove", (ev) => {
+    const zeigeTipp = (ev) => {
       const el = ev.target.closest?.(".diagramm");
       if (!el?._tipps) return;
       tipp(el, ev.target.closest("[data-i]"), ev);
+    };
+    container.addEventListener("pointermove", zeigeTipp);
+    container.addEventListener("pointerdown", (ev) => {        // Finger: Antippen zeigt den Wert, Tippen daneben schließt
+      if (ev.pointerType === "mouse") return;
+      container.querySelectorAll(".diagramm").forEach((el) => el._tipps && !el.contains(ev.target) && tipp(el, null));
+      zeigeTipp(ev);
     });
-    container.addEventListener("pointerleave", () => container.querySelectorAll(".diagramm").forEach((el) => el._tipps && tipp(el, null)), true);
+    container.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "touch") return; container.querySelectorAll(".diagramm").forEach((el) => el._tipps && tipp(el, null)); }, true);
     container.addEventListener("click", (ev) => {
       const k = ev.target.closest("[data-dg]");
       const el = k?.closest(".diagramm");

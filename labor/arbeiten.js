@@ -1364,28 +1364,45 @@ window.ArbeitenModul = function (c) {
     t.insertAdjacentHTML("afterbegin", `<colgroup>${`<col style="width:${(100 / n).toFixed(2)}%">`.repeat(n)}</colgroup>`);
     t.style.width = "100%"; t.style.tableLayout = "fixed";
   }
-  /* Spaltenbreite mit der Maus: am rechten Rand einer Zelle ziehen. */
+  /* Spaltenbreite mit Maus oder Finger: am rechten Rand einer Zelle ziehen. */
   function spaltenZiehen(p, d, ed) {
-    const RAND = 5;
-    const amRand = (ev) => { const c = ev.target.closest?.("td,th"); if (!c || !ed.contains(c) || !c.closest(".ar-tabelle")) return null; const r = c.getBoundingClientRect(); return r.right - ev.clientX <= RAND && ev.clientX <= r.right + 1 && c.nextElementSibling ? c : null; };
-    ed.addEventListener("mousemove", (ev) => { if (S.spalteZieh) return; const c = amRand(ev); ed.classList.toggle("ar-spaltenrand", !!c); });
-    ed.addEventListener("mousedown", (ev) => {
-      const c = amRand(ev); if (!c || ev.button !== 0) return;
-      ev.preventDefault();
+    const RAND = 5, RAND_FINGER = 14;
+    const amRand = (ev, rand = RAND) => { const c = ev.target.closest?.("td,th"); if (!c || !ed.contains(c) || !c.closest(".ar-tabelle")) return null; const r = c.getBoundingClientRect(); return r.right - ev.clientX <= rand && ev.clientX <= r.right + 1 && c.nextElementSibling ? c : null; };
+    const beginnen = (c, x0) => {
       const t = c.closest("table"), n = Math.max(...[...t.rows].map((r) => r.cells.length));
       const breiten = [...t.rows[0].cells].map((x) => x.getBoundingClientRect().width);
       const gesamt = t.getBoundingClientRect().width;
       if (!t.querySelector("colgroup") || t.querySelector("colgroup").children.length !== n) { t.querySelector("colgroup")?.remove(); t.insertAdjacentHTML("afterbegin", `<colgroup>${breiten.map((b) => `<col style="width:${(b / gesamt * 100).toFixed(2)}%">`).join("")}</colgroup>`); }
       t.style.width = t.style.width || (gesamt / (t.closest(".ar-tabelle")?.getBoundingClientRect().width || gesamt) * 100).toFixed(1) + "%"; t.style.tableLayout = "fixed";
-      const col = t.querySelectorAll("col"), i = c.cellIndex, x0 = ev.clientX, a0 = breiten[i], b0 = breiten[i + 1];
+      const col = t.querySelectorAll("col"), i = c.cellIndex, a0 = breiten[i], b0 = breiten[i + 1];
       S.spalteZieh = true;
-      const bew = (e) => {
-        const dx = Math.max(24 - a0, Math.min(b0 - 24, e.clientX - x0));
-        col[i].style.width = ((a0 + dx) / gesamt * 100).toFixed(2) + "%";
-        col[i + 1].style.width = ((b0 - dx) / gesamt * 100).toFixed(2) + "%";
+      return {
+        bew: (x) => {
+          const dx = Math.max(24 - a0, Math.min(b0 - 24, x - x0));
+          col[i].style.width = ((a0 + dx) / gesamt * 100).toFixed(2) + "%";
+          col[i + 1].style.width = ((b0 - dx) / gesamt * 100).toFixed(2) + "%";
+        },
+        ende: () => { S.spalteZieh = false; ed.classList.remove("ar-spaltenrand"); geaendert(p, d, ed); },
       };
-      const los = () => { document.removeEventListener("mousemove", bew); document.removeEventListener("mouseup", los); S.spalteZieh = false; ed.classList.remove("ar-spaltenrand"); geaendert(p, d, ed); };
+    };
+    ed.addEventListener("mousemove", (ev) => { if (S.spalteZieh) return; const c = amRand(ev); ed.classList.toggle("ar-spaltenrand", !!c); });
+    ed.addEventListener("mousedown", (ev) => {
+      const c = amRand(ev); if (!c || ev.button !== 0 || S.spalteZieh) return;
+      ev.preventDefault();
+      const z = beginnen(c, ev.clientX);
+      const bew = (e) => z.bew(e.clientX);
+      const los = () => { document.removeEventListener("mousemove", bew); document.removeEventListener("mouseup", los); z.ende(); };
       document.addEventListener("mousemove", bew); document.addEventListener("mouseup", los);
+    });
+    // Finger und Stift: gleiche Geste über Pointer-Events; solange gezogen wird, scrollt die Seite nicht
+    ed.addEventListener("touchmove", (ev) => { if (S.spalteZieh && ev.cancelable) ev.preventDefault(); }, { passive: false });
+    ed.addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType === "mouse") return;
+      const c = amRand(ev, RAND_FINGER); if (!c || S.spalteZieh) return;
+      const z = beginnen(c, ev.clientX), id = ev.pointerId;
+      const bew = (e) => { if (e.pointerId === id) z.bew(e.clientX); };
+      const los = (e) => { if (e.pointerId !== id) return; ["pointermove", "pointerup", "pointercancel"].forEach((t) => document.removeEventListener(t, t === "pointermove" ? bew : los)); z.ende(); };
+      document.addEventListener("pointermove", bew); document.addEventListener("pointerup", los); document.addEventListener("pointercancel", los);
     });
   }
 
