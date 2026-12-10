@@ -144,13 +144,14 @@ window.MolekuelModul = function (c) {
     w.forEach((x, i) => { const y = i === w.length - 1 ? w[0] + 2 * Math.PI : w[i + 1]; if (y - x > luecke) { luecke = y - x; best = x + (y - x) / 2; } });
     return best;
   }
-  function trefferAtom(m, p, r = 0.32) {
+  const FANG = { f: 1 };                       // Fangradius: mit dem Finger größer
+  function trefferAtom(m, p, r = 0.32 * FANG.f) {
     let best = null, d = r;
     for (const a of m.atome) { const x = abstand(a, p); if (x < d) { d = x; best = a; } }
     return best;
   }
   function trefferBindung(m, p) {
-    let best = null, d = 0.2;
+    let best = null, d = 0.2 * FANG.f;
     for (const b of m.bindungen) {
       const A = atom(m, b.a), B = atom(m, b.b);
       const vx = B.x - A.x, vy = B.y - A.y, t = Math.max(0, Math.min(1, ((p.x - A.x) * vx + (p.y - A.y) * vy) / (vx * vx + vy * vy || 1)));
@@ -537,6 +538,7 @@ window.MolekuelModul = function (c) {
     flaeche.addEventListener("pointerdown", (ev) => {
       ev.preventDefault();
       flaeche.focus();
+      FANG.f = ev.pointerType === "touch" ? 1.45 : 1;
       const p = punkt(ev);
       const a = trefferAtom(m, p), b = a ? null : trefferBindung(m, p);
       st.zieh = { start: p, von: a || p, atom: a, bindung: b, bewegt: false, id: ev.pointerId };
@@ -611,6 +613,7 @@ window.MolekuelModul = function (c) {
       }
       zeichnen();
     });
+    flaeche.addEventListener("pointercancel", () => { if (st.zieh) { st.zieh = null; zeichnen(); } });
     flaeche.addEventListener("pointerleave", () => { if (!st.zieh && st.auswahl) { st.auswahl = null; zeichnen(); } });
 
     const rueck = () => { if (!st.rueck.length) return; st.vor.push(JSON.stringify(m)); m = JSON.parse(st.rueck.pop()); zeichnen(); };
