@@ -1334,6 +1334,9 @@ window.ArbeitenModul = function (c) {
       }
     };
     document.addEventListener("selectionchange", merken);
+    // Strg+B/I/U, Rückgängig und Tippen ändern das Format oft ohne selectionchange: Anzeige nachziehen.
+    let zf = 0; const zustandBald = () => { cancelAnimationFrame(zf); zf = requestAnimationFrame(() => zustandZeigen(ed)); };
+    ed.addEventListener("keyup", zustandBald); ed.addEventListener("input", zustandBald); ed.addEventListener("mouseup", zustandBald);
     // beim nächsten Rendern Listener wieder abbauen
     const aufraeumen = new MutationObserver(() => { if (!document.body.contains(ed)) { document.removeEventListener("selectionchange", merken); aufraeumen.disconnect(); } });
     aufraeumen.observe($("#haupt"), { childList: true });
@@ -1441,7 +1444,10 @@ window.ArbeitenModul = function (c) {
   const ZUSTAND = ["bold", "italic", "underline", "strikeThrough", "superscript", "subscript", "insertUnorderedList", "insertOrderedList", "justifyLeft", "justifyCenter", "justifyRight", "justifyFull"];
   function zustandZeigen(ed) {
     const leiste = $(".ar-werkzeuge"); if (!leiste) return;
-    const r = S.bereich; if (!r || !ed.contains(r.startContainer)) return;
+    // Die aktuelle Auswahl nehmen; die gemerkte (S.bereich) kann nach execCommand auf entfernte Knoten zeigen.
+    const sel = document.getSelection();
+    let r = sel?.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : S.bereich;
+    if (!r || !ed.contains(r.startContainer)) return;
     const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
     const block = el.closest("p,h1,h2,h3,li,blockquote,td,th") || el;
     const cs = getComputedStyle(el), bs = getComputedStyle(block);

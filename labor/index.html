@@ -1083,7 +1083,7 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .ar-ts i{display:block;width:var(--d);height:var(--d);border-radius:50%;background:currentColor}
 .ar-zeichnen select.feld{min-height:30px;padding:4px 6px}
 .ar-topt{position:relative;display:inline-flex}
-.ar-tpop{position:absolute;left:0;top:calc(100% + 6px);z-index:20;display:grid;gap:12px;width:max-content;max-width:min(330px,80vw);padding:12px 14px;background:var(--bg);color:var(--ink);
+.ar-tpop{position:fixed;left:0;top:0;z-index:60;display:grid;gap:12px;width:max-content;max-width:min(330px,80vw);padding:12px 14px;background:var(--bg);color:var(--ink);
   border:1px solid var(--linie);border-radius:10px;box-shadow:var(--schatten);font-weight:400}
 .ar-tpop[hidden]{display:none}
 .ar-tpop .schalter{align-items:flex-start;line-height:1.35}.ar-tpop .knopf{justify-self:start}
@@ -1223,6 +1223,7 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .ar-vorlagen{grid-template-columns:repeat(4,92px)}
 .ar-gruppe.ar-mehr-rechts{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 46px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 46px),transparent)}
 .ar-gruppe.ar-mehr-links{-webkit-mask-image:linear-gradient(90deg,transparent,#000 46px);mask-image:linear-gradient(90deg,transparent,#000 46px)}
+.ar-gruppe.ar-pop-offen{-webkit-mask-image:none!important;mask-image:none!important}
 .ar-gruppe.ar-mehr-links.ar-mehr-rechts{-webkit-mask-image:linear-gradient(90deg,transparent,#000 46px,#000 calc(100% - 46px),transparent);mask-image:linear-gradient(90deg,transparent,#000 46px,#000 calc(100% - 46px),transparent)}
 </style>
 <link rel="stylesheet" href="vendor/temml/Temml-Local.css">

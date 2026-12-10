@@ -654,7 +654,17 @@ window.TinteModul = function (c) {
     if (!pop) return;
     pop.hidden = auf === undefined ? !pop.hidden : !auf;
     b?.setAttribute("aria-expanded", String(!pop.hidden));
+    // Das Menüband scrollt waagerecht (overflow) und blendet Ränder aus (mask): ein absolut
+    // gesetztes Menü würde abgeschnitten. Darum fest am Bildschirm unter dem Knopf platzieren.
+    T.leiste?.classList.toggle("ar-pop-offen", !pop.hidden);
+    if (!pop.hidden && b) {
+      const r = b.getBoundingClientRect(), w = pop.offsetWidth;
+      pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+      pop.style.top = `${r.bottom + 6}px`;
+    }
   }
+  addEventListener("resize", () => optionen(false));
+  document.addEventListener("scroll", (ev) => { if (!ev.target?.closest?.(".ar-tpop")) optionen(false); }, true);
   document.addEventListener("pointerdown", (ev) => {           // Optionen schließen, wenn daneben getippt wird
     const pop = T.leiste?.querySelector(".ar-tpop");
     if (pop && !pop.hidden && !ev.target.closest?.(".ar-topt")) optionen(false);
