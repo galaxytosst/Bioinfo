@@ -8,7 +8,7 @@
  * Gespeichert in Dokumente/BioLabor/arbeiten/<name>_<id>/projekt.json und dokumente/<dokument-id>.json. */
 "use strict";
 window.ArbeitenModul = function (c) {
-  const { Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, Formeln, Molekuel, DokDiagramm } = c;
+  const { Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, Formeln, Molekuel, DokDiagramm, Tinte } = c;
 
   const S = { liste: [], doks: {}, analysen: {}, arbeit: null, kiReiter: "pruefen", fokus: null, bereich: null,
     pruefOpt: { neu: true, vonJahr: String(new Date().getFullYear() - 5) }, laufend: null };
@@ -22,26 +22,208 @@ window.ArbeitenModul = function (c) {
   };
 
   const projekt = (jid) => S.liste.find((p) => p.id === jid);
-  const pfad = (p, rest = "projekt.json") => `arbeiten/${p.ordner}/${rest}`;
-  const speichern = (p) => { p.geaendert = jetzt(); return Ablage.schreibenJSON(pfad(p), p).catch((e) => meldung("Projekt konnte nicht gespeichert werden: " + e.message, "fehler")); };
+  const pfad = (p, rest) => `arbeiten/${p.ordner}/${rest}`;           // nur noch für Ausgaben (HTML/PDF) und das alte Format
+
+  // ================================================================ Projektdateien
+  /* Jedes Projekt ist eine Datei „Name.biolabor“: JSON mit den Projektangaben und allen Dokumenten (Text, Bilder,
+   * Handschrift, KI-Verlauf). Wo die Datei liegt, sucht man sich aus (Speichern unter, Standardordner).
+   * Die App merkt sich die Dateien in arbeiten/dateien.json. Ohne Dateizugriff (Browser, oder nach einem Update,
+   * bevor der Zugriff wieder erlaubt ist) liegen sie unter projektdateien/<id>.biolabor im Sitzungsspeicher
+   * (IndexedDB) und wandern auf die Festplatte, sobald der Zugriff da ist. */
+  const ENDUNG = ".biolabor";
+  const REGISTER = "arbeiten/dateien.json";
+  const SITZ = "projektdateien";
+  const desktop = () => Ablage.modus === "desktop";
+  const norm = (x) => String(x || "").replace(/\\/g, "/").replace(/(.)\/+$/, "$1");
+  const standardOrdner = () => norm(Z.einst.arOrdner || Ablage.basis + "/Schreibprojekte");
+  const gleich = (a, b) => norm(a).toLowerCase() === norm(b).toLowerCase();
+  function dateiname(name) {
+    const n = String(name || "").replace(/[<>:"/\\|?*\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 80);
+    return (!n || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n) ? "Projekt" : n) + ENDUNG;
+  }
+  async function frei(abs) {
+    if (!(await Ablage.absExistiert(abs))) return abs;
+    const stamm = abs.slice(0, -ENDUNG.length);
+    for (let i = 2; i < 500; i++) if (!(await Ablage.absExistiert(`${stamm} (${i})${ENDUNG}`))) return `${stamm} (${i})${ENDUNG}`;
+    return `${stamm} ${Date.now()}${ENDUNG}`;
+  }
+  const ortText = (p) => (p.datei ? Ablage.nativ(p.datei) : desktop() ? "noch nicht gespeichert" : "nur in dieser Sitzung (Browser-Speicher)");
+
+  let register = { dateien: [], migriert: [] };
+  const registerSpeichern = () => (desktop() ? Ablage.schreibenJSON(REGISTER, register).catch(() => {}) : Promise.resolve());
+  function registerSetzen(p) {
+    register.dateien = register.dateien.filter((e) => e.id !== p.id && !gleich(e.datei, p.datei));
+    if (p.datei) register.dateien.push({ id: p.id, datei: p.datei, name: p.name });
+    return registerSpeichern();
+  }
+
+  function dateiInhalt(p) {
+    const fehlt = p.dokumente.filter((m) => !S.doks[m.id]);
+    if (fehlt.length) throw new Error(`${fehlt.length} Dokument(e) sind nicht geladen. Gespeichert wird nicht, damit nichts überschrieben wird.`);
+    const kopie = { ...p };
+    delete kopie.datei; delete kopie.fehlt;
+    return JSON.stringify({ format: "biolabor-projekt", version: 1, gespeichert: jetzt(), projekt: kopie,
+      dokumente: p.dokumente.map((m) => { const d = { ...S.doks[m.id] }; delete d.laufendeKi; return d; }) });
+  }
+  function dateiLesen(text, quelle) {
+    let j;
+    try { j = JSON.parse(text); } catch (_) { throw new Error(`„${quelle}“ ist keine lesbare Projektdatei.`); }
+    if (j?.format !== "biolabor-projekt" || !j.projekt?.id) throw new Error(`„${quelle}“ ist keine BioLabor-Projektdatei.`);
+    if (j.version > 1) throw new Error(`„${quelle}“ stammt aus einer neueren BioLabor-Version.`);
+    const p = j.projekt, doks = {};
+    for (const d of j.dokumente || []) if (d?.id) { d.chat ||= []; doks[d.id] = d; }
+    Object.assign(p, { dokumente: (p.dokumente || []).filter((m) => doks[m.id]), analysen: p.analysen || [], literatur: p.literatur || [],
+      notizen: p.notizen || "", art: p.art || "Hausarbeit", name: p.name || "Projekt" });
+    for (const d of Object.values(doks)) if (!p.dokumente.some((m) => m.id === d.id)) p.dokumente.push({ id: d.id, titel: d.titel || "Dokument", woerter: 0, zitate: 0, hinweise: 0, geaendert: d.geaendert });
+    p.ordner ||= `${kurzname(p.name, 40)}_${p.id.slice(-6)}`;
+    return { p, doks };
+  }
+
+  /* Schreiben: immer die ganze Datei. Kommt während des Schreibens eine Änderung, wird danach genau einmal nachgeschrieben. */
+  const schreibt = new Map();
+  function dateiSchreiben(p) {
+    const lauf = schreibt.get(p.id);
+    if (lauf) { lauf.nochmal = true; return lauf.fertig; }
+    const z = { nochmal: false };
+    z.fertig = (async () => {
+      try {
+        do {
+          z.nochmal = false;
+          const text = dateiInhalt(p);
+          if (desktop() && p.datei) await Ablage.absSchreiben(p.datei, text);
+          else await Ablage.schreiben(`${SITZ}/${p.id}${ENDUNG}`, text);
+        } while (z.nochmal);
+      } finally { schreibt.delete(p.id); }
+    })();
+    schreibt.set(p.id, z);
+    return z.fertig;
+  }
+  async function speichern(p) {
+    if (!p || p.fehlt) return false;
+    p.geaendert = jetzt();
+    try {
+      if (desktop() && !p.datei) { p.datei = await frei(standardOrdner() + "/" + dateiname(p.name)); await dateiSchreiben(p); await registerSetzen(p); }
+      else await dateiSchreiben(p);
+      return true;
+    } catch (e) {
+      zustand("Fehler beim Speichern");
+      meldung("Projekt konnte nicht gespeichert werden: " + e.message, "fehler");
+      return false;
+    }
+  }
+
+  /* Tägliche Sicherung (die letzten 10 Tage) in BioLabor/.sicherung/<projekt-id>/: falls eine Datei kaputtgeht oder
+   * versehentlich überschrieben wird. */
+  async function sichern(p, text) {
+    if (!desktop() || !p.datei) return;
+    const ordner = `${Ablage.basis}/.sicherung/${p.id}`, heute = new Date().toISOString().slice(0, 10);
+    try {
+      if (await Ablage.absExistiert(`${ordner}/${heute}${ENDUNG}`)) return;
+      await Ablage.absSchreiben(`${ordner}/${heute}${ENDUNG}`, text);
+      const alt = (await Ablage.absListe(ordner)).filter((e) => !e.ordner && e.name.endsWith(ENDUNG)).map((e) => e.name).sort().slice(0, -10);
+      for (const n of alt) await Ablage.fs.rm(`${ordner}/${n}`, { force: true }).catch(() => {});
+    } catch (_) { /* Sicherung ist ein Zusatz */ }
+  }
 
   async function laden() {
-    const liste = [];
-    for (const e of await Ablage.liste("arbeiten")) {
-      if (!e.ordner) continue;
-      const p = await Ablage.lesenJSON(`arbeiten/${e.name}/projekt.json`);
-      if (p?.id) { p.ordner = e.name; liste.push(p); }
+    const liste = [], doks = {}, texte = new Map();
+    let geaendert = false;
+    const dazu = (p, dd, datei, text) => {
+      if (liste.some((x) => x.datei && datei && gleich(x.datei, datei))) return null;
+      if (liste.some((x) => x.id === p.id)) { p.id = neueId("j"); p.neueId = true; }      // Kopie einer Datei, die schon offen ist
+      p.datei = datei || null;
+      Object.assign(doks, dd);
+      liste.push(p);
+      if (text) texte.set(p.id, text);
+      return p;
+    };
+    if (desktop()) {
+      register = (await Ablage.lesenJSON(REGISTER, null)) || { dateien: [], migriert: [] };
+      register.dateien ||= []; register.migriert ||= [];
+      // 1. Bekannte Projektdateien, wo immer sie liegen
+      for (const e of register.dateien) {
+        try {
+          const text = await Ablage.absLesen(e.datei);
+          const { p, doks: dd } = dateiLesen(text, e.datei);
+          dazu(p, dd, e.datei, text);
+        } catch (f) {
+          liste.push({ id: e.id || neueId("j"), name: e.name || e.datei.split("/").pop().replace(ENDUNG, ""), datei: e.datei, art: "", dokumente: [], analysen: [], literatur: [],
+            fehlt: /ENOENT/.test(f.message) ? "Datei nicht gefunden (verschoben, umbenannt oder gelöscht?)" : f.message });
+        }
+      }
+      // 2. Projektdateien im Standardordner, die noch nicht in der Liste stehen (z. B. hineinkopiert)
+      for (const e of await Ablage.absListe(standardOrdner())) {
+        if (e.ordner || !e.name.toLowerCase().endsWith(ENDUNG)) continue;
+        const abs = standardOrdner() + "/" + e.name;
+        if (liste.some((x) => gleich(x.datei, abs))) continue;
+        try { const text = await Ablage.absLesen(abs); const { p, doks: dd } = dateiLesen(text, e.name); if (dazu(p, dd, abs, text)) geaendert = true; } catch (_) { /* fremde Datei */ }
+      }
+      // 3. Was ohne Dateizugriff entstand (lag im Sitzungsspeicher und wurde gerade nach BioLabor/projektdateien kopiert)
+      for (const e of await Ablage.liste(SITZ)) {
+        if (e.ordner || !e.name.endsWith(ENDUNG)) continue;
+        try {
+          const { p, doks: dd } = dateiLesen(await Ablage.lesen(`${SITZ}/${e.name}`), e.name);
+          const ziel = await frei(standardOrdner() + "/" + dateiname(p.name));
+          if (!dazu(p, dd, ziel)) continue;
+          Object.assign(S.doks, dd);
+          await Ablage.absSchreiben(ziel, dateiInhalt(p));
+          await Ablage.loeschen(`${SITZ}/${e.name}`);
+          geaendert = true;
+          setTimeout(() => meldung(`„${p.name}“ war nur in der Sitzung gespeichert und liegt jetzt in ${Ablage.nativ(ziel)}.`), 800);
+        } catch (f) { console.warn("Sitzungsprojekt", e.name, f); }
+      }
+      // 4. Altes Format (arbeiten/<ordner>/projekt.json + dokumente/*.json) einmalig in eine Projektdatei umwandeln.
+      //    Der alte Ordner bleibt als Sicherung liegen.
+      for (const e of await Ablage.liste("arbeiten")) {
+        if (!e.ordner || register.migriert.includes(e.name)) continue;
+        const p = await Ablage.lesenJSON(`arbeiten/${e.name}/projekt.json`);
+        if (!p?.id) continue;
+        if (liste.some((x) => x.id === p.id)) { register.migriert.push(e.name); geaendert = true; continue; }
+        p.ordner = e.name;
+        const dd = {};
+        for (const m of p.dokumente || []) {
+          const d = await Ablage.lesenJSON(`arbeiten/${e.name}/dokumente/${m.id}.json`);
+          if (d) { d.chat ||= []; dd[m.id] = d; }
+        }
+        p.dokumente = (p.dokumente || []).filter((m) => dd[m.id]);
+        p.analysen ||= []; p.literatur ||= [];
+        try {
+          const ziel = await frei(standardOrdner() + "/" + dateiname(p.name));
+          if (!dazu(p, dd, ziel)) continue;
+          Object.assign(S.doks, dd);
+          const inhalt = dateiInhalt(p);
+          await Ablage.absSchreiben(ziel, inhalt);
+          texte.set(p.id, inhalt);
+          await Ablage.schreiben(`arbeiten/${e.name}/UMGEWANDELT.txt`, `Dieses Projekt wurde am ${new Date().toLocaleString("de-DE")} in eine Projektdatei umgewandelt:\r\n${Ablage.nativ(ziel)}\r\n\r\nDieser Ordner ist nur noch eine Sicherung und wird von BioLabor nicht mehr gelesen.\r\n`).catch(() => {});
+          register.migriert.push(e.name);
+          geaendert = true;
+        } catch (f) { meldung(`Projekt „${p.name}“ ließ sich nicht umwandeln: ${f.message}`, "fehler"); }
+      }
+    } else {
+      for (const e of await Ablage.liste(SITZ)) {
+        if (e.ordner || !e.name.endsWith(ENDUNG)) continue;
+        try { const { p, doks: dd } = dateiLesen(await Ablage.lesen(`${SITZ}/${e.name}`), e.name); dazu(p, dd, null); } catch (_) { /* kaputt */ }
+      }
     }
+    Object.assign(S.doks, doks);
     const bekannt = new Set(liste.map((p) => p.id));
     S.liste = [...liste, ...S.liste.filter((p) => !bekannt.has(p.id))];
+    for (const p of liste) if (p.neueId) { delete p.neueId; await speichern(p); geaendert = true; }
+    if (desktop()) {
+      for (const p of liste) if (p.datei && !p.fehlt && !register.dateien.some((e) => e.id === p.id)) register.dateien.push({ id: p.id, datei: p.datei, name: p.name });
+      if (geaendert) await registerSpeichern();
+      for (const p of liste) if (texte.has(p.id)) sichern(p, texte.get(p.id));
+    }
   }
 
   async function anlegen({ name, art, beschreibung, vorlage }) {
     const id = neueId("j");
     const p = { id, ordner: `${kurzname(name, 40)}_${id.slice(-6)}`, name, art: art || "Hausarbeit", beschreibung: beschreibung || "",
-      ziel: 0, abgabe: "", erstellt: jetzt(), geaendert: jetzt(), analysen: [], literatur: [], dokumente: [], notizen: "", ki: null };
+      ziel: 0, abgabe: "", erstellt: jetzt(), geaendert: jetzt(), analysen: [], literatur: [], dokumente: [], notizen: "", ki: null, datei: null };
+    if (desktop()) p.datei = await frei(standardOrdner() + "/" + dateiname(name));
     S.liste.push(p);
     await dokAnlegen(p, vorlage && vorlage !== "leer" ? "Haupttext" : "Entwurf", vorlage || "leer");
+    if (p.datei) await registerSetzen(p);
     return p;
   }
 
@@ -50,17 +232,11 @@ window.ArbeitenModul = function (c) {
       erstellt: jetzt(), geaendert: jetzt() };
     S.doks[d.id] = d;
     p.dokumente.push({ id: d.id, titel: d.titel, woerter: 0, zitate: 0, hinweise: 0, geaendert: d.geaendert });
-    await Ablage.schreibenJSON(pfad(p, `dokumente/${d.id}.json`), d);
     await speichern(p);
     return d;
   }
 
-  async function dokLaden(p, did) {
-    if (S.doks[did]) return S.doks[did];
-    const d = await Ablage.lesenJSON(pfad(p, `dokumente/${did}.json`));
-    if (d) { d.chat ||= []; S.doks[did] = d; }
-    return d;
-  }
+  async function dokLaden(p, did) { return S.doks[did] || null; }
 
   const timer = {};
   function dokSpeichernBald(p, d, ms = 700) {
@@ -70,20 +246,24 @@ window.ArbeitenModul = function (c) {
   }
   async function dokSpeichern(p, d) {
     clearTimeout(timer[d.id]);
+    delete timer[d.id];
     const ed = $("#ar-seite");
     if (ed && ed.dataset.did === d.id) d.html = ed.innerHTML;
     d.geaendert = jetzt();
     const meta = p.dokumente.find((x) => x.id === d.id);
     if (meta) Object.assign(meta, { titel: d.titel, woerter: woerter(d.html), zitate: zitierteIds(d.html).length,
       hinweise: (d.pruefung?.hinweise || []).filter((h) => !h.erledigt).length, geaendert: d.geaendert });
-    try {
-      await Ablage.schreibenJSON(pfad(p, `dokumente/${d.id}.json`), { ...d, laufendeKi: undefined });
-      await speichern(p);
-      zustand("gespeichert");
-    } catch (e) {
-      zustand("Fehler beim Speichern");
-      meldung("Dokument konnte nicht gespeichert werden: " + e.message, "fehler");
+    if (await speichern(p)) zustand(desktop() ? "gespeichert" : "nur in der Sitzung gespeichert");
+    seitenVorschauBald();
+  }
+  /* Beim Schließen/Neuladen der App: alles, was noch auf seinen Speicher-Zeitpunkt wartet, sofort schreiben. */
+  function sofortSpeichern() {
+    for (const did of Object.keys(timer)) {
+      if (did === "notiz") continue;
+      const p = S.liste.find((x) => x.dokumente.some((m) => m.id === did)), d = S.doks[did];
+      if (p && d) dokSpeichern(p, d);
     }
+    if (timer.notiz) { clearTimeout(timer.notiz); delete timer.notiz; const { p } = aktuell(); if (p) speichern(p); }
   }
   function zustand(text) { const el = $("#ar-zustand"); if (el) el.textContent = text; }
 
@@ -95,9 +275,10 @@ window.ArbeitenModul = function (c) {
     wurzel.querySelectorAll(".ar-molekuel").forEach((f) => f.replaceWith(alsQuelle ? Molekuel.alsText(f) : " "));
     return wurzel;
   }
-  function reinText(html, { ohneVerzeichnis = true, formeln = true } = {}) {
+  function reinText(html, { ohneVerzeichnis = true, formeln = true, ohneKi = true } = {}) {
     const t = formelnErsetzen(html2dom(html), formeln);
     if (ohneVerzeichnis) t.querySelectorAll(".ar-litverz,.ar-ivz").forEach((x) => x.remove());
+    t.querySelectorAll(ohneKi ? ".ar-ki-block" : ".ar-ki-block button").forEach((x) => x.remove());   // Notizen, Aufgaben, Bewertungen der KI
     t.querySelectorAll("p,h1,h2,h3,li,blockquote,tr,div").forEach((x) => x.append("\n"));
     return t.textContent.replace(/ /g, " ").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
   }
@@ -111,9 +292,10 @@ window.ArbeitenModul = function (c) {
   function absaetze(wurzel) {
     const liste = [];
     wurzel.querySelectorAll("h1,h2,h3,p,li,blockquote,td,th,.ar-formel-block,.ar-molekuel,.ar-bild figcaption,.ar-diagramm,.ar-tabelle figcaption").forEach((el) => {
+      if (el.closest(".ar-ki-block")) return;
       if (el.classList.contains("ar-diagramm")) { const g = DokDiagramm.lesen(el); if (g) liste.push({ el, text: `Abbildung ${el.querySelector(".ar-abb-nr")?.textContent || ""}Diagramm (${g.art}) „${g.titel || ""}“, x: ${g.xAchse || "-"}, y: ${g.yAchse || "-"}, Daten: ${String(g.daten).replace(/\n/g, " | ")}`, art: "abbildung" }); return; }
       if (el.tagName === "FIGCAPTION" && el.closest(".ar-tabelle")) { liste.push({ el, text: `Tabelle ${el.textContent.trim()}`, art: "tabelle" }); return; }
-      if (el.closest(".ar-litverz,.ar-ivz") || el.querySelector("p,li")) return;
+      if (el.closest(".ar-litverz,.ar-ivz,.ar-ki-block") || el.querySelector("p,li")) return;
       if (el.tagName === "FIGCAPTION") { liste.push({ el, text: `Abbildung (Bild) ${el.textContent.trim()}`, art: "abbildung" }); return; }
       if (el.classList.contains("ar-molekuel")) { liste.push({ el, text: `Abbildung ${el.querySelector(".ar-abb-nr")?.textContent || ""}${Molekuel.alsText(el).trim()}`, art: "abbildung" }); return; }
       if (el.classList.contains("ar-formel-block")) { liste.push({ el, text: Formeln.alsText(el).trim() + ` (Gleichung ${el.querySelector(".ar-formel-nr")?.textContent || ""})`, art: "formel" }); return; }
@@ -125,6 +307,36 @@ window.ArbeitenModul = function (c) {
 
   /* Eingefügtes HTML (z. B. aus Word) auf erlaubte Tags reduzieren, alle Attribute weg. */
   const ERLAUBT = new Set(["P", "H1", "H2", "H3", "B", "STRONG", "I", "EM", "U", "SUP", "SUB", "UL", "OL", "LI", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH", "BLOCKQUOTE", "BR"]);
+  /* Reiner Text: Leerzeile trennt Absätze, einzelne Zeilenumbrüche bleiben als <br>. */
+  function textAbsaetze(text) {
+    return text.replace(/\r/g, "").split(/\n[ \t]*\n+/).map((a) => a.trim()).filter(Boolean)
+      .map((a) => `<p>${esc(a).replace(/\n/g, "<br>")}</p>`).join("");
+  }
+  /* Struktur aufräumen, damit jede Zeile einem Absatz gehört: lose Texte in <p>, <p> an Leerzeilen (<br><br>) teilen,
+     klassenlose <div> auflösen. Ändert nur die Gliederung, nicht den Text. */
+  const BLOCK = /^(P|H1|H2|H3|H4|H5|H6|UL|OL|LI|BLOCKQUOTE|TABLE|FIGURE|DIV|SECTION|ARTICLE|PRE|HR)$/;
+  function normalisieren(ed) {
+    let geaendertJa = false;
+    ed.querySelectorAll(".ar-gewaehlt").forEach((x) => x.classList.remove("ar-gewaehlt"));
+    ed.querySelectorAll(":scope > div:not([class]), :scope > section, :scope > article").forEach((dv) => {
+      if ([...dv.children].some((x) => BLOCK.test(x.tagName))) dv.replaceWith(...dv.childNodes);
+      else { const p = document.createElement("p"); p.append(...dv.childNodes); dv.replaceWith(p); }
+      geaendertJa = true;
+    });
+    let lose = [];
+    const packen = () => { if (lose.some((n) => n.nodeType === 1 || n.textContent.trim())) { const p = document.createElement("p"); lose[0].before(p); p.append(...lose); geaendertJa = true; } lose = []; };
+    [...ed.childNodes].forEach((n) => { if (n.nodeType === 3 || (n.nodeType === 1 && !BLOCK.test(n.tagName) && !n.className)) lose.push(n); else packen(); });
+    packen();
+    ed.querySelectorAll(":scope > p").forEach((p) => {
+      if (!/<br>\s*(<br>\s*)+/i.test(p.innerHTML)) return;
+      const teile = p.innerHTML.split(/<br>\s*(?:<br>\s*)+/i).filter((x) => x.replace(/<br>|\s|&nbsp;/g, ""));
+      if (teile.length < 2) return;
+      const stil = p.getAttribute("style");
+      p.replaceWith(...teile.map((t) => { const q = document.createElement("p"); q.innerHTML = t.replace(/^(<br>\s*)+|(<br>\s*)+$/g, ""); if (stil) q.setAttribute("style", stil); return q; }));
+      geaendertJa = true;
+    });
+    return geaendertJa;
+  }
   function saeubern(html) {
     const quelle = new DOMParser().parseFromString(html, "text/html").body;
     const ziel = document.createElement("div");
@@ -132,7 +344,19 @@ window.ArbeitenModul = function (c) {
       for (const n of von.childNodes) {
         if (n.nodeType === 3) { nach.append(n.textContent); continue; }
         if (n.nodeType !== 1 || /^(SCRIPT|STYLE|META|LINK|TITLE|XML)$/.test(n.tagName)) continue;
-        if (ERLAUBT.has(n.tagName)) { const k = document.createElement(n.tagName); nach.append(k); kopiere(n, k); } else kopiere(n, nach);
+        if (n.tagName === "IMG" && /^(data:image\/|https:\/\/)/.test(n.getAttribute("src") || "")) {
+          const f = document.createElement("figure"); f.className = "ar-bild lay-oben aus-mitte ohne-titel"; f.setAttribute("contenteditable", "false"); f.setAttribute("draggable", "true");
+          const w = parseFloat(n.getAttribute("width")); f.style.width = w ? Math.min(100, w / 6.24).toFixed(0) + "%" : "60%";
+          const im = document.createElement("img"); im.src = n.getAttribute("src"); im.alt = n.getAttribute("alt") || ""; f.append(im);
+          f.insertAdjacentHTML("beforeend", '<figcaption contenteditable="true"><span class="ar-abb-nr" contenteditable="false"></span>Bild</figcaption>');
+          ziel.append(f); continue;
+        }
+        if (ERLAUBT.has(n.tagName)) { const k = document.createElement(n.tagName); nach.append(k); kopiere(n, k); }
+        else if (/^(H4|H5|H6)$/.test(n.tagName)) { const k = document.createElement("h3"); nach.append(k); kopiere(n, k); }
+        else if (/^(DIV|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|DD|DT|FIGCAPTION|CAPTION|PRE)$/.test(n.tagName) && nach === ziel) {
+          if ([...n.children].some((x) => /^(P|H\d|UL|OL|TABLE|BLOCKQUOTE|DIV|SECTION|ARTICLE|PRE)$/.test(x.tagName))) kopiere(n, nach);
+          else if (n.textContent.trim()) { const k = document.createElement("p"); nach.append(k); kopiere(n, k); }
+        } else kopiere(n, nach);
       }
     };
     kopiere(quelle, ziel);
@@ -165,8 +389,9 @@ window.ArbeitenModul = function (c) {
     }
     tabellenEinhuellen(ed);
     ed.querySelectorAll(".ar-tab-nr").forEach((n, i) => { if (n.textContent !== `Tab. ${i + 1}: `) n.textContent = `Tab. ${i + 1}: `; });
-    ed.querySelectorAll(".ar-abb-nr").forEach((n, i) => { if (n.textContent !== `Abb. ${i + 1}: `) n.textContent = `Abb. ${i + 1}: `; });
+    [...ed.querySelectorAll(".ar-abb-nr")].filter((n) => !n.closest(".ohne-titel")).forEach((n, i) => { if (n.textContent !== `Abb. ${i + 1}: `) n.textContent = `Abb. ${i + 1}: `; });
     ed.querySelectorAll(".ar-formel-block .ar-formel-nr").forEach((n, i) => { if (n.textContent !== `(${i + 1})`) n.textContent = `(${i + 1})`; });
+    LernKi.nummerieren(ed);
     let v = ed.querySelector(".ar-litverz");
     if (!v && !verzeichnis) return reihe;
     const html = `<h2>Literatur</h2>${reihe.length ? `<ol>${reihe.map((id) => { const t = litVon(p, id); return `<li>${esc(t ? verweis(t) : "Quelle nicht mehr im Projekt (" + id + ")")}</li>`; }).join("")}</ol>`
@@ -330,22 +555,41 @@ window.ArbeitenModul = function (c) {
     S.kiReiter = "chat";
     kiNeu();
     const auswahl = S.bereich && !S.bereich.collapsed ? S.bereich.toString().trim() : "";
-    const kontext = `${REGELN}\n\nPROJEKT: ${p.name} (${p.art})\nDOKUMENT „${d.titel}“:\n${kuerze(reinText(d.html), 16000)}\n\n` +
+    const schreibt = !!d.kiSchreibt && !!ed;                     // Schalter „KI schreibt ins Dokument“
+    const bl = schreibt ? LernKi.bloecke(ed, d) : null;
+    const kontext = `${REGELN}\n\nPROJEKT: ${p.name} (${p.art})\n` +
+      (schreibt ? `DOKUMENT „${d.titel}“ in Blöcken:\n${bl.text || "(noch leer)"}\n\n` : `DOKUMENT „${d.titel}“:\n${kuerze(reinText(d.html, { ohneKi: false }), 16000)}\n\n`) +
       (auswahl ? `MARKIERTE STELLE: „${kuerze(auswahl, 1500)}“\n\n` : "") +
-      `EIGENE ANALYSEN:\n${analysenText(p, 3000) || "keine"}\n\nLITERATUR DES PROJEKTS:\n${litKurz(p.literatur, "Q", 500) || "keine"}`;
+      `EIGENE ANALYSEN:\n${analysenText(p, 3000) || "keine"}\n\nLITERATUR DES PROJEKTS:\n${litKurz(p.literatur, "Q", 500) || "keine"}` +
+      (schreibt ? `\n\n${LernKi.CHAT_REGELN}` : "");
     const verlauf = d.chat.filter((m) => m.text && !m.laeuft).slice(-10);
     while (verlauf.length && verlauf[0].rolle !== "du") verlauf.shift();
     const nachrichten = verlauf.map((m, i) => ({ role: m.rolle === "du" ? "user" : "assistant", content: i === 0 ? `${kontext}\n\nFRAGE: ${m.text}` : m.text }));
+    let roh = "", bewerten = [];
     try {
-      antwort.text = await KI.frage(nachrichten, { signal: ctrl.signal,
-        onText: ({ text }) => { antwort.text = text; const el = $("#ar-chat-letzte"); if (el) { el.innerHTML = md(text); const w = $("#ar-ki-inhalt"); if (w) w.scrollTop = w.scrollHeight; } } });
+      roh = await KI.frage(nachrichten, { signal: ctrl.signal,
+        onText: ({ text }) => {
+          antwort.text = schreibt ? LernKi.sichtbar(text) : text;
+          const el = $("#ar-chat-letzte");
+          if (el) {
+            el.innerHTML = md(antwort.text) + (schreibt && LernKi.schreibtGerade(text) ? '<p class="leise klein">✎ schreibt ins Dokument …</p>' : "");
+            const w = $("#ar-ki-inhalt"); if (w) w.scrollTop = w.scrollHeight;
+          }
+        } });
+      antwort.text = roh;
+      if (schreibt) bewerten = await LernKi.chatAktionen(p, d, antwort, roh, bl.karte);
     } catch (f) {
-      antwort.text = f.message === "abgebrochen" ? "*(abgebrochen)*" : `*KI-Fehler: ${f.message}*`;
+      antwort.text = f.message === "abgebrochen" ? (antwort.text ? antwort.text + "\n\n*(abgebrochen)*" : "*(abgebrochen)*") : `*KI-Fehler: ${f.message}*`;
     } finally {
       delete antwort.laeuft;
       S.laufend = null;
       await dokSpeichern(p, d);
       kiNeu();
+    }
+    for (const nr of bewerten) {                                  // „bewerte Aufgabe 2“ aus dem Chat
+      const aid = LernKi.nrZuAid(nr);
+      if (!aid) { meldung(`Aufgabe ${nr} gibt es im Dokument nicht.`, "fehler"); continue; }
+      if ((await LernKi.bewerten(p, d, aid)) === "abgebrochen") break;
     }
   }
 
@@ -353,7 +597,7 @@ window.ArbeitenModul = function (c) {
   function stelleFinden(ed, stelle) {
     if (!stelle || !ed) return null;
     const knoten = [];
-    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest(".ar-litverz,.ar-ivz,.ar-formel,.ar-formel-block,.ar-molekuel") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest(".ar-litverz,.ar-ivz,.ar-formel,.ar-formel-block,.ar-molekuel,.ar-ki-block") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     let gesamt = "";
     for (let n = w.nextNode(); n; n = w.nextNode()) { knoten.push({ n, start: gesamt.length }); gesamt += n.data; }
     const norm = (s) => s.replace(/[ \s]+/g, " ").toLowerCase();
@@ -421,24 +665,42 @@ window.ArbeitenModul = function (c) {
   function ansichtListe() {
     const ls = [...S.liste].sort((a, b) => String(b.geaendert).localeCompare(String(a.geaendert)));
     const karte = (p) => {
+      if (p.fehlt) return `<div class="t-karte ar-fehltkarte"><div class="oben"><div class="t-icon">${Deko.sprite("phageTraurig", 2)}</div><div><h3>${esc(p.name)}</h3>
+          <div class="t-status ar-knapp">${esc(p.fehlt)}</div></div></div><p class="grund mono klein">${esc(Ablage.nativ(p.datei || ""))}</p>
+        <div class="aktionen"><button class="knopf mini" data-a="ar-fehlt-suchen" data-jid="${esc(p.id)}">Datei suchen …</button>
+          <button class="knopf mini" data-a="ar-fehlt-weg" data-jid="${esc(p.id)}">Aus der Liste nehmen</button></div></div>`;
       const t = tageBis(p.abgabe);
       return `<button class="t-karte" data-a="ar-projekt" data-jid="${esc(p.id)}">
         <div class="oben"><div class="t-icon">${Deko.sprite("feder", 2)}</div><div><h3>${esc(p.name)}</h3>
           <div class="t-status">${esc(p.art)} · ${esc(seit(p.geaendert))}${t != null ? ` · <span class="${t < 7 ? "ar-knapp" : ""}">${esc(abgabeText(t))}</span>` : ""}</div></div></div>
         ${p.beschreibung ? `<p class="grund">${esc(kuerze(p.beschreibung, 140))}</p>` : ""}
+        ${p.datei ? `<p class="ar-dateiort klein leise mono" title="${esc(Ablage.nativ(p.datei))}">${esc(p.datei.split("/").slice(-2).join(Z.plattform === "win32" ? "\\" : "/"))}</p>` : ""}
         <div class="zahlen"><div><b>${summe(p, "woerter").toLocaleString("de-DE")}</b><span>Wörter</span></div><div><b>${p.dokumente.length}</b><span>Dokumente</span></div>
           <div><b>${p.literatur.length}</b><span>Quellen</span></div><div><b>${p.analysen.length}</b><span>Analysen</span></div></div></button>`;
     };
     return reiter("liste") + `<div class="projekt bereich">
-      ${Ablage.modus === "desktop" ? "" : `<div class="hinweis-band"><p>Hier im Browser bleibt nichts gespeichert. In der installierten App liegen Projekte und Dokumente in Dokumente/BioLabor/arbeiten.</p></div>`}
+      ${desktop() ? "" : c.hinweisBand?.() || ""}
+      ${desktop() ? "" : `<div class="hinweis-band"><p><b>Ohne Dateizugriff</b> liegen Projekte nur im Speicher dieser App-Ansicht (sie überstehen ein Neuladen, aber nicht das Löschen der Browserdaten). Sichere wichtige Projekte mit „Als Datei herunterladen“. Sobald der Dateizugriff erlaubt ist, werden sie automatisch als Dateien gespeichert.</p></div>`}
       <div class="p-kopf"><div style="flex:1 1 420px"><p class="vorzeile">Schreiben</p><h1>Projekte</h1>
-        <p class="p-meta">${ls.length ? `${ls.length} Projekt${ls.length === 1 ? "" : "e"} · ${ls.reduce((s, p) => s + summe(p, "woerter"), 0).toLocaleString("de-DE")} Wörter geschrieben`
+        <p class="p-meta">${ls.length ? `${ls.length} Projekt${ls.length === 1 ? "" : "e"} · ${ls.reduce((s, p) => s + (p.fehlt ? 0 : summe(p, "woerter")), 0).toLocaleString("de-DE")} Wörter geschrieben`
           : "Hausarbeiten, Paper und Laborberichte schreiben, mit Analysen und Literatur im Blick."}</p></div>
-        <div class="aktionen"><button class="knopf haupt" data-a="ar-neu">${ICON.plus} Neues Projekt</button></div></div>
+        <div class="aktionen">${desktop() ? `<button class="knopf" data-a="ar-oeffnen">${ICON.ordner} Öffnen …</button>` : ""}
+          <button class="knopf" data-a="ar-import" title="Eine heruntergeladene .biolabor-Datei hinzufügen">${ICON.hoch || ICON.plus} Importieren</button>
+          <button class="knopf haupt" data-a="ar-neu">${ICON.plus} Neues Projekt</button>
+          <input type="file" id="ar-importdatei" accept=".biolabor,application/json" multiple hidden></div></div>
+      ${desktop() ? `<p class="leise klein ar-speicherzeile">Neue Projekte werden als Datei gespeichert in <span class="mono">${esc(Ablage.nativ(standardOrdner()))}</span>
+        <button class="knopf mini" data-a="ar-standardordner">Ordner ändern …</button></p>` : ""}
       ${Deko.trenner()}
       ${ls.length ? `<div class="thread-raster">${ls.map(karte).join("")}</div>`
         : `<div class="leer">${Deko.sprite("phage", 3, "wackelt")}<p>Noch keine Projekte. Leg eins an: Die App gibt dir eine Gliederung vor, und die KI liest beim Schreiben mit.</p>
            <button class="knopf haupt" data-a="ar-neu">${ICON.plus} Neues Projekt</button></div>`}</div>`;
+  }
+
+  function ansichtFehlt(p) {
+    return reiter("uebersicht", p) + `<div class="projekt bereich"><div class="leer">${Deko.sprite("phageTraurig", 3)}
+      <p><b>${esc(p.name)}</b>: ${esc(p.fehlt)}</p><p class="mono klein">${esc(Ablage.nativ(p.datei || ""))}</p>
+      <div class="knoepfe"><button class="knopf haupt" data-a="ar-fehlt-suchen" data-jid="${esc(p.id)}">Datei suchen …</button>
+      <button class="knopf" data-a="ar-fehlt-weg" data-jid="${esc(p.id)}">Aus der Liste nehmen</button></div></div></div>`;
   }
 
   function ansichtProjekt(p) {
@@ -475,7 +737,11 @@ window.ArbeitenModul = function (c) {
       ${pfadLeiste(`<button data-a="zeige" data-art="arbeiten">Projekte</button>`, esc(p.name))}
       <div class="p-kopf"><div style="flex:1 1 420px"><p class="vorzeile">${esc(p.art)}</p>
         <h1 contenteditable="true" spellcheck="false" data-a="ar-name" data-jid="${esc(p.id)}">${esc(p.name)}</h1>
-        <p class="p-meta">${p.beschreibung ? esc(p.beschreibung) : "Angelegt " + esc(seit(p.erstellt))}</p></div>
+        <p class="p-meta">${p.beschreibung ? esc(p.beschreibung) : "Angelegt " + esc(seit(p.erstellt))}</p>
+        <p class="ar-speicherzeile klein leise">${ICON.ordner} <span class="mono">${esc(ortText(p))}</span>
+          ${desktop() && p.datei ? `<button class="knopf mini" data-a="ar-im-ordner">Im Ordner zeigen</button>` : ""}
+          <button class="knopf mini" data-a="ar-speichern-unter">${desktop() ? "Speichern unter …" : "Als Datei herunterladen"}</button>
+          ${desktop() ? `<button class="knopf mini" data-a="ar-herunterladen" title="Eine Kopie als Sicherung an einem anderen Ort speichern">Kopie speichern …</button>` : ""}</p></div>
         <div class="aktionen">
           <button class="knopf" data-a="ar-bearbeiten">${ICON.regler} Angaben</button>
           <button class="knopf" data-a="ar-projekt-weg">${ICON.muell} Löschen</button>
@@ -505,18 +771,27 @@ window.ArbeitenModul = function (c) {
   // ---------------------------------------------------------------- Editor
   /* Menüband wie in Word: Reiter Start, Einfügen, Ansicht. Einträge: [id, Zeichen, Titel, execCommand?] oder "|" als Trenner. */
   const BAND = {
-    start: [["fett", "B", "Fett (Strg+B)", "bold"], ["kursiv", "I", "Kursiv (Strg+I)", "italic"], ["unter", "U", "Unterstrichen (Strg+U)", "underline"],
-      ["durch", "S", "Durchgestrichen", "strikeThrough"], ["hoch", "x²", "Hochgestellt", "superscript"], ["tief", "x₂", "Tiefgestellt", "subscript"], "farben",
+    start: [["undo", "↶", "Rückgängig (Strg+Z)", "undo"], ["redo", "↷", "Wiederholen (Strg+Y)", "redo"], "zeile",
+      ["pinsel", "🖌", "Format übertragen: Format an der Cursorstelle aufnehmen, dann Text markieren. Doppelklick: mehrmals übertragen, Esc beendet"],
       ["weg", "⌫A", "Formatierung löschen", "removeFormat"], "|",
-      ["links", "⇤", "Linksbündig", "justifyLeft"], ["mitte", "↔", "Zentriert", "justifyCenter"], ["rechts", "⇥", "Rechtsbündig", "justifyRight"], ["block", "☰", "Blocksatz", "justifyFull"], "|",
+      "schrift", "groesse", ["kleiner", "A−", "Schrift verkleinern"], ["groesser", "A+", "Schrift vergrößern"], "fall", "zeile",
+      ["fett", "B", "Fett (Strg+B)", "bold"], ["kursiv", "I", "Kursiv (Strg+I)", "italic"], ["unter", "U", "Unterstrichen (Strg+U)", "underline"],
+      ["durch", "S", "Durchgestrichen", "strikeThrough"], ["hoch", "x²", "Hochgestellt", "superscript"], ["tief", "x₂", "Tiefgestellt", "subscript"],
+      ["kapit", "Aᴀ", "Kapitälchen"], "farben", "sperr", "|",
+      ["links", "⇤", "Linksbündig", "justifyLeft"], ["mitte", "↔", "Zentriert", "justifyCenter"], ["rechts", "⇥", "Rechtsbündig", "justifyRight"], ["block", "☰", "Blocksatz", "justifyFull"],
       ["liste", "•", "Aufzählung", "insertUnorderedList"], ["nliste", "1.", "Nummerierte Liste", "insertOrderedList"],
-      ["einzug-", "⇠", "Einzug verkleinern"], ["einzug+", "⇢", "Einzug vergrößern"], "abstand", "|",
-      ["undo", "↶", "Rückgängig (Strg+Z)", "undo"], ["redo", "↷", "Wiederholen (Strg+Y)", "redo"]],
+      ["einzug-", "⇠", "Einzug verkleinern"], ["einzug+", "⇢", "Einzug vergrößern"], "zeile",
+      ["erstzeile", "↳", "Erstzeileneinzug (1,25 cm) an/aus"], "abstand", "absatzabstand", "rahmen", "|",
+      "vorlagen"],
     einfuegen: [["tabelle", "▦ Tabelle", "Tabelle einfügen"], ["diagramm", "📊 Diagramm", "Interaktives Diagramm einfügen (Balken, Linie, Punkte, Kreis)"], ["bild", "🖼 Bild", "Bild einfügen (PNG, JPG, SVG)"], ["link", "🔗 Link", "Link einfügen"],
-      ["zeichen", "Ω Symbol", "Sonderzeichen einfügen (°, µ, ±, α …)"], "|",
+      ["zeichen", "Ω Symbol", "Sonderzeichen einfügen (°, µ, ±, α …)"], ["schreibfeld", "✎ Schreibfeld", "Schreibfeld für Handschrift einfügen (kariert); Stift-Werkzeuge im Reiter Zeichnen"], "|",
       ["formel", "∑ Formel", "Formel einfügen"], ["reaktion", "⇌ Reaktion", "Chemische Gleichung einfügen"], ["molekuel", "⌬ Molekül", "Molekül zeichnen (Skelett- und Keilstrichformel)"], "|",
       ["zitat", "[1] Zitat", "Quelle zitieren"], ["verzeichnis", "Literatur", "Literaturverzeichnis einfügen oder aktualisieren"],
       ["ivz", "≡ Inhalt", "Inhaltsverzeichnis an der Cursorstelle einfügen oder aktualisieren"], ["umbruch", "⤓ Seitenumbruch", "Seitenumbruch: der Text danach beginnt auf einer neuen Seite (Strg+Enter)"]],
+    bild: [["b-zeile", "▭ Mit Text in Zeile", "Bild steht wie ein Buchstabe in der Textzeile"], ["b-oben", "☰ Oben und unten", "Bild in eigener Zeile, Text darüber und darunter"],
+      ["b-links", "◧ Links, Text umfließt", "Bild links, Text fließt rechts daneben"], ["b-rechts", "◨ Rechts, Text umfließt", "Bild rechts, Text fließt links daneben"], "|",
+      ["ba-links", "⇤", "Bild links ausrichten"], ["ba-mitte", "↔", "Bild zentrieren"], ["ba-rechts", "⇥", "Bild rechts ausrichten"], "bildbreite", "|",
+      ["b-titel", "Beschriftung", "Bildunterschrift „Abb. n“ an/aus"], ["b-rahmen", "▢ Rahmen", "Dünnen Rahmen an/aus"], ["b-ersetzen", "↻ Ersetzen", "Anderes Bild an dieser Stelle"], ["b-weg", "🗑 Löschen", "Bild löschen (Entf)"]],
     tabelle: [["z-oben", "⤒ Zeile oben", "Zeile oberhalb einfügen"], ["z-unten", "⤓ Zeile unten", "Zeile unterhalb einfügen"],
       ["s-links", "⇤ Spalte links", "Spalte links einfügen"], ["s-rechts", "⇥ Spalte rechts", "Spalte rechts einfügen"], "|",
       ["z-weg", "Zeile löschen", "Zeile löschen"], ["s-weg", "Spalte löschen", "Spalte löschen"], ["t-weg", "🗑 Tabelle", "Ganze Tabelle löschen"], "|",
@@ -531,17 +806,51 @@ window.ArbeitenModul = function (c) {
   const GROESSEN = [8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48];
   const TABSTILE = [["gitter", "Gitter"], ["wiss", "Wissenschaftlich (3 Linien)"], ["streifen", "Gestreift"], ["ohne", "Ohne Rahmen"]];
   const ZOOMSTUFEN = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200];
+  const GRUPPEN = { start: ["Verlauf", "Schrift", "Absatz", "Formatvorlagen"], einfuegen: ["Objekte", "Wissenschaft", "Verweise & Seiten"],
+    ansicht: ["Zoom", "Werkzeuge"], tabelle: ["Zeilen & Spalten", "Löschen", "Format", "Anordnen"], bild: ["Layout", "Ausrichtung & Größe", "Bild"] };
+  const FVORLAGEN = [["p", "", "Standard"], ["h1", "", "Titel"], ["h2", "", "Überschrift 1"], ["h3", "", "Überschrift 2"], ["blockquote", "", "Zitat"],
+    ["p", "ar-vl-hinweis", "Hinweis"], ["p", "ar-vl-merk", "Merksatz"], ["p", "ar-vl-code", "Code"]];
+  const VL_KLASSEN = FVORLAGEN.map((v) => v[1]).filter(Boolean);
+  const RAHMEN = [["", "ohne"], ["ar-ab-rahmen", "Rahmen"], ["ar-ab-links", "Linie links"], ["ar-ab-grau", "grau hinterlegt"], ["ar-ab-akzent", "farbig hinterlegt"]];
+  const ABSATZABSTAND = [["", "¶ Abstand"], ["0/0", "kein Abstand"], ["0/6", "6 pt danach"], ["0/12", "12 pt danach"], ["6/6", "6 pt davor und danach"], ["12/12", "12 pt davor und danach"], ["18/6", "18 pt davor"]];
+  const SPERR = [["", "normal"], ["-0.02em", "eng"], ["0.04em", "weit"], ["0.1em", "sehr weit"]];
   const alleWerkzeuge = () => Object.values(BAND).flat().filter(Array.isArray);
 
   function bandHtml(name) {
-    return BAND[name].map((w) => {
-      if (w === "|") return '<span class="ar-trenn"></span>';
-      if (w === "farben") return `<label class="ar-wz ar-farbe" title="Schriftfarbe"><span style="border-bottom:3px solid #c0392b">A</span>
+    const namen = GRUPPEN[name] || [];
+    const teile = [[]];
+    BAND[name].forEach((w) => { if (w === "|") teile.push([]); else teile[teile.length - 1].push(w); });
+    return teile.map((t, i) => `<div class="ar-bgruppe" role="group" aria-label="${esc(namen[i] || "")}"><div class="ar-bgruppe-inhalt">${werkzeugHtml(t)}</div>${namen[i] ? `<span class="ar-bgruppe-name">${esc(namen[i])}</span>` : ""}</div>`).join("");
+  }
+  function werkzeugHtml(liste) {
+    const zeilen = [[]];
+    liste.forEach((w) => { if (w === "zeile") zeilen.push([]); else zeilen[zeilen.length - 1].push(w); });
+    return zeilen.map((z) => `<div class="ar-bzeile">${werkzeugZeile(z)}</div>`).join("");
+  }
+  function werkzeugZeile(liste) {
+    return liste.map((w) => {
+      if (w === "schrift") return `<select class="feld ar-schrift" data-ar="schrift" title="Schriftart" aria-label="Schriftart">${SCHRIFTEN.map(([v, t]) => `<option value="${esc(v)}" style="font-family:${esc(v) || "var(--serif)"}">${esc(t)}</option>`).join("")}</select>`;
+      if (w === "groesse") return `<select class="feld ar-klein ar-groesse" data-ar="groesse" title="Schriftgröße" aria-label="Schriftgröße in Punkt"><option value="">–</option>${GROESSEN.map((g) => `<option value="${g}">${String(g).replace(".", ",")}</option>`).join("")}</select>`;
+      if (w === "fall") return `<select class="feld ar-klein ar-icon-wahl" data-ar="fall" title="Groß- und Kleinschreibung ändern" aria-label="Groß- und Kleinschreibung"><option value="">Aa</option>
+        <option value="satz">Satzanfang groß</option><option value="klein">kleinbuchstaben</option><option value="gross">GROSSBUCHSTABEN</option><option value="wort">Jedes Wort Groß</option><option value="umkehren">gROSS/kLEIN tauschen</option></select>`;
+      if (w === "sperr") return `<select class="feld ar-klein" data-ar="sperr" title="Zeichenabstand" aria-label="Zeichenabstand">${SPERR.map(([v, t]) => `<option value="${v}">${v ? "↔ " + t : "↔ Abstand"}</option>`).join("")}</select>`;
+      if (w === "absatzabstand") return `<select class="feld ar-klein" data-ar="absatzabstand" title="Abstand vor und nach dem Absatz" aria-label="Absatzabstand">${ABSATZABSTAND.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
+      if (w === "rahmen") return `<select class="feld ar-klein" data-ar="rahmen" title="Rahmen und Schattierung des Absatzes" aria-label="Rahmen und Schattierung">${RAHMEN.map(([v, t]) => `<option value="${v}">${v ? t : "▢ Rahmen"}</option>`).join("")}</select>`;
+      if (w === "vorlagen") return `<div class="ar-vorlagen" role="listbox" aria-label="Formatvorlagen">${FVORLAGEN.map(([tag, kl, n], i) =>
+        `<button type="button" class="ar-vl ar-vl-v-${tag}${kl ? " " + kl.replace("ar-vl-", "ar-vl-v-") : ""}" data-ar="vl" data-vl="${i}" role="option" title="Formatvorlage „${n}“">${n}</button>`).join("")}</div>`;
+      return werkzeugEinzeln(w);
+    }).join("");
+  }
+  function werkzeugEinzeln(w) {
+    {
+      if (w === "farben") return `<label class="ar-wz ar-farbe" title="Schriftfarbe"><span class="ar-farbbalken" id="ar-farbe-jetzt" style="border-bottom:3px solid #c0392b">A</span>
           <input type="color" data-ar="farbe" value="#c0392b" aria-label="Schriftfarbe"></label>
-        <label class="ar-wz ar-farbe" title="Hervorheben (Textmarker)"><span class="ar-marker">ab</span><input type="color" data-ar="marker" value="#fff176" aria-label="Textmarker-Farbe"></label>
+        <label class="ar-wz ar-farbe" title="Hervorheben (Textmarker)"><span class="ar-marker" id="ar-marker-jetzt">ab</span><input type="color" data-ar="marker" value="#fff176" aria-label="Textmarker-Farbe"></label>
         <button type="button" class="ar-wz" data-ar="marker-weg" title="Hervorhebung entfernen" aria-label="Hervorhebung entfernen">⊘</button>`;
-      if (w === "abstand") return `<select class="feld ar-klein" data-ar="abstand" title="Zeilenabstand" aria-label="Zeilenabstand"><option value="">Zeilen …</option>
+      if (w === "abstand") return `<select class="feld ar-klein" data-ar="abstand" title="Zeilenabstand" aria-label="Zeilenabstand"><option value="">☰ Zeilen</option>
         ${["1.0", "1.15", "1.5", "2.0"].map((x) => `<option value="${x}">${x.replace(".", ",")}</option>`).join("")}</select>`;
+      if (w === "bildbreite") return `<select class="feld ar-klein" data-ar="bildbreite" title="Breite" aria-label="Bildbreite"><option value="">Breite …</option>
+        ${[15, 25, 33, 50, 66, 75, 100].map((b) => `<option value="${b}">${b} %</option>`).join("")}<option value="orig">Originalgröße</option></select>`;
       if (w === "tabstil") return `<select class="feld ar-klein" data-ar="tabstil" title="Tabellenformat" aria-label="Tabellenformat"><option value="">Format …</option>
         ${TABSTILE.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select>
         <select class="feld ar-klein" data-ar="tabausr" title="Ausrichtung und Breite" aria-label="Tabellenbreite"><option value="">Breite …</option>
@@ -550,8 +859,8 @@ window.ArbeitenModul = function (c) {
         <button type="button" class="ar-wz" data-ar="zellfarbe-weg" title="Zellfarbe entfernen" aria-label="Zellfarbe entfernen">⊘</button>`;
       if (w === "zoom") return `<label class="klein leise ar-zoom">Zoom <select class="feld ar-klein" data-ar="zoom" aria-label="Zoom">${ZOOMSTUFEN.map((z) =>
         `<option value="${z}" ${Z.einst.arZoom === z ? "selected" : ""}>${z} %</option>`).join("")}<option value="0" ${!Z.einst.arZoom ? "selected" : ""}>Seitenbreite</option></select></label>`;
-      return `<button type="button" class="ar-wz ar-wz-${w[0].replace(/[^a-z]/g, "")}" data-ar="${w[0]}" title="${esc(w[2])}" aria-label="${esc(w[2])}">${esc(w[1])}</button>`;
-    }).join("");
+      return `<button type="button" class="ar-wz ar-wz-${w[0].replace(/[^a-z]/g, "")}" data-ar="${w[0]}" title="${esc(w[2])}" aria-label="${esc(w[2])}" ${w[3] || ["kapit", "erstzeile", "pinsel"].includes(w[0]) ? 'aria-pressed="false"' : ""}>${esc(w[1])}</button>`;
+    }
   }
 
   function ansichtDokument(p, d) {
@@ -559,31 +868,36 @@ window.ArbeitenModul = function (c) {
     return reiter(d.id, p) + `<div class="t-ansicht ar-editor ${Z.einst.kiZu ? "ki-zu" : ""}">
       <div class="ar-arbeitsflaeche">
         <div class="ar-menue">
-          <div class="ar-band-reiter" role="tablist">${[["start", "Start"], ["einfuegen", "Einfügen"], ["ansicht", "Ansicht"], ["tabelle", "Tabelle"]].map(([k, t]) =>
-            `<button type="button" role="tab" data-band="${k}" aria-selected="${band === k}" ${k === "tabelle" ? 'class="ar-kontext" hidden' : ""}>${t}</button>`).join("")}
+          <div class="ar-band-reiter" role="tablist">${[["start", "Start"], ["einfuegen", "Einfügen"], ["zeichnen", "✎ Zeichnen"], ["ansicht", "Ansicht"], ["tabelle", "Tabelle"], ["bild", "Bildformat"]].map(([k, t]) =>
+            `<button type="button" role="tab" data-band="${k}" aria-selected="${band === k}" ${k === "tabelle" || k === "bild" ? 'class="ar-kontext" hidden' : ""}>${t}</button>`).join("")}
             <span class="ar-rechts"><span class="ar-zoomleiste"><button type="button" class="ar-wz" data-a="ar-zoom" data-z="-1" title="Verkleinern (Strg+−)" aria-label="Verkleinern">−</button><button type="button" class="ar-zoomwert klein" data-a="ar-zoom" data-z="0" title="Seitenbreite" id="ar-zoomwert">100 %</button><button type="button" class="ar-wz" data-a="ar-zoom" data-z="1" title="Vergrößern (Strg++)" aria-label="Vergrößern">+</button></span>
-              <span class="leise klein" id="ar-woerter"></span><span class="leise klein" id="ar-zustand">gespeichert</span>
+              <span class="leise klein" id="ar-woerter"></span><span class="leise klein ${desktop() ? "" : "ar-knapp"}" id="ar-zustand" title="${esc(ortText(p))}">${desktop() ? "gespeichert" : "nur in der Sitzung"}</span>
+              <button type="button" class="knopf mini ar-seitenknopf" data-a="ar-seiten" aria-pressed="${!!Z.einst.arSeiten}" title="Seitenübersicht mit Vorschaubildern ein-/ausblenden">▤ Seiten</button>
               <button type="button" class="knopf mini" data-a="ar-export">${ICON.bericht} Ausgeben</button></span></div>
           <div class="ar-werkzeuge" role="toolbar" aria-label="Format">
-            <div class="ar-gruppe" data-band-inhalt="start" ${band === "start" ? "" : "hidden"}>
-              <select class="feld ar-absatz" data-ar="absatz" aria-label="Absatzformat">
-                <option value="p">Text</option><option value="h1">Titel</option><option value="h2">Überschrift 1</option><option value="h3">Überschrift 2</option><option value="blockquote">Zitatblock</option></select>
-              <select class="feld ar-schrift" data-ar="schrift" aria-label="Schriftart">${SCHRIFTEN.map(([v, t]) => `<option value="${esc(v)}" style="font-family:${esc(v) || "var(--serif)"}">${esc(t)}</option>`).join("")}</select>
-              <select class="feld ar-klein ar-groesse" data-ar="groesse" aria-label="Schriftgröße in Punkt"><option value="">Größe</option>${GROESSEN.map((g) => `<option value="${g}">${String(g).replace(".", ",")}</option>`).join("")}</select>
-              <button type="button" class="ar-wz" data-ar="kleiner" title="Schrift verkleinern" aria-label="Schrift verkleinern">A−</button><button type="button" class="ar-wz" data-ar="groesser" title="Schrift vergrößern" aria-label="Schrift vergrößern">A+</button>
-              <span class="ar-trenn"></span>${bandHtml("start")}</div>
+            <div class="ar-gruppe" data-band-inhalt="start" ${band === "start" ? "" : "hidden"}>${bandHtml("start")}</div>
             <div class="ar-gruppe" data-band-inhalt="einfuegen" ${band === "einfuegen" ? "" : "hidden"}>${bandHtml("einfuegen")}</div>
+            <div class="ar-gruppe ar-zeichnen" data-band-inhalt="zeichnen" ${band === "zeichnen" ? "" : "hidden"}>${Tinte.bandHtml()}</div>
             <div class="ar-gruppe" data-band-inhalt="ansicht" ${band === "ansicht" ? "" : "hidden"}>${bandHtml("ansicht")}</div>
             <div class="ar-gruppe" data-band-inhalt="tabelle" hidden>${bandHtml("tabelle")}</div>
+            <div class="ar-gruppe" data-band-inhalt="bild" hidden>${bandHtml("bild")}</div>
           </div>
-          <input type="file" id="ar-bilddatei" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+          <input type="file" id="ar-bilddatei" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden>
         </div>
+        <div class="ar-bahnzeile">
+        <aside class="ar-seitenleiste" id="ar-seitenleiste" aria-label="Seitenübersicht" ${Z.einst.arSeiten ? "" : "hidden"}>
+          <div class="ar-sl-kopf"><b>Seiten</b><span class="leise klein" id="ar-sl-zahl"></span>
+            <button type="button" class="knopf mini" data-a="ar-seiten" title="Seitenübersicht schließen" aria-label="Seitenübersicht schließen">${ICON.zu}</button></div>
+          <div class="ar-sl-strip" id="ar-sl-strip"></div>
+        </aside>
         <div class="ar-papierbahn">
           <input class="ar-doktitel" data-a="ar-doktitel" value="${esc(d.titel)}" aria-label="Titel des Dokuments" spellcheck="false">
           <div class="ar-stapel" id="ar-stapel" style="zoom:${Z.einst.arZoom ? Z.einst.arZoom / 100 : 1}">
             <article class="ar-seite a4" id="ar-seite" data-did="${esc(d.id)}" contenteditable="true" spellcheck="${Z.einst.arRechtschreib === false ? "false" : "true"}" lang="de"
               aria-label="Dokument ${esc(d.titel)}"></article>
-            <div class="ar-nummern" id="ar-nummern" aria-hidden="true"></div></div>
+            <div class="ar-nummern" id="ar-nummern" aria-hidden="true"></div>
+            <svg class="ar-tinte" id="ar-tinte" xmlns="http://www.w3.org/2000/svg" aria-label="Handschrift"></svg><div class="ar-bildgriff" id="ar-bildgriff" hidden></div></div>
+        </div>
         </div>
       </div>
       <div class="griff" data-var="--k" data-seite="rechts" data-min="300" data-max="680" role="separator" aria-orientation="vertical" aria-label="Breite der KI-Spalte" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
@@ -611,11 +925,16 @@ window.ArbeitenModul = function (c) {
 
     const kopf = `<div class="ki-kopf"><b>${ICON.ki} Schreibassistent</b><div class="aktionen">
         <button class="knopf mini" data-a="ki-zu" title="Spalte schließen" aria-label="KI-Spalte schließen">${ICON.zu}</button></div></div>
+      ${KI.kann() ? `<label class="ar-ki-schreibt" title="Die KI darf in diesem Dokument Notizen setzen, Übungsaufgaben stellen und deine Lösungen bewerten">
+        <input type="checkbox" role="switch" data-a="ar-ki-schreibt" ${d.kiSchreibt ? "checked" : ""}><span><b>KI schreibt ins Dokument</b><br>
+        <span class="leise">${d.kiSchreibt ? "Notizen, Übungsaufgaben und Bewertung sind an" : "aus: die KI liest nur mit"}</span></span></label>` : ""}
       <div class="ar-ki-reiter" role="tablist">
         <button role="tab" aria-selected="${S.kiReiter === "pruefen"}" data-a="ar-kireiter" data-r="pruefen">Prüfen${pr ? ` (${pr.hinweise.filter((h) => !h.erledigt).length})` : ""}</button>
         <button role="tab" aria-selected="${S.kiReiter === "chat"}" data-a="ar-kireiter" data-r="chat">Fragen</button>
+        ${d.kiSchreibt ? `<button role="tab" aria-selected="${S.kiReiter === "ueben"}" data-a="ar-kireiter" data-r="ueben">Üben</button>` : ""}
         <button role="tab" aria-selected="${S.kiReiter === "quellen"}" data-a="ar-kireiter" data-r="quellen">Quellen</button></div>`;
     if (!KI.kann()) return kopf + `<div class="ki-verlauf"><p class="leise">Die KI ist für diese App nicht freigegeben. Schreiben, Zitieren und das Literaturverzeichnis gehen trotzdem.</p></div>`;
+    if (S.kiReiter === "ueben" && !d.kiSchreibt) S.kiReiter = "chat";
 
     let inhalt = "";
     if (S.kiReiter === "pruefen") {
@@ -636,8 +955,11 @@ window.ArbeitenModul = function (c) {
         : `<p class="leise klein">Die KI liest den Text, sucht ${netz ? "neue Arbeiten in Europe PMC" : "in den verknüpften Quellen"} und warnt bei fachlichen Fehlern, Widersprüchen zur Literatur, fehlenden Belegen und Zahlen, die nicht zu deinen Analysen passen. Ein Klick auf einen Hinweis markiert die Stelle im Text.</p>`}
       </div>`;
     } else if (S.kiReiter === "chat") {
-      inhalt = `<div class="chat-verlauf" id="ar-chat">${d.chat.map((m, i) => c.nachrichtHtml(m, i === d.chat.length - 1 ? "ar-chat-letzte" : "")).join("")}</div>
-        ${d.chat.length ? "" : `<p class="leise klein">Frag etwas zum Text. Ist eine Stelle markiert, bekommt die KI sie mit.</p>`}`;
+      inhalt = `<div class="chat-verlauf" id="ar-chat">${d.chat.map((m, i) => c.nachrichtHtml(m, i === d.chat.length - 1 ? "ar-chat-letzte" : "") + LernKi.aktionenHtml(m)).join("")}</div>
+        ${d.chat.length ? "" : `<p class="leise klein">Frag etwas zum Text. Ist eine Stelle markiert, bekommt die KI sie mit.${d.kiSchreibt ? " Die KI kann auch ins Dokument schreiben, z. B. „Schreib mir das Wichtigste als Notiz hin“ oder „Stell mir 2 Aufgaben dazu“." : ""}</p>`}`;
+    } else if (S.kiReiter === "ueben") {
+      const e = $("#ar-seite");
+      inhalt = LernKi.ueberHtml(p, d, e && e.dataset.did === d.id && e.childElementCount ? e : html2dom(d.html));
     } else {
       const neu = (pr?.neu || []).filter((t) => !p.literatur.some((x) => x.id === t.id));
       const zeile = (t, imProjekt) => `<div class="ar-qzeile"><b class="klein">${esc(t.titel)}</b>
@@ -648,7 +970,8 @@ window.ArbeitenModul = function (c) {
       inhalt = `<h3 class="abschnitt">Im Projekt (${p.literatur.length})</h3>${p.literatur.map((t) => zeile(t, true)).join("") || '<p class="leise klein">Keine. Über „Aus Merkliste“ in der Übersicht oder unten aus der Prüfung hinzufügen.</p>'}
         ${neu.length ? `<h3 class="abschnitt">Bei der letzten Prüfung neu gefunden (${neu.length})</h3>${neu.map((t) => zeile(t, false)).join("")}` : ""}`;
     }
-    const fuss = S.kiReiter === "chat" ? `<div class="ki-fuss"><div class="chips">${["Ist der Absatz fachlich richtig?", "Formuliere die Markierung wissenschaftlicher", "Was fehlt in der Gliederung?"].map((q) =>
+    const fuss = S.kiReiter === "chat" ? `<div class="ki-fuss"><div class="chips">${(d.kiSchreibt ? ["Schreib mir das Wichtigste als Notiz hin", "Stell mir 2 Aufgaben zur Markierung", "Ist der Absatz fachlich richtig?"]
+        : ["Ist der Absatz fachlich richtig?", "Formuliere die Markierung wissenschaftlicher", "Was fehlt in der Gliederung?"]).map((q) =>
         `<button class="chip" data-a="ar-chat-vorschlag" data-text="${esc(q)}">${esc(q)}</button>`).join("")}</div>
       <form class="eingabe" data-a="ar-chat"><textarea id="ar-eingabe" rows="1" placeholder="Frage zum Text …" aria-label="Frage an den Schreibassistenten"></textarea>
         <button class="knopf haupt rund" type="submit" aria-label="${S.laufend ? "Stopp" : "Senden"}">${S.laufend ? ICON.stopp : ICON.senden}</button></form></div>` : "";
@@ -673,9 +996,10 @@ window.ArbeitenModul = function (c) {
     if (a.art === "arbeiten") return ansichtListe();
     const p = projekt(a.jid);
     if (!p) return ansichtListe();
+    if (p.fehlt) return ansichtFehlt(p);
     if (a.art === "dokument") {
       const d = S.doks[a.did];
-      if (!d) return reiter(a.did, p) + `<div class="projekt bereich"><p class="leise">Dokument wird geladen …</p></div>`;
+      if (!d) return reiter(a.did, p) + `<div class="projekt bereich"><p class="leise">Dieses Dokument steht nicht in der Projektdatei.</p></div>`;
       return ansichtDokument(p, d);
     }
     return ansichtProjekt(p);
@@ -687,12 +1011,10 @@ window.ArbeitenModul = function (c) {
     if (a.art === "arbeit" && p) {
       const fehlt = p.analysen.filter((pid) => !(pid in S.analysen));
       if (fehlt.length) Promise.all(fehlt.map(analyseHolen)).then(() => { if (Z.ansicht.jid === p.id && Z.ansicht.art === "arbeit") c.renderHaupt(); });
-      const fehlendeDoks = p.dokumente.filter((m) => !S.doks[m.id]);
-      if (fehlendeDoks.length) Promise.all(fehlendeDoks.map((m) => dokLaden(p, m.id))).then(() => { if (Z.ansicht.jid === p.id && Z.ansicht.art === "arbeit") c.renderHaupt(); });
     }
     if (a.art !== "dokument" || !p) return;
     const d = S.doks[a.did];
-    if (!d) { dokLaden(p, a.did).then((x) => { if (x && Z.ansicht.did === a.did) c.renderHaupt(); else if (!x) meldung("Dokument nicht gefunden.", "fehler"); }); return; }
+    if (!d) return;
     p.analysen.forEach((pid) => analyseHolen(pid));
     const ed = $("#ar-seite");
     ed.innerHTML = d.html || "<p><br></p>";
@@ -703,6 +1025,8 @@ window.ArbeitenModul = function (c) {
     woerterZeigen(d);
     kiNeu();
     markierungen(d);
+    if (normalisieren(ed)) { nummerieren(p, ed); d.html = ed.innerHTML; dokSpeichernBald(p, d, 500); }
+    if (LernKi.oeffnen(p, d, ed)) { d.html = ed.innerHTML; dokSpeichernBald(p, d, 500); }
     editorEinrichten(p, d, ed);
   }
 
@@ -743,20 +1067,25 @@ window.ArbeitenModul = function (c) {
     const anfang = (k) => k * T + A4.oben, ende = (k) => k * T + A4.h - A4.unten;
     const regeln = [], neueSeite = [];
     let schub = 0, erzwingen = false, letzt = 0, vorher = null;
+    const zoom = parseFloat($("#ar-stapel")?.style.zoom) || 1, edOben = ed.getBoundingClientRect().top;
+    const lage = (el) => { const r = el.getBoundingClientRect(); return { top: (r.top - edOben) / zoom, h: r.height / zoom }; };
+    // Behälter, deren Kinder einzeln umbrochen werden dürfen (Listen, Zitatblöcke, eingefügte div-Gruppen)
+    const behaelter = (el) => /^(UL|OL|BLOCKQUOTE|DIV|SECTION|ARTICLE)$/.test(el.tagName) && !el.className && el.children.length > 1;
     const gehen = (eltern, pfad) => {
       [...eltern.children].forEach((el, i) => {
         const sel = `${pfad} > :nth-child(${i + 1})`;
         const cs = getComputedStyle(el);
         if (cs.display === "none" || cs.position === "absolute") return;
-        const top = el.offsetTop + schub, h = el.offsetHeight;
+        const { top: top0, h } = lage(el), top = top0 + schub;
         const k = Math.max(0, Math.floor(top / T));
         let ziel = null;
         if (erzwingen) { if (top > anfang(k) + 1) ziel = anfang(k + 1); }
         else if (top > ende(k) - 1) ziel = anfang(k + 1);                                  // beginnt im unteren Rand
         else if (top + h > ende(k) + 1 && top > anfang(k) + 1) {
-          if (/^(UL|OL)$/.test(el.tagName) && el.children.length > 1) { erzwingen = false; gehen(el, sel); vorher = el; return; }
+          if (behaelter(el)) { erzwingen = false; gehen(el, sel); vorher = el; return; }
           if (h <= nutz) ziel = anfang(k + 1);
-        }
+          else if (el.classList.contains("ar-tabelle")) { zeilenUmbrechen(el, sel); vorher = el; return; }
+        } else if (h > nutz && el.classList.contains("ar-tabelle")) { zeilenUmbrechen(el, sel); vorher = el; return; }
         if (ziel !== null) {
           const dy = ziel - top;
           const mt = parseFloat(cs.marginTop) || 0;
@@ -766,18 +1095,133 @@ window.ArbeitenModul = function (c) {
           schub += dy;
         }
         erzwingen = el.classList.contains("ar-umbruch");
-        letzt = Math.max(letzt, el.offsetTop + schub - (ziel !== null ? 0 : 0) + h);
+        letzt = Math.max(letzt, top0 + schub + h);
         vorher = el;
       });
     };
+    /* Tabelle höher als eine Seite: Zeilen einzeln auf die nächste Seite schieben (Abstand über padding-top der Zellen). */
+    const zeilenUmbrechen = (fig, sel) => {
+      const t = fig.querySelector(":scope > table"); if (!t) return;
+      [...t.rows].forEach((tr) => {
+        const { top: top0, h } = lage(tr), top = top0 + schub, k = Math.max(0, Math.floor(top / T));
+        if ((top + h > ende(k) + 1 && top > anfang(k) + 1 && h <= nutz) || top > ende(k) - 1) {
+          const dy = anfang(k + 1) - top;
+          const teil = tr.parentElement === t ? "" : ` > ${tr.parentElement.tagName.toLowerCase()}:nth-of-type(${[...t.children].filter((x) => x.tagName === tr.parentElement.tagName).indexOf(tr.parentElement) + 1})`;
+          const pt = parseFloat(getComputedStyle(tr.cells[0] || tr).paddingTop) || 0;
+          const zs = `${sel} > table${teil} > tr:nth-child(${[...tr.parentElement.children].indexOf(tr) + 1}) > *`;
+          regeln.push(`${zs}{padding-top:${(pt + dy).toFixed(1)}px!important}`);
+          // Gitterlinien nicht durch die Lücke zwischen den Seiten ziehen: senkrechte Linien erst ab der neuen Seite zeichnen
+          if (fig.classList.contains("gitter")) regeln.push(`${zs}{border-left-color:transparent!important;border-right-color:transparent!important;background-color:transparent!important;
+            background-image:linear-gradient(#bdbbb6,#bdbbb6),linear-gradient(#bdbbb6,#bdbbb6),linear-gradient(#bdbbb6,#bdbbb6)!important;background-repeat:no-repeat!important;
+            background-size:1px calc(100% - ${dy.toFixed(1)}px),1px calc(100% - ${dy.toFixed(1)}px),100% 1px!important;background-position:left bottom,right bottom,left ${dy.toFixed(1)}px!important}`);
+          neueSeite.push(tr);
+          schub += dy;
+        }
+        letzt = Math.max(letzt, top0 + schub + h);
+      });
+      vorher = fig;
+    };
     gehen(ed, "#ar-seite");
     S.neueSeite = neueSeite;
-    const seiten = Math.max(1, Math.floor(Math.max(0, letzt - 1) / T) + 1 + (erzwingen ? 1 : 0));
-    regeln.push(`#ar-seite.a4{min-height:${seiten * T - A4.luecke}px}`);
     stil.textContent = regeln.join("\n");
+    Tinte.lage();                                            // Handschrift wandert mit ihren Absätzen
+    const tinte = Tinte.unten();                             // wer in den unteren Rand einer Seite schreibt, bekommt die nächste Seite
+    if (tinte) letzt = Math.max(letzt, tinte > ende(Math.floor(tinte / T)) - 40 ? anfang(Math.floor(tinte / T) + 1) + 1 : tinte);
+    const seiten = Math.max(1, Math.floor(Math.max(0, letzt - 1) / T) + 1 + (erzwingen ? 1 : 0));
+    stil.textContent += `\n#ar-seite.a4{min-height:${seiten * T - A4.luecke}px}`;
     const nr = $("#ar-nummern");
     if (nr && nr.childElementCount !== seiten) nr.innerHTML = Array.from({ length: seiten }, (_, k) => `<span style="top:${k * T + A4.h - 46}px">${k + 1}</span>`).join("");
+    griffSetzen();
     if (S.seiten !== seiten) { S.seiten = seiten; const d = S.doks[ed.dataset.did]; if (d) woerterZeigen(d); }
+    seitenVorschauBald();
+  }
+
+  // ---------------------------------------------------------------- Seitenübersicht (Vorschaubilder)
+  /* Links neben dem Papier: alle A4-Seiten verkleinert. Dafür wird der Seitenstapel einmal geklont und auf die Breite
+   * der Leiste skaliert; die Lücken zwischen den Seiten bleiben, so sieht jede Seite wie ein eigenes Vorschaubild aus.
+   * Die Umbruch-Regeln (#ar-umbr-stil) gelten für den Klon über eine eigene Kopie mit anderem Selektor. */
+  let vorschauTimer = 0;
+  function seitenVorschauBald(ms = 900) {
+    if (!Z.einst.arSeiten || !$("#ar-sl-strip")) return;
+    clearTimeout(vorschauTimer);
+    vorschauTimer = setTimeout(() => { vorschauTimer = 0; (window.requestIdleCallback || ((f) => f()))(() => seitenVorschau(), { timeout: 600 }); }, ms);
+  }
+  function seitenVorschau() {
+    const strip = $("#ar-sl-strip"), stapel = $("#ar-stapel"), ed = $("#ar-seite"), leiste = $("#ar-seitenleiste");
+    if (!strip || !stapel || !ed || !leiste || leiste.hidden) return;
+    const T = A4.h + A4.luecke, seiten = Math.max(1, S.seiten || 1);
+    const breite = Math.max(80, strip.clientWidth || 150), s = breite / 794;
+    const klon = stapel.cloneNode(true);
+    klon.removeAttribute("id");
+    klon.style.zoom = "";
+    klon.classList.remove("zeichnen");
+    klon.classList.add("ar-sl-klon");
+    klon.style.transform = `scale(${s})`;
+    klon.querySelectorAll(".ar-nummern,.ar-bildgriff,.ar-tab-griff,button,input,textarea,select").forEach((x) => x.remove());
+    klon.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+    klon.querySelectorAll("[contenteditable]").forEach((x) => x.removeAttribute("contenteditable"));
+    const seite = klon.querySelector(".ar-seite");
+    if (seite) { seite.classList.add("ar-vorschau-seite"); seite.removeAttribute("spellcheck"); seite.removeAttribute("aria-label"); }
+    klon.setAttribute("aria-hidden", "true");
+    klon.inert = true;
+    let stil = document.getElementById("ar-umbr-vorschau");
+    if (!stil) { stil = document.createElement("style"); stil.id = "ar-umbr-vorschau"; document.head.appendChild(stil); }
+    stil.textContent = (document.getElementById("ar-umbr-stil")?.textContent || "").replaceAll("#ar-seite", ".ar-sl-klon .ar-vorschau-seite");
+    const hoehe = (seiten * T - A4.luecke) * s;
+    strip.style.height = hoehe + "px";
+    strip.replaceChildren(klon, ...Array.from({ length: seiten }, (_, k) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ar-sl-seite";
+      b.dataset.a = "ar-seite-hin";
+      b.dataset.k = String(k);
+      b.style.top = (k * T * s) + "px";
+      b.style.height = (A4.h * s) + "px";
+      b.setAttribute("aria-label", `Zu Seite ${k + 1}`);
+      b.innerHTML = `<span>${k + 1}</span>`;
+      return b;
+    }));
+    const z = $("#ar-sl-zahl"); if (z) z.textContent = `${seiten}`;
+    aktiveSeite();
+  }
+  function seitenleisteUmschalten() {
+    Z.einst.arSeiten = !Z.einst.arSeiten;
+    c.einstSpeichern();
+    const l = $("#ar-seitenleiste");
+    if (l) l.hidden = !Z.einst.arSeiten;
+    document.querySelectorAll(".ar-seitenknopf").forEach((b) => b.setAttribute("aria-pressed", String(!!Z.einst.arSeiten)));
+    if (Z.einst.arSeiten) { leisteMessen(); seitenVorschau(); }
+    zoomSetzen();
+  }
+  /* Wie hoch die oben klebende Menüleiste ist: darunter klebt die Seitenübersicht. */
+  function leisteMessen() {
+    const m = $(".ar-menue"), w = $(".ar-werkzeuge");
+    const el = m && getComputedStyle(m).position === "sticky" ? m : w;
+    if (el) document.documentElement.style.setProperty("--ar-wh", Math.round(el.getBoundingClientRect().height) + "px");
+  }
+  function zurSeite(k) {
+    const stapel = $("#ar-stapel"), haupt = $("#haupt");
+    if (!stapel || !haupt) return;
+    const zoom = parseFloat(stapel.style.zoom) || 1;
+    const oben = ($(".ar-werkzeuge")?.getBoundingClientRect().bottom || haupt.getBoundingClientRect().top) + 12;
+    haupt.scrollBy({ top: stapel.getBoundingClientRect().top + k * (A4.h + A4.luecke) * zoom - oben, behavior: "smooth" });
+  }
+  function aktiveSeite() {
+    const stapel = $("#ar-stapel"), haupt = $("#haupt"), strip = $("#ar-sl-strip");
+    if (!stapel || !haupt || !strip || $("#ar-seitenleiste")?.hidden) return;
+    const zoom = parseFloat(stapel.style.zoom) || 1, hr = haupt.getBoundingClientRect();
+    const oben = Math.max(hr.top, $(".ar-menue")?.getBoundingClientRect().bottom || hr.top);
+    const mitte = oben + (hr.bottom - oben) * 0.3 - stapel.getBoundingClientRect().top;
+    const amEnde = haupt.scrollTop + haupt.clientHeight >= haupt.scrollHeight - 4;      // ganz unten: die letzte sichtbare Seite
+    const bezug = amEnde ? hr.bottom - 80 - stapel.getBoundingClientRect().top : mitte;
+    const k = Math.max(0, Math.min((S.seiten || 1) - 1, Math.floor(bezug / zoom / (A4.h + A4.luecke))));
+    strip.querySelectorAll(".ar-sl-seite").forEach((b) => b.classList.toggle("an", +b.dataset.k === k));
+    const b = strip.querySelector(`.ar-sl-seite[data-k="${k}"]`), l = $("#ar-seitenleiste");
+    if (b && l && l.dataset.k !== String(k)) {
+      l.dataset.k = String(k);
+      const br = b.getBoundingClientRect(), lr = l.getBoundingClientRect(), kopf = $(".ar-sl-kopf")?.offsetHeight || 40;
+      if (br.top < lr.top + kopf || br.bottom > lr.bottom) l.scrollBy({ top: br.top - lr.top - kopf - 10, behavior: "smooth" });
+    }
   }
 
   function woerterZeigen(d) {
@@ -799,21 +1243,43 @@ window.ArbeitenModul = function (c) {
     $(".ar-zoomleiste").addEventListener("mousedown", (ev) => ev.preventDefault());
     $(".ar-zoomleiste").addEventListener("click", (ev) => { const b = ev.target.closest("[data-z]"); if (b) zoomSchritt(+b.dataset.z); });
     DokDiagramm.binden(ed);
+    bildZiehen(p, d, ed);
     spaltenZiehen(p, d, ed);
+    Tinte.binden({ d, ed, stapel: $("#ar-stapel"), ebene: $("#ar-tinte"), leiste: $(".ar-zeichnen"),
+      geaendert: () => dokSpeichernBald(p, d, 400), seiten: () => seitenBald(ed), reiter: () => bandWaehlen("zeichnen"),
+      feldEinfuegen: (art) => schreibfeldEinfuegen(p, d, ed, art), feldGeaendert: () => geaendert(p, d, ed) });
     zoomSetzen();
     seitenUmbrechen(ed);
     woerterZeigen(d);
+    leisteMessen();
+    S.menueGroesse?.disconnect();
+    S.menueGroesse = new ResizeObserver(() => leisteMessen());
+    S.menueGroesse.observe($(".ar-menue"));
+    seitenVorschau();
+    const haupt = $("#haupt");
+    if (S.seitenScroll) S.seitenScroll.el.removeEventListener("scroll", S.seitenScroll.f);
+    let raf = 0;
+    const f = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; aktiveSeite(); }); };
+    haupt?.addEventListener("scroll", f, { passive: true });
+    S.seitenScroll = haupt ? { el: haupt, f } : null;
     ed.addEventListener("input", () => {
+      Tinte.blockIds(ed);
       nummerieren(p, ed);
       d.html = ed.innerHTML;
       woerterZeigen(d);
       dokSpeichernBald(p, d);
+      if (ed.querySelector(":scope > .ar-aufgabe") || S.kiReiter === "ueben") uebenBald();
     });
     ed.addEventListener("paste", (ev) => {
+      const bilder = [...(ev.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
+      if (bilder.length) { ev.preventDefault(); auswahlZurueck(ed); (async () => { for (const f of bilder) await bildEinfuegen(p, d, f); })(); return; }
       const html = ev.clipboardData?.getData("text/html");
-      if (!html) return;                                    // reiner Text: Browser macht das richtig
+      const text = ev.clipboardData?.getData("text/plain") || "";
+      if (!html && !/\n/.test(text)) return;                // eine Zeile reiner Text: Browser macht das richtig
       ev.preventDefault();
-      document.execCommand("insertHTML", false, saeubern(html));
+      document.execCommand("insertHTML", false, html ? saeubern(html) : textAbsaetze(text));
+      normalisieren(ed);
+      geaendert(p, d, ed);
     });
     ed.addEventListener("dblclick", (ev) => {
       const dg = ev.target.closest?.(".ar-diagramm");
@@ -825,7 +1291,7 @@ window.ArbeitenModul = function (c) {
         return;
       }
       const f = ev.target.closest?.(".ar-formel,.ar-formel-block");
-      if (!f) return;
+      if (!f || f.closest(".ar-ki-block")) return;                 // Formeln der KI-Blöcke nicht bearbeiten
       ev.preventDefault();
       formelEinfuegen(p, d, { tex: f.dataset.tex, art: f.dataset.art, block: f.classList.contains("ar-formel-block") }, f);
     });
@@ -834,11 +1300,15 @@ window.ArbeitenModul = function (c) {
       if (li) { const h = $$("h2,h3", ed).filter((x) => !x.closest(".ar-litverz,.ar-ivz") && x.textContent.trim())[+li.dataset.ziel]; h?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
       const a = ev.target.closest?.("a[href]");
       if (a && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); window.open(a.href, "_blank", "noopener"); }
-      const bild = ev.target.closest?.(".ar-bild img");
-      if (bild) bildGroesse(p, d, ed, bild.closest(".ar-bild"));
+      const bild = ev.target.closest?.(".ar-bild");
+      if (bild && !ev.target.closest("figcaption")) bildWaehlen(bild); else if (S.bildWahl) bildWaehlen(null);
     });
+    ed.addEventListener("toggle", () => { d.html = ed.innerHTML; dokSpeichernBald(p, d, 400); }, true);   // Musterlösung auf/zu
     ed.addEventListener("keydown", (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "h") { ev.preventDefault(); suchDialog(p, d, ed); return; }
+      if (S.bildWahl && ed.contains(S.bildWahl) && (ev.key === "Delete" || ev.key === "Backspace")) { ev.preventDefault(); bildLayout(p, d, ed, "b-weg"); return; }
+      if (S.bildWahl && ev.key === "Escape") { bildWaehlen(null); return; }
+      if (S.pinsel && ev.key === "Escape") { pinselAus(ed); return; }
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); befehl(p, d, "umbruch"); return; }
       if ((ev.ctrlKey || ev.metaKey) && ["+", "=", "-", "0"].includes(ev.key)) { ev.preventDefault(); zoomSchritt(ev.key === "-" ? -1 : ev.key === "0" ? 0 : 1); return; }
       if (ev.key === "Tab" && ev.target.closest && zelleVon(ed)) { ev.preventDefault(); zelleWeiter(p, d, ed, ev.shiftKey ? -1 : 1); return; }
@@ -853,6 +1323,7 @@ window.ArbeitenModul = function (c) {
         const art = block?.closest("h1,h2,h3,blockquote,p,li")?.tagName.toLowerCase();
         const wahl = $(".ar-absatz");
         if (wahl && art && wahl.value !== art && ["p", "h1", "h2", "h3", "blockquote"].includes(art)) wahl.value = art;
+        zustandZeigen(ed);
         if (block) {                                        // Schriftart und -größe an der Cursorstelle anzeigen
           const cs = getComputedStyle(block);
           const pt = Math.round((parseFloat(cs.fontSize) * 0.75) * 2) / 2;
@@ -868,27 +1339,47 @@ window.ArbeitenModul = function (c) {
     aufraeumen.observe($("#haupt"), { childList: true });
 
     leiste.addEventListener("mousedown", (ev) => { if (ev.target.closest("button[data-ar]")) ev.preventDefault(); });   // Auswahl im Text behalten
+    const randZeigen = () => leiste.querySelectorAll(".ar-gruppe").forEach((g) => { g.classList.toggle("ar-mehr-rechts", g.scrollLeft + g.clientWidth < g.scrollWidth - 4); g.classList.toggle("ar-mehr-links", g.scrollLeft > 4); });
+    leiste.querySelectorAll(".ar-gruppe").forEach((g) => g.addEventListener("scroll", randZeigen, { passive: true }));
+    new ResizeObserver(randZeigen).observe(leiste); setTimeout(randZeigen, 0);
+    $(".ar-band-reiter").addEventListener("click", () => setTimeout(randZeigen, 0));
+    leiste.addEventListener("wheel", (ev) => { const g = ev.target.closest(".ar-gruppe"); if (!g || g.scrollWidth <= g.clientWidth || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return; ev.preventDefault(); g.scrollLeft += ev.deltaY; }, { passive: false });
+    leiste.addEventListener("dblclick", (ev) => { if (ev.target.closest('[data-ar="pinsel"]')) { pinselAus(ed); formatAufnehmen(ed, true); } });
+    ed.addEventListener("mouseup", () => { if (S.pinsel) setTimeout(() => formatAnwenden(p, d, ed), 0); });
     leiste.addEventListener("click", (ev) => {
       const b = ev.target.closest("button[data-ar]");
       if (!b) return;
+      if (b.dataset.ar === "vl") { vorlageSetzen(ed, +b.dataset.vl); geaendert(p, d, ed); zustandZeigen(ed); return; }
       befehl(p, d, b.dataset.ar);
+      zustandZeigen(ed);
     });
     $(".ar-band-reiter").addEventListener("mousedown", (ev) => { if (ev.target.closest("[data-band]")) ev.preventDefault(); });
     $(".ar-band-reiter").addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-band]");
-      if (!b) return;
-      S.band = b.dataset.band;
-      $$(".ar-band-reiter [data-band]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-      $$("[data-band-inhalt]").forEach((x) => { x.hidden = x.dataset.bandInhalt !== S.band; });
+      if (b) bandWaehlen(b.dataset.band);
     });
     leiste.addEventListener("change", (ev) => {
       const el = ev.target, art = el.dataset.ar;
       if (!art) return;
+      if (art === "bildbreite") { bildLayout(p, d, ed, "breite", el.value); el.value = ""; return; }
+      if (art === "fall") { if (el.value && fallAendern(ed, el.value)) geaendert(p, d, ed); el.value = ""; return; }
+      if (art === "sperr") { inlineStil(ed, "letterSpacing", el.value); geaendert(p, d, ed); zustandZeigen(ed); return; }
+      if (art === "absatzabstand") { const [v, n] = el.value ? el.value.split("/").map(Number) : [null, null];
+        for (const b of bloeckeInAuswahl(ed)) { b.style.marginTop = v === null ? "" : v + "pt"; b.style.marginBottom = n === null ? "" : n + "pt"; }
+        geaendert(p, d, ed); zustandZeigen(ed); return; }
+      if (art === "rahmen") { for (const b of bloeckeInAuswahl(ed)) { b.classList.remove(...RAHMEN.map(([k]) => k).filter(Boolean)); if (el.value) b.classList.add(el.value); if (!b.className) b.removeAttribute("class"); }
+        geaendert(p, d, ed); zustandZeigen(ed); return; }
       if (art === "tabstil" || art === "tabausr" || art === "zellfarbe") { tabelleAendern(p, d, ed, art, el.value); if (art !== "zellfarbe") el.value = ""; return; }
-      if (art === "absatz") { auswahlZurueck(ed); document.execCommand("formatBlock", false, `<${el.value}>`); }
+      if (art === "absatz") {
+        auswahlZurueck(ed);
+        const vor = obersterBlock(ed), id = vor?.dataset.b;
+        document.execCommand("formatBlock", false, `<${el.value}>`);
+        const nach = obersterBlock(ed);                    // Handschrift bleibt am Absatz, auch wenn Chrome ihn ersetzt
+        if (id && nach && nach !== vor && !ed.querySelector(`:scope > [data-b="${CSS.escape(id)}"]`)) nach.dataset.b = id;
+      }
       else if (art === "schrift") stilSetzen(ed, "fontFamily", el.value);
       else if (art === "groesse" && el.value) stilSetzen(ed, "fontSize", el.value + "pt");
-      else if (art === "abstand" && el.value) { for (const b of bloeckeInAuswahl(ed)) b.style.lineHeight = el.value; el.value = ""; }
+      else if (art === "abstand") { for (const b of bloeckeInAuswahl(ed)) b.style.lineHeight = el.value; }
       else if (art === "farbe") { auswahlZurueck(ed); document.execCommand("styleWithCSS", false, true); document.execCommand("foreColor", false, el.value); }
       else if (art === "marker") { auswahlZurueck(ed); document.execCommand("styleWithCSS", false, true); document.execCommand("hiliteColor", false, el.value); }
       else if (art === "zoom") { Z.einst.arZoom = parseInt(el.value, 10) || 0; c.einstSpeichern(); zoomSetzen(); seitenBald(ed); return; }
@@ -897,9 +1388,10 @@ window.ArbeitenModul = function (c) {
       geaendert(p, d, ed);
     });
     $("#ar-bilddatei").addEventListener("change", async (ev) => {
-      const f = ev.target.files?.[0];
+      const dateien = [...(ev.target.files || [])];
       ev.target.value = "";
-      if (f) await bildEinfuegen(p, d, f);
+      if (S.bildErsetzen && dateien[0]) { const alt = S.bildErsetzen; S.bildErsetzen = null; await bildEinfuegen(p, d, dateien[0], alt); return; }
+      for (const f of dateien) await bildEinfuegen(p, d, f);
     });
     ziehenEinrichten(p, d, ed);
     ziehbar(ed);
@@ -907,14 +1399,171 @@ window.ArbeitenModul = function (c) {
 
   const $$ = (sel, wurzel = document) => [...wurzel.querySelectorAll(sel)];
   function geaendert(p, d, ed) {
+    Tinte.blockIds(ed);
     nummerieren(p, ed);
     ziehbar(ed);
     d.html = ed.innerHTML;
     woerterZeigen(d);
     dokSpeichernBald(p, d, 300);
+    uebenBald();
+  }
+  /* Liste im Reiter „Üben“ nachziehen, wenn sich das Dokument ändert (z. B. Aufgabe per Tastatur gelöscht) */
+  function uebenBald() {
+    if (S.kiReiter !== "ueben") return;
+    clearTimeout(timer.ueben);
+    timer.ueben = setTimeout(() => { if (S.kiReiter === "ueben" && !document.activeElement?.closest?.("#ar-ki")) kiNeu(); }, 700);
+  }
+
+  function bandWaehlen(name) {
+    S.band = name;
+    $$(".ar-band-reiter [data-band]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.band === name)));
+    $$("[data-band-inhalt]").forEach((x) => { x.hidden = x.dataset.bandInhalt !== name; });
+  }
+  /* Oberster Block (direktes Kind von #ar-seite) an der Cursorstelle */
+  function obersterBlock(ed) {
+    const sel = document.getSelection();
+    let n = sel?.rangeCount ? sel.getRangeAt(0).startContainer : null;
+    if (n && n.nodeType !== 1) n = n.parentElement;
+    while (n && n.parentElement !== ed) n = n.parentElement;
+    return n && ed.contains(n) ? n : null;
+  }
+  /* Schreibfeld: freier Platz im Text für Handschrift (kariert, liniert oder leer). Ohne Cursor im Text kommt es ans Ende. */
+  function schreibfeldEinfuegen(p, d, ed, art = "kariert") {
+    const html = `<div class="ar-schreibfeld ${["kariert", "liniert", "leer"].includes(art) ? art : "kariert"}" contenteditable="false" style="height:300px"></div><p><br></p>`;
+    if (S.bereich && ed.contains(S.bereich.startContainer)) { auswahlZurueck(ed); document.execCommand("insertHTML", false, html); }
+    else ed.insertAdjacentHTML("beforeend", html);
+    geaendert(p, d, ed);
+    meldung("Schreibfeld eingefügt. Mit dem Stift hineinschreiben; schreibst du unten weiter, wird es größer.");
   }
 
   /* Blöcke (Absätze, Überschriften, Listenpunkte), die die Auswahl berührt; ohne Auswahl der Block am Cursor. */
+  /* Aktive Werkzeuge markieren (aria-pressed bzw. .ar-aktiv an Auswahlfeldern), wie in Word. */
+  const ZUSTAND = ["bold", "italic", "underline", "strikeThrough", "superscript", "subscript", "insertUnorderedList", "insertOrderedList", "justifyLeft", "justifyCenter", "justifyRight", "justifyFull"];
+  function zustandZeigen(ed) {
+    const leiste = $(".ar-werkzeuge"); if (!leiste) return;
+    const r = S.bereich; if (!r || !ed.contains(r.startContainer)) return;
+    const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    const block = el.closest("p,h1,h2,h3,li,blockquote,td,th") || el;
+    const cs = getComputedStyle(el), bs = getComputedStyle(block);
+    const an = (k, ja) => leiste.querySelectorAll(`[data-ar="${k}"]`).forEach((b) => { if (b.getAttribute("aria-pressed") !== String(!!ja)) b.setAttribute("aria-pressed", String(!!ja)); });
+    for (const w of alleWerkzeuge()) if (w[3] && ZUSTAND.includes(w[3])) { let st = false; try { st = document.queryCommandState(w[3]); } catch (_) { /* egal */ } an(w[0], st); }
+    an("kapit", cs.fontVariantCaps === "small-caps" || cs.fontVariant === "small-caps");
+    an("erstzeile", parseFloat(bs.textIndent) > 1);
+    an("pinsel", !!S.pinsel);
+    // Felder: aktuellen Wert zeigen und markieren, wenn vom Standard abweichend
+    const feld = (k, wert, aktiv) => { const f = leiste.querySelector(`[data-ar="${k}"]`); if (!f) return; if (wert !== undefined && [...f.options].some((o) => o.value === wert)) f.value = wert; else if (wert !== undefined) f.value = ""; f.classList.toggle("ar-aktiv", !!aktiv); };
+    const fs = parseFloat(bs.fontSize), lh = parseFloat(bs.lineHeight) / fs;
+    const lhw = isFinite(lh) ? ["1.0", "1.15", "1.5", "2.0"].find((x) => Math.abs(parseFloat(x) - lh) < 0.04) : undefined;
+    feld("abstand", block.style.lineHeight ? lhw || "" : "", !!block.style.lineHeight);
+    const ls = el.closest("[style*='letter-spacing']")?.style.letterSpacing || "";
+    feld("sperr", ls, !!ls);
+    const mt = block.style.marginTop, mb = block.style.marginBottom;
+    const pt = (v) => (/pt$/.test(v) ? parseFloat(v) : Math.round(parseFloat(v || 0) * 0.75));
+    const abw = mt || mb ? `${pt(mt || "0")}/${pt(mb || "0")}` : "";
+    feld("absatzabstand", abw, !!(mt || mb));
+    const rk = RAHMEN.find(([k]) => k && block.classList.contains(k))?.[0] || "";
+    feld("rahmen", rk, !!rk);
+    const sw = leiste.querySelector('[data-ar="schrift"]'); if (sw) sw.classList.toggle("ar-aktiv", !!el.closest("[style*='font-family']"));
+    const gr = leiste.querySelector('[data-ar="groesse"]'); if (gr) gr.classList.toggle("ar-aktiv", !!el.closest("[style*='font-size']"));
+    // Farben
+    const farbe = el.closest("[style*='color']:not([style*='background'])") || el.closest("font[color]");
+    const fj = $("#ar-farbe-jetzt"); if (fj) { fj.style.borderBottomColor = farbe ? cs.color : "#c0392b"; fj.closest("label")?.classList.toggle("ar-aktiv", !!farbe && !/rgb\(27, 27, 29\)/.test(cs.color)); }
+    let hg = null; for (let x = el; x && x !== block.parentElement; x = x.parentElement) { const b = x.style?.backgroundColor; if (b) { hg = b; break; } }
+    const mj = $("#ar-marker-jetzt"); if (mj) { mj.style.background = hg || ""; mj.closest("label")?.classList.toggle("ar-aktiv", !!hg); }
+    // Formatvorlage
+    const tag = block.tagName.toLowerCase(), kl = VL_KLASSEN.find((k) => block.classList.contains(k)) || "";
+    const vi = FVORLAGEN.findIndex(([t, k]) => t === tag && k === kl);
+    leiste.querySelectorAll(".ar-vl").forEach((b) => b.setAttribute("aria-selected", String(+b.dataset.vl === vi)));
+  }
+
+  /* Format übertragen (Pinsel): Format der Cursorstelle merken, beim nächsten Markieren anwenden. */
+  function formatAufnehmen(ed, dauer) {
+    auswahlZurueck(ed);
+    const r = S.bereich; if (!r || !ed.contains(r.startContainer)) { meldung("Setze den Cursor zuerst in Text mit dem gewünschten Format.", "fehler"); return; }
+    const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    const cs = getComputedStyle(el), q = (c) => { try { return document.queryCommandState(c); } catch (_) { return false; } };
+    let hg = ""; for (let x = el; x && x !== ed; x = x.parentElement) { if (x.style?.backgroundColor) { hg = x.style.backgroundColor; break; } }
+    S.pinsel = { dauer, bold: q("bold"), italic: q("italic"), underline: q("underline"), strikeThrough: q("strikeThrough"),
+      superscript: q("superscript"), subscript: q("subscript"),
+      fontFamily: el.closest("[style*='font-family']")?.style.fontFamily || "", fontSize: el.closest("[style*='font-size']")?.style.fontSize || "",
+      color: el.closest("[style*='color']:not([style*='background'])") ? cs.color : "", hg, caps: cs.fontVariantCaps === "small-caps", sperr: el.closest("[style*='letter-spacing']")?.style.letterSpacing || "" };
+    ed.classList.add("ar-pinsel-an");
+    zustandZeigen(ed);
+    meldung(dauer ? "Format aufgenommen – markiere Text, so oft du willst. Esc beendet." : "Format aufgenommen – jetzt den Zieltext markieren.");
+  }
+  function formatAnwenden(p, d, ed) {
+    const f = S.pinsel; if (!f) return;
+    const sel = document.getSelection(); if (!sel.rangeCount || sel.isCollapsed || !ed.contains(sel.anchorNode)) return;
+    S.bereich = sel.getRangeAt(0).cloneRange();
+    const blockStil = bloeckeInAuswahl(ed).map((b) => [b, b.getAttribute("style"), b.getAttribute("class")]);
+    document.execCommand("removeFormat");
+    for (const [b, st, kl] of blockStil) { if (!b.isConnected) continue; if (st) b.setAttribute("style", st); if (kl) b.setAttribute("class", kl); }
+    document.execCommand("styleWithCSS", false, true);
+    for (const k of ["bold", "italic", "underline", "strikeThrough", "superscript", "subscript"]) if (f[k]) document.execCommand(k);
+    if (f.color) document.execCommand("foreColor", false, f.color);
+    if (f.hg) document.execCommand("hiliteColor", false, f.hg);
+    S.bereich = sel.getRangeAt(0).cloneRange();
+    if (f.fontFamily) stilSetzen(ed, "fontFamily", f.fontFamily);
+    S.bereich = document.getSelection().rangeCount ? document.getSelection().getRangeAt(0).cloneRange() : S.bereich;
+    if (f.fontSize) stilSetzen(ed, "fontSize", f.fontSize);
+    if (f.caps) inlineStil(ed, "fontVariant", "small-caps");
+    if (f.sperr) inlineStil(ed, "letterSpacing", f.sperr);
+    for (const b of bloeckeInAuswahl(ed)) b.querySelectorAll("span[style]").forEach((x) => {     // Reste von removeFormat aufräumen
+      [...x.style].filter((k) => /^font-variant-/.test(k) && x.style.getPropertyValue(k) === "normal").forEach((k) => x.style.removeProperty(k));
+      if (!x.getAttribute("style").trim()) x.replaceWith(...x.childNodes);
+    });
+    if (!f.dauer) pinselAus(ed);
+    geaendert(p, d, ed);
+  }
+  function pinselAus(ed) { S.pinsel = null; ed.classList.remove("ar-pinsel-an"); zustandZeigen(ed); }
+
+  /* Beliebige Zeicheneigenschaft auf die Markierung (je Block ein <span>), ohne Markierung auf den ganzen Absatz. */
+  function inlineStil(ed, prop, wert) {
+    auswahlZurueck(ed);
+    const r = S.bereich;
+    if (!r || r.collapsed) { for (const b of bloeckeInAuswahl(ed)) { b.style[prop] = wert; b.querySelectorAll("span").forEach((x) => { x.style[prop] = ""; }); } return; }
+    const bloecke = bloeckeInAuswahl(ed);
+    const neu = document.createRange(); let erst = null, letzt = null;
+    for (const b of bloecke) {
+      const t = document.createRange(); t.selectNodeContents(b);
+      if (b.contains(r.startContainer)) t.setStart(r.startContainer, r.startOffset);
+      if (b.contains(r.endContainer)) t.setEnd(r.endContainer, r.endOffset);
+      if (t.collapsed) continue;
+      const span = document.createElement("span"); span.style[prop] = wert;
+      span.append(t.extractContents());
+      span.querySelectorAll("span").forEach((x) => { x.style[prop] = ""; if (!x.getAttribute("style")) x.replaceWith(...x.childNodes); });
+      t.insertNode(span);
+      erst = erst || span; letzt = span;
+    }
+    if (erst) { neu.setStartBefore(erst); neu.setEndAfter(letzt); const s2 = document.getSelection(); s2.removeAllRanges(); s2.addRange(neu); S.bereich = neu.cloneRange(); }
+  }
+  /* Groß-/Kleinschreibung: ändert die Buchstaben selbst (wie Word), nur in der Markierung. */
+  function fallAendern(ed, art) {
+    auswahlZurueck(ed);
+    const r = S.bereich; if (!r || r.collapsed) { meldung("Markiere zuerst den Text.", "fehler"); return false; }
+    const knoten = []; const w = document.createTreeWalker(r.commonAncestorContainer.nodeType === 3 ? r.commonAncestorContainer.parentElement : r.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !n.parentElement.closest(".ar-formel,.ar-zit,[contenteditable=false]")) knoten.push(n);
+    let anfang = true;
+    for (const n of knoten) {
+      const von = n === r.startContainer ? r.startOffset : 0, bis = n === r.endContainer ? r.endOffset : n.data.length;
+      const t = n.data.slice(von, bis);
+      let neu;
+      if (art === "gross") neu = t.toLocaleUpperCase("de-DE");
+      else if (art === "klein") neu = t.toLocaleLowerCase("de-DE");
+      else if (art === "umkehren") neu = [...t].map((c) => (c === c.toLocaleUpperCase("de-DE") ? c.toLocaleLowerCase("de-DE") : c.toLocaleUpperCase("de-DE"))).join("");
+      else if (art === "wort") neu = t.toLocaleLowerCase("de-DE").replace(/(^|[\s\-–(„"])(\p{L})/gu, (_, a, b) => a + b.toLocaleUpperCase("de-DE"));
+      else neu = [...t.toLocaleLowerCase("de-DE")].map((c) => { if (anfang && /\p{L}/u.test(c)) { anfang = false; return c.toLocaleUpperCase("de-DE"); } if (/[.!?]/.test(c)) anfang = true; return c; }).join("");
+      n.data = n.data.slice(0, von) + neu + n.data.slice(bis);
+    }
+    return true;
+  }
+  function vorlageSetzen(ed, i) {
+    const [tag, kl] = FVORLAGEN[i];
+    auswahlZurueck(ed);
+    document.execCommand("formatBlock", false, `<${tag}>`);
+    for (const b of bloeckeInAuswahl(ed)) { b.classList.remove(...VL_KLASSEN); if (kl) b.classList.add(kl); if (!b.className) b.removeAttribute("class"); }
+  }
+
   function bloeckeInAuswahl(ed) {
     const jetzt = document.getSelection();
     if (jetzt?.rangeCount && ed.contains(jetzt.anchorNode)) S.bereich = jetzt.getRangeAt(0).cloneRange();
@@ -968,20 +1617,32 @@ window.ArbeitenModul = function (c) {
 
   /* Formeln, Moleküle, Bilder per Ziehen verschieben */
   const ZIEHBAR = ".ar-formel,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tab-griff";
-  function ziehbar(ed) { ed.querySelectorAll(ZIEHBAR).forEach((x) => { if (x.getAttribute("draggable") !== "true") x.setAttribute("draggable", "true"); }); }
+  function ziehbar(ed) { ed.querySelectorAll(ZIEHBAR).forEach((x) => { if (x.getAttribute("draggable") !== "true" && !x.closest(".ar-ki-block")) x.setAttribute("draggable", "true"); }); }
   function ziehenEinrichten(p, d, ed) {
     let el = null;
     const linie = document.createElement("div");
     linie.className = "ar-ablage-linie";
     ed.addEventListener("dragstart", (ev) => {
       el = ev.target.closest?.(ZIEHBAR);
+      if (el?.closest(".ar-ki-block")) { ev.preventDefault(); el = null; return; }
       if (el?.classList.contains("ar-tab-griff")) { el = el.closest(".ar-tabelle"); ev.dataTransfer.setDragImage?.(el, 10, 10); }
       if (!el || !ed.contains(el)) { el = null; return; }
       ev.dataTransfer.effectAllowed = "move";
       ev.dataTransfer.setData("text/plain", " ");
       el.classList.add("ar-zieht");
     });
-    const istBlock = () => el && !el.classList.contains("ar-formel");
+    const istBlock = () => el && !el.classList.contains("ar-formel") && !el.classList.contains("lay-zeile");
+    const dateienDabei = (ev) => [...(ev.dataTransfer?.types || [])].includes("Files");
+    ed.addEventListener("dragover", (ev) => { if (!el && dateienDabei(ev)) { ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; } });
+    ed.addEventListener("drop", (ev) => {
+      if (el || !dateienDabei(ev)) return;
+      const bilder = [...ev.dataTransfer.files].filter((f) => /^image\//.test(f.type));
+      ev.preventDefault();
+      if (!bilder.length) { meldung("Nur Bilddateien (PNG, JPG, GIF, WebP, SVG) lassen sich hier ablegen.", "fehler"); return; }
+      const r = document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
+      if (r && ed.contains(r.startContainer)) { const s2 = document.getSelection(); s2.removeAllRanges(); s2.addRange(r); S.bereich = r.cloneRange(); }
+      (async () => { for (const f of bilder) await bildEinfuegen(p, d, f); })();
+    });
     const ziel = (ev) => {
       const r = document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
       if (!r || !ed.contains(r.startContainer) || el.contains(r.startContainer)) return null;
@@ -1019,7 +1680,7 @@ window.ArbeitenModul = function (c) {
     ed.addEventListener("dragend", () => { el?.classList.remove("ar-zieht"); el = null; linie.remove(); });
   }
 
-  async function bildEinfuegen(p, d, datei) {
+  async function bildEinfuegen(p, d, datei, ersetzen = null) {
     const ed = $("#ar-seite");
     if (datei.size > 15 * 1024 * 1024) { meldung("Das Bild ist größer als 15 MB.", "fehler"); return; }
     const url = await new Promise((ok, f) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = f; r.readAsDataURL(datei); });
@@ -1033,9 +1694,11 @@ window.ArbeitenModul = function (c) {
         quelle = datei.type === "image/png" && cv.width * cv.height < 1.2e6 ? cv.toDataURL("image/png") : cv.toDataURL("image/jpeg", 0.88);
       }
     }
+    if (ersetzen && ed.contains(ersetzen)) { const im = ersetzen.querySelector("img"); im.src = quelle; im.alt = datei.name; geaendert(p, d, ed); bildWaehlen(ersetzen); return; }
     auswahlZurueck(ed);
-    document.execCommand("insertHTML", false, `<figure class="ar-bild" contenteditable="false" draggable="true" style="width:60%"><img src="${quelle}" alt="${esc(datei.name)}">` +
-      `<figcaption contenteditable="true"><span class="ar-abb-nr" contenteditable="false"></span>${esc(datei.name.replace(/\.\w+$/, ""))}</figcaption></figure><p><br></p>`);
+    const name = esc(datei.name.replace(/\.\w+$/, "").replace(/^image$/i, "Bild"));
+    document.execCommand("insertHTML", false, `<figure class="ar-bild lay-oben aus-mitte" contenteditable="false" draggable="true" style="width:60%"><img src="${quelle}" alt="${name}">` +
+      `<figcaption contenteditable="true"><span class="ar-abb-nr" contenteditable="false"></span>${name}</figcaption></figure><p><br></p>`);
     geaendert(p, d, ed);
   }
 
@@ -1057,6 +1720,9 @@ window.ArbeitenModul = function (c) {
       geaendert(p, d, ed);
       return;
     }
+    if (art === "pinsel") { if (S.pinsel) pinselAus(ed); else formatAufnehmen(ed, false); return; }
+    if (art === "kapit") { const aktiv = $('[data-ar="kapit"]')?.getAttribute("aria-pressed") === "true"; inlineStil(ed, "fontVariant", aktiv ? "normal" : "small-caps"); geaendert(p, d, ed); zustandZeigen(ed); return; }
+    if (art === "erstzeile") { const bl = bloeckeInAuswahl(ed); const an = !bl.some((b) => parseFloat(b.style.textIndent) > 0); bl.forEach((b) => { b.style.textIndent = an ? "1.25cm" : ""; }); geaendert(p, d, ed); zustandZeigen(ed); return; }
     if (art === "kleiner" || art === "groesser") { schrittGroesse(ed, art === "groesser" ? 1 : -1); geaendert(p, d, ed); return; }
     if (art === "marker-weg") { auswahlZurueck(ed); document.execCommand("styleWithCSS", false, true); document.execCommand("hiliteColor", false, "transparent"); geaendert(p, d, ed); return; }
     if (art === "einzug+" || art === "einzug-") {
@@ -1070,6 +1736,7 @@ window.ArbeitenModul = function (c) {
     if (art === "bild") { $("#ar-bilddatei").click(); return; }
     if (art === "link") { linkDialog(p, d, ed); return; }
     if (art === "zeichen") { zeichenDialog(p, d, ed); return; }
+    if (art === "schreibfeld") { schreibfeldEinfuegen(p, d, ed, "kariert"); return; }
     if (art === "umbruch") { auswahlZurueck(ed); document.execCommand("insertHTML", false, '<div class="ar-umbruch" contenteditable="false"></div><p><br></p>'); geaendert(p, d, ed); return; }
     if (art === "ivz") {
       if (!ed.querySelector(".ar-ivz")) { auswahlZurueck(ed); document.execCommand("insertHTML", false, '<div class="ar-ivz" contenteditable="false"></div><p><br></p>'); }
@@ -1092,6 +1759,7 @@ window.ArbeitenModul = function (c) {
     else if (art === "diagramm") diagrammEinfuegen(p, d, {});
     else if (["z-oben", "z-unten", "s-links", "s-rechts", "z-weg", "s-weg", "t-weg", "kopf", "t-titel", "gleich", "t-hoch", "t-runter", "zellfarbe-weg"].includes(art)) tabelleAendern(p, d, ed, art);
     else if (art === "zoom-" || art === "zoom+") zoomSchritt(art === "zoom+" ? 1 : -1);
+    else if (/^(b-|ba-)/.test(art)) bildLayout(p, d, ed, art);
     else if (art === "zitat") zitierDialog(p, d);
     else if (art === "verzeichnis") {
       nummerieren(p, ed, { verzeichnis: true });
@@ -1226,28 +1894,45 @@ window.ArbeitenModul = function (c) {
     t.insertAdjacentHTML("afterbegin", `<colgroup>${`<col style="width:${(100 / n).toFixed(2)}%">`.repeat(n)}</colgroup>`);
     t.style.width = "100%"; t.style.tableLayout = "fixed";
   }
-  /* Spaltenbreite mit der Maus: am rechten Rand einer Zelle ziehen. */
+  /* Spaltenbreite mit Maus oder Finger: am rechten Rand einer Zelle ziehen. */
   function spaltenZiehen(p, d, ed) {
-    const RAND = 5;
-    const amRand = (ev) => { const c = ev.target.closest?.("td,th"); if (!c || !ed.contains(c) || !c.closest(".ar-tabelle")) return null; const r = c.getBoundingClientRect(); return r.right - ev.clientX <= RAND && ev.clientX <= r.right + 1 && c.nextElementSibling ? c : null; };
-    ed.addEventListener("mousemove", (ev) => { if (S.spalteZieh) return; const c = amRand(ev); ed.classList.toggle("ar-spaltenrand", !!c); });
-    ed.addEventListener("mousedown", (ev) => {
-      const c = amRand(ev); if (!c || ev.button !== 0) return;
-      ev.preventDefault();
+    const RAND = 5, RAND_FINGER = 14;
+    const amRand = (ev, rand = RAND) => { const c = ev.target.closest?.("td,th"); if (!c || !ed.contains(c) || !c.closest(".ar-tabelle")) return null; const r = c.getBoundingClientRect(); return r.right - ev.clientX <= rand && ev.clientX <= r.right + 1 && c.nextElementSibling ? c : null; };
+    const beginnen = (c, x0) => {
       const t = c.closest("table"), n = Math.max(...[...t.rows].map((r) => r.cells.length));
       const breiten = [...t.rows[0].cells].map((x) => x.getBoundingClientRect().width);
       const gesamt = t.getBoundingClientRect().width;
       if (!t.querySelector("colgroup") || t.querySelector("colgroup").children.length !== n) { t.querySelector("colgroup")?.remove(); t.insertAdjacentHTML("afterbegin", `<colgroup>${breiten.map((b) => `<col style="width:${(b / gesamt * 100).toFixed(2)}%">`).join("")}</colgroup>`); }
       t.style.width = t.style.width || (gesamt / (t.closest(".ar-tabelle")?.getBoundingClientRect().width || gesamt) * 100).toFixed(1) + "%"; t.style.tableLayout = "fixed";
-      const col = t.querySelectorAll("col"), i = c.cellIndex, x0 = ev.clientX, a0 = breiten[i], b0 = breiten[i + 1];
+      const col = t.querySelectorAll("col"), i = c.cellIndex, a0 = breiten[i], b0 = breiten[i + 1];
       S.spalteZieh = true;
-      const bew = (e) => {
-        const dx = Math.max(24 - a0, Math.min(b0 - 24, e.clientX - x0));
-        col[i].style.width = ((a0 + dx) / gesamt * 100).toFixed(2) + "%";
-        col[i + 1].style.width = ((b0 - dx) / gesamt * 100).toFixed(2) + "%";
+      return {
+        bew: (x) => {
+          const dx = Math.max(24 - a0, Math.min(b0 - 24, x - x0));
+          col[i].style.width = ((a0 + dx) / gesamt * 100).toFixed(2) + "%";
+          col[i + 1].style.width = ((b0 - dx) / gesamt * 100).toFixed(2) + "%";
+        },
+        ende: () => { S.spalteZieh = false; ed.classList.remove("ar-spaltenrand"); geaendert(p, d, ed); },
       };
-      const los = () => { document.removeEventListener("mousemove", bew); document.removeEventListener("mouseup", los); S.spalteZieh = false; ed.classList.remove("ar-spaltenrand"); geaendert(p, d, ed); };
+    };
+    ed.addEventListener("mousemove", (ev) => { if (S.spalteZieh) return; const c = amRand(ev); ed.classList.toggle("ar-spaltenrand", !!c); });
+    ed.addEventListener("mousedown", (ev) => {
+      const c = amRand(ev); if (!c || ev.button !== 0 || S.spalteZieh) return;
+      ev.preventDefault();
+      const z = beginnen(c, ev.clientX);
+      const bew = (e) => z.bew(e.clientX);
+      const los = () => { document.removeEventListener("mousemove", bew); document.removeEventListener("mouseup", los); z.ende(); };
       document.addEventListener("mousemove", bew); document.addEventListener("mouseup", los);
+    });
+    // Finger und Stift: gleiche Geste über Pointer-Events; solange gezogen wird, scrollt die Seite nicht
+    ed.addEventListener("touchmove", (ev) => { if (S.spalteZieh && ev.cancelable) ev.preventDefault(); }, { passive: false });
+    ed.addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType === "mouse") return;
+      const c = amRand(ev, RAND_FINGER); if (!c || S.spalteZieh) return;
+      const z = beginnen(c, ev.clientX), id = ev.pointerId;
+      const bew = (e) => { if (e.pointerId === id) z.bew(e.clientX); };
+      const los = (e) => { if (e.pointerId !== id) return; ["pointermove", "pointerup", "pointercancel"].forEach((t) => document.removeEventListener(t, t === "pointermove" ? bew : los)); z.ende(); };
+      document.addEventListener("pointermove", bew); document.addEventListener("pointerup", los); document.addEventListener("pointercancel", los);
     });
   }
 
@@ -1263,14 +1948,104 @@ window.ArbeitenModul = function (c) {
     dokSpeichernBald(p, d, 50);
   }
 
-  async function bildGroesse(p, d, ed, fig) {
-    const w = await dialog(`<h2>Bild</h2><p class="leise klein">Breite auf der Seite. Verschieben: Bild mit der Maus an eine andere Stelle ziehen. Die Bildunterschrift lässt sich direkt im Text ändern.</p>
-      <div class="chips" style="padding:0">${[25, 40, 60, 80, 100].map((x) => `<button type="button" class="chip" data-a="ar-zeichen-wahl" data-z="${x}">${x} %</button>`).join("")}
-      <button type="button" class="chip" data-a="ar-zeichen-wahl" data-z="weg">${ICON.muell} entfernen</button></div>
-      <div class="unten"><button class="knopf" type="button" data-a="dialog-zu">Schließen</button></div>`);
-    if (!w) return;
-    if (w === "weg") fig.parentNode.removeChild(fig); else fig.style.width = w + "%";
+  /* ---------------------------------------------------------------- Bilder wie in Word
+     Layout als Klasse an <figure class="ar-bild">: lay-oben (eigene Zeile, aus-links/-mitte/-rechts), lay-links / lay-rechts
+     (umflossen), lay-zeile (steht in der Textzeile; dann <span> im Absatz statt <figure>). Ohne Beschriftung: ohne-titel. */
+  function bildWaehlen(fig) {
+    $$(".ar-bild.ar-gewaehlt").forEach((x) => { if (x !== fig) x.classList.remove("ar-gewaehlt"); });
+    S.bildWahl = fig || null;
+    if (!fig) griffSetzen();
+    const r = $('.ar-band-reiter [data-band="bild"]');
+    if (fig) {
+      fig.classList.add("ar-gewaehlt");
+      if (r) { r.hidden = false; if (S.band !== "bild") { S.bandVorBild = S.band; r.click(); } }
+      bildLeisteZeigen(fig);
+    } else if (r && !r.hidden) {
+      r.hidden = true;
+      if (S.band === "bild") $(`.ar-band-reiter [data-band="${S.bandVorBild && S.bandVorBild !== "bild" ? S.bandVorBild : "start"}"]`)?.click();
+    }
+  }
+  function griffSetzen() {
+    const g = $("#ar-bildgriff"), f = S.bildWahl, st = $("#ar-stapel");
+    if (!g) return;
+    const im = f && f.isConnected ? f.querySelector("img") : null;
+    if (!im || !st) { g.hidden = true; return; }
+    const z = parseFloat(st.style.zoom) || 1, r = im.getBoundingClientRect(), r0 = st.getBoundingClientRect();
+    g.hidden = false; g.style.left = ((r.right - r0.left) / z - 6) + "px"; g.style.top = ((r.bottom - r0.top) / z - 6) + "px";
+  }
+  function bildLeisteZeigen(fig) {
+    griffSetzen();
+    const an = (k, ja) => { const b = $(`[data-ar="${k}"]`); if (b) b.setAttribute("aria-pressed", String(!!ja)); };
+    const lay = fig.classList.contains("lay-zeile") ? "zeile" : fig.classList.contains("lay-links") ? "links" : fig.classList.contains("lay-rechts") ? "rechts" : "oben";
+    ["zeile", "oben", "links", "rechts"].forEach((k) => an("b-" + k, lay === k));
+    ["links", "mitte", "rechts"].forEach((k) => an("ba-" + k, lay === "oben" && (fig.classList.contains("aus-" + k) || (k === "mitte" && !/aus-(links|rechts)/.test(fig.className)))));
+    an("b-titel", !fig.classList.contains("ohne-titel") && lay !== "zeile");
+    an("b-rahmen", fig.classList.contains("rahmen"));
+  }
+  function bildLayout(p, d, ed, art, wert) {
+    let fig = S.bildWahl;
+    if (!fig || !ed.contains(fig)) { meldung("Klicke zuerst auf ein Bild.", "fehler"); return; }
+    const LAY = ["lay-oben", "lay-links", "lay-rechts", "lay-zeile"];
+    const setzeLay = (k) => { fig.classList.remove(...LAY); fig.classList.add(k); };
+    const alsSpan = () => {                                    // in die Textzeile: <span> an den Anfang des nächsten Absatzes
+      const sp = document.createElement("span");
+      sp.className = fig.className; sp.setAttribute("contenteditable", "false"); sp.setAttribute("draggable", "true");
+      sp.style.cssText = fig.style.cssText; if (!sp.style.width || parseFloat(sp.style.width) > 50) sp.style.width = "30%";
+      sp.append(fig.querySelector("img"));
+      const cap = fig.querySelector("figcaption"); if (cap) sp.dataset.titel = cap.innerHTML;
+      let ziel = fig.nextElementSibling;
+      if (!ziel || ziel.tagName !== "P") { ziel = document.createElement("p"); fig.after(ziel); }
+      ziel.prepend(sp, document.createTextNode("\u200b"));
+      fig.remove(); return sp;
+    };
+    const alsFigur = () => {                                   // aus der Textzeile heraus: eigener Block nach dem Absatz
+      const f = document.createElement("figure");
+      f.className = fig.className; f.setAttribute("contenteditable", "false"); f.setAttribute("draggable", "true");
+      f.style.cssText = fig.style.cssText;
+      f.append(fig.querySelector("img"));
+      f.insertAdjacentHTML("beforeend", `<figcaption contenteditable="true">${fig.dataset.titel || '<span class="ar-abb-nr" contenteditable="false"></span>Bild'}</figcaption>`);
+      let block = fig; while (block.parentElement && block.parentElement !== ed) block = block.parentElement;
+      const nach = fig.nextSibling; if (nach?.nodeType === 3 && nach.data === "\u200b") nach.remove();
+      fig.remove(); block.after(f); return f;
+    };
+    const inZeile = fig.tagName === "SPAN";
+    if (art === "b-zeile") { if (!inZeile) { setzeLay("lay-zeile"); fig = alsSpan(); } }
+    else if (["b-oben", "b-links", "b-rechts"].includes(art)) {
+      if (inZeile) fig = alsFigur();
+      setzeLay("lay-" + art.slice(2));
+      if (art !== "b-oben" && (!fig.style.width || parseFloat(fig.style.width) > 45)) fig.style.width = "40%";
+      if (art === "b-oben" && !/aus-(links|mitte|rechts)/.test(fig.className)) fig.classList.add("aus-mitte");
+    } else if (art.startsWith("ba-")) {
+      if (inZeile) fig = alsFigur();
+      setzeLay("lay-oben"); fig.classList.remove("aus-links", "aus-mitte", "aus-rechts"); fig.classList.add("aus-" + art.slice(3));
+    } else if (art === "breite") {
+      if (wert === "orig") { const im = fig.querySelector("img"); const bahn = ed.clientWidth - parseFloat(getComputedStyle(ed).paddingLeft) - parseFloat(getComputedStyle(ed).paddingRight);
+        fig.style.width = Math.min(100, (im.naturalWidth / bahn) * 100).toFixed(1) + "%"; }
+      else if (wert) fig.style.width = wert + "%";
+    } else if (art === "b-titel") { if (inZeile) { meldung("Bilder in der Textzeile haben keine Beschriftung. Wähle „Oben und unten“ oder „Text umfließt“.", "fehler"); return; } fig.classList.toggle("ohne-titel"); }
+    else if (art === "b-rahmen") fig.classList.toggle("rahmen");
+    else if (art === "b-ersetzen") { S.bildErsetzen = fig; $("#ar-bilddatei").click(); return; }
+    else if (art === "b-weg") { const nach = fig.nextElementSibling; fig.remove(); bildWaehlen(null); if (nach) cursorIn(nach); geaendert(p, d, ed); return; }
     geaendert(p, d, ed);
+    bildWaehlen(fig);
+  }
+  /* Größe ändern: an der rechten unteren Ecke des gewählten Bildes ziehen (Seitenverhältnis bleibt). */
+  function bildZiehen(p, d, ed) {
+    const ecke = (ev) => { const f = S.bildWahl; if (!f || !ed.contains(f)) return null; const im = f.querySelector("img"); if (!im) return null;
+      const r = im.getBoundingClientRect(); return Math.abs(ev.clientX - r.right) < 14 && Math.abs(ev.clientY - r.bottom) < 14 ? f : null; };
+    ed.addEventListener("mousemove", (ev) => { if (!S.bildZieh) ed.classList.toggle("ar-bildecke", !!ecke(ev)); });
+    ed.addEventListener("mousedown", (ev) => {
+      const f = ecke(ev); if (!f || ev.button !== 0) return;
+      ev.preventDefault(); ev.stopPropagation();
+      const zoom = parseFloat($("#ar-stapel")?.style.zoom) || 1;
+      const eltern = (f.tagName === "SPAN" ? f.parentElement : ed);
+      const cs = getComputedStyle(eltern), bahn = eltern.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const w0 = f.getBoundingClientRect().width / zoom, x0 = ev.clientX;
+      S.bildZieh = true; f.setAttribute("draggable", "false");
+      const bew = (e) => { f.style.width = Math.max(5, Math.min(100, ((w0 + (e.clientX - x0) / zoom) / bahn) * 100)).toFixed(1) + "%"; griffSetzen(); };
+      const los = () => { document.removeEventListener("mousemove", bew); document.removeEventListener("mouseup", los); S.bildZieh = false; f.setAttribute("draggable", "true"); ed.classList.remove("ar-bildecke"); geaendert(p, d, ed); bildWaehlen(f); };
+      document.addEventListener("mousemove", bew); document.addEventListener("mouseup", los);
+    }, true);
   }
 
   async function linkDialog(p, d, ed) {
@@ -1434,7 +2209,7 @@ window.ArbeitenModul = function (c) {
   /* Export mit denselben Regeln wie im Editor: alle CSS-Regeln für .ar-seite und die eingebetteten Blöcke werden aus den
      Stylesheets der App übernommen (.ar-seite → body, CSS-Variablen durch ihre Werte ersetzt). Seite A4, Ränder 2,5/2/2/2,5 cm
      wie die A4-Ansicht des Editors, Grundschrift 16 px = 12 pt. */
-  const EXPORT_AUSLASSEN = /:hover|:focus|\.a4|ar-ablage-linie|ar-zieht|ar-spaltenrand|caret/;
+  const EXPORT_AUSLASSEN = /:hover|:focus|\.a4|ar-ablage-linie|ar-zieht|ar-spaltenrand|ar-gewaehlt|ar-bildecke|ar-pinsel|ar-vl-v-|caret/;
   function dokCss() {
     const wurzel = getComputedStyle(document.documentElement);
     const wert = (n) => { const v = wurzel.getPropertyValue(n).trim(); const m = /^light-dark\((.*?),(.*)\)$/.exec(v); return m ? m[1].trim() : v; };
@@ -1450,7 +2225,7 @@ window.ArbeitenModul = function (c) {
         const sel = r.selectorText;
         if (!temml && !/\.ar-|\.dd-|^math/.test(sel)) continue;
         if (EXPORT_AUSLASSEN.test(sel)) continue;
-        if (/\.ar-(seite|formel|formel-block|formel-inhalt|formel-nr|molekuel|bild|zit|litverz|ivz|ivz-liste|tabelle|tab|tab-nr|tab-griff|diagramm|umbruch|abb-nr)\b|^math/.test(sel) || temml)
+        if (/\.ar-(seite|formel|formel-block|formel-inhalt|formel-nr|molekuel|bild|zit|litverz|ivz|ivz-liste|tabelle|tab|tab-nr|tab-griff|diagramm|umbruch|abb-nr|schreibfeld|ki-[\w-]+|aufgabe|afg-[\w-]+|bewertung|bw-[\w-]+|ab-[a-z]+|vl-[a-z]+)\b|^math/.test(sel) || temml)
           regeln.push(ersetzen(r.cssText.replace(/\.ar-seite(?![\w-])/g, "body")));
       }
     }
@@ -1462,8 +2237,12 @@ window.ArbeitenModul = function (c) {
     const kopie = (ed || html2dom(d.html || "")).cloneNode(true);
     if (ed) ed.querySelectorAll("[data-ns]").forEach((el) => el.removeAttribute("data-ns"));
     kopie.querySelectorAll(".ar-tab-griff").forEach((x) => x.remove());
+    kopie.querySelectorAll(".ar-gewaehlt").forEach((x) => x.classList.remove("ar-gewaehlt"));
+    kopie.querySelectorAll(".ar-ki-block button, .ar-ki-block details:not([open])").forEach((x) => x.remove());   // KI-Blöcke: ohne Knöpfe, Musterlösung nur aufgedeckt
+    kopie.querySelectorAll(".ar-laeuft,.ar-ki-blink").forEach((x) => x.classList.remove("ar-laeuft", "ar-ki-blink"));
+    if (ed && !fuerWord) Tinte.exportieren(kopie, ed);                     // Handschrift (nicht in Word)
     kopie.querySelectorAll(".ar-diagramm").forEach((f) => { const g = DokDiagramm.lesen(f), alt = f.querySelector("svg"); if (g && alt) alt.outerHTML = DokDiagramm.svg(g); });
-    const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "");
+    const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "").replace(/ data-(b|ki-knopf|antwort)="[^"]*"/g, "");
     const seite = `@page{size:A4;margin:2.5cm 2cm 2cm 2.5cm}
       html{background:#fff}
       body{margin:0 auto;padding:2.5cm 2cm 2cm 2.5cm;max-width:21cm;width:auto;min-height:0;border:0;box-shadow:none;background:#fff;color:#1b1b1d;font:16px/1.65 "Source Serif 4",Georgia,"Times New Roman",serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow-wrap:break-word;word-wrap:break-word}
@@ -1472,7 +2251,8 @@ window.ArbeitenModul = function (c) {
       .ar-umbruch{break-after:page;page-break-after:always}.ar-tab-griff{display:none}
       /* Seitenumbrüche genau wie in der A4-Ansicht des Editors: dort beginnt ein Block auf einer neuen Seite (data-ns), sonst wird kein Block geteilt */
       [data-ns]{break-before:page;page-break-before:always;margin-top:0!important}
-      p,li,h1,h2,h3,blockquote,figure,table,tr,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tabelle{break-inside:avoid;page-break-inside:avoid}
+      p,li,h1,h2,h3,blockquote,figure,table,tr,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tabelle,.ar-schreibfeld,.ar-ki-notiz,.ar-aufgabe{break-inside:avoid;page-break-inside:avoid}
+      .ar-aufgabe{break-after:avoid;page-break-after:avoid}
       .ar-umbruch + *{margin-top:0!important}`;
     const stil = (fuerWord ? `body{font-family:"Times New Roman",serif;font-size:12pt;line-height:1.5}h1{font-size:18pt}h2{font-size:14pt}h3{font-size:12pt}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}` : "")
       + dokCss() + "\n" + seite;
@@ -1482,7 +2262,8 @@ window.ArbeitenModul = function (c) {
   function exportieren(p, d) {
     dialog(`<h2>Dokument ausgeben</h2>
       <p class="leise klein">${Netz?.kann() ? "„Als PDF speichern“ erzeugt die PDF über Microsoft Edge bzw. Chrome auf deinem Rechner (A4, ohne Kopfzeile) und öffnet sie." : "Hier im Browser kann die App keine PDF-Datei schreiben. Speichere als HTML, öffne die Datei im Browser und wähle dort Drucken → „Als PDF speichern“. In der installierten App geht es mit einem Klick."}
-        Die Word-Datei ist ein HTML-Dokument mit .doc-Endung, das Word öffnet (Formatierung einfach gehalten, Formeln und Moleküle eventuell nicht).</p>
+        Die Word-Datei ist ein HTML-Dokument mit .doc-Endung, das Word öffnet (Formatierung einfach gehalten, Formeln und Moleküle eventuell nicht).
+        Handschrift erscheint in PDF, Druck und HTML, nicht in der Word-Datei.</p>
       <div class="unten" style="justify-content:flex-start;flex-wrap:wrap">
         ${Netz?.kann() ? '<button class="knopf haupt" data-a="ar-pdf">Als PDF speichern</button>' : ""}
         <button class="knopf ${Netz?.kann() ? "" : "haupt"}" data-a="ar-drucken">Drucken</button>
@@ -1545,6 +2326,94 @@ window.ArbeitenModul = function (c) {
     setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { meldung("Drucken geht hier nicht: " + e.message, "fehler"); } setTimeout(() => f.remove(), 2000); }, 200);
   }
 
+  // ---------------------------------------------------------------- Projektdateien: Speichern unter, Öffnen, Import/Export
+  async function speichernUnter(p) {
+    if (!p) return;
+    if (!desktop()) { await herunterladen(p); return; }
+    const ziel = await c.Dateiwahl.waehlen({ modus: "speichern", titel: "Projekt speichern unter", endung: ENDUNG,
+      start: p.datei ? c.Dateiwahl.ueber(p.datei) : standardOrdner(), name: p.datei ? p.datei.split("/").pop() : dateiname(p.name) });
+    if (!ziel) return;
+    if (p.datei && gleich(ziel, p.datei)) { await speichern(p); meldung("Gespeichert."); return; }
+    if (await Ablage.absExistiert(ziel)) {
+      const fremd = S.liste.find((x) => x.id !== p.id && gleich(x.datei, ziel));
+      if (fremd) { meldung(`Dort liegt schon das offene Projekt „${fremd.name}“. Bitte einen anderen Namen wählen.`, "fehler"); return; }
+      if (!(await bestaetigen("Datei ersetzen?", `${Ablage.nativ(ziel)} gibt es schon. Soll sie durch dieses Projekt ersetzt werden?`, "Ersetzen"))) return;
+    }
+    const alt = p.datei;
+    p.datei = ziel;
+    if (!(await speichern(p))) { p.datei = alt; return; }
+    await registerSetzen(p);
+    meldung(`Gespeichert in ${Ablage.nativ(ziel)}.${alt ? " Die alte Datei bleibt liegen." : ""}`);
+    c.renderHaupt();
+  }
+
+  /* Eine .biolabor-Datei öffnen (irgendwo auf dem Rechner). Mit „fehlt“: eine verschobene Datei neu zuordnen. */
+  async function projektOeffnen(fehlt = null) {
+    const datei = await c.Dateiwahl.waehlen({ modus: "oeffnen", titel: fehlt ? `„${fehlt.name}“ suchen` : "Projektdatei öffnen", endung: ENDUNG,
+      start: fehlt?.datei ? c.Dateiwahl.ueber(fehlt.datei) : standardOrdner() });
+    if (!datei) return;
+    const schon = S.liste.find((x) => !x.fehlt && gleich(x.datei, datei));
+    if (schon) { c.zeige({ art: "arbeit", jid: schon.id }); return; }
+    let r;
+    try { r = dateiLesen(await Ablage.absLesen(datei), datei.split("/").pop()); }
+    catch (f) { meldung(f.message, "fehler"); return; }
+    if (fehlt) { S.liste = S.liste.filter((x) => x.id !== fehlt.id); register.dateien = register.dateien.filter((e) => e.id !== fehlt.id); }
+    if (S.liste.some((x) => x.id === r.p.id)) r.p.id = neueId("j");       // Kopie eines schon offenen Projekts
+    r.p.datei = datei;
+    Object.assign(S.doks, r.doks);
+    S.liste.push(r.p);
+    await registerSetzen(r.p);
+    c.zeige({ art: "arbeit", jid: r.p.id });
+  }
+
+  async function standardOrdnerWaehlen() {
+    const ordner = await c.Dateiwahl.waehlen({ modus: "ordner", titel: "Ordner für neue Projekte", start: standardOrdner() });
+    if (!ordner) return;
+    Z.einst.arOrdner = norm(ordner);
+    c.einstSpeichern();
+    meldung("Neue Projekte werden jetzt in " + Ablage.nativ(ordner) + " gespeichert. Bestehende bleiben, wo sie sind (verschieben mit „Speichern unter“).");
+    c.renderHaupt();
+  }
+
+  /* Sicherung als Download (geht auch im Browser) und Import einer heruntergeladenen Datei. */
+  /* Installiert: Kopie über den Dateidialog an einen beliebigen Ort. Im Browser: Download über die downloads-Fähigkeit. */
+  async function herunterladen(p) {
+    if (!p) return;
+    let text;
+    try { text = dateiInhalt(p); } catch (f) { meldung(f.message, "fehler"); return; }
+    const name = p.datei ? p.datei.split("/").pop() : dateiname(p.name);
+    if (desktop()) {
+      const ziel = await c.Dateiwahl.waehlen({ modus: "speichern", titel: "Kopie speichern", endung: ENDUNG, start: standardOrdner(), name: name.replace(ENDUNG, " (Kopie)" + ENDUNG) });
+      if (!ziel) return;
+      if (S.liste.some((x) => gleich(x.datei, ziel))) { meldung("Dort liegt ein geöffnetes Projekt. Bitte einen anderen Namen wählen.", "fehler"); return; }
+      if (await Ablage.absExistiert(ziel) && !(await bestaetigen("Datei ersetzen?", `${Ablage.nativ(ziel)} gibt es schon.`, "Ersetzen"))) return;
+      try { await Ablage.absSchreiben(ziel, text); meldung("Kopie gespeichert: " + Ablage.nativ(ziel)); } catch (f) { meldung("Kopie ging nicht: " + f.message, "fehler"); }
+      return;
+    }
+    try {
+      const dl = await window.claude?.use?.("downloads").catch(() => null);
+      if (dl?.save) { await dl.save({ filename: name, data: text }); return; }
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (f) { meldung("Herunterladen ging nicht: " + f.message, "fehler"); }
+  }
+  async function importieren(dateien) {
+    for (const f of dateien) {
+      try {
+        const { p, doks } = dateiLesen(await f.text(), f.name);
+        if (S.liste.some((x) => x.id === p.id)) { p.id = neueId("j"); p.name += " (importiert)"; }
+        p.datei = desktop() ? await frei(standardOrdner() + "/" + dateiname(p.name)) : null;
+        Object.assign(S.doks, doks);
+        S.liste.push(p);
+        if (await speichern(p)) { if (p.datei) await registerSetzen(p); meldung(`„${p.name}“ importiert${p.datei ? ": " + Ablage.nativ(p.datei) : ""}.`); }
+      } catch (e) { meldung(e.message, "fehler"); }
+    }
+    c.renderHaupt();
+  }
+
   // ---------------------------------------------------------------- Dialoge Projekt
   function angabenDialog(p) {
     const neu = !p;
@@ -1584,6 +2453,24 @@ window.ArbeitenModul = function (c) {
         return true;
       }
       case "ar-projekt": c.zeige({ art: "arbeit", jid: el.dataset.jid }); return true;
+      // Projektdateien
+      case "ar-speichern": if (p) { const dd = d || null; if (dd) await dokSpeichern(p, dd); else if (await speichern(p)) meldung("Gespeichert in " + ortText(p)); } return true;
+      case "ar-speichern-unter": await speichernUnter(p); return true;
+      case "ar-im-ordner": if (p?.datei) await Z.desktop.shell.showItemInFolder(Ablage.nativ(p.datei)).catch((f) => meldung(f.message, "fehler")); return true;
+      case "ar-oeffnen": await projektOeffnen(); return true;
+      case "ar-herunterladen": await herunterladen(p); return true;
+      case "ar-import": $("#ar-importdatei")?.click(); return true;
+      case "ar-standardordner": await standardOrdnerWaehlen(); return true;
+      case "ar-fehlt-suchen": await projektOeffnen(projekt(el.dataset.jid)); return true;
+      case "ar-fehlt-weg": {
+        const x = projekt(el.dataset.jid);
+        if (!x) return true;
+        S.liste = S.liste.filter((y) => y.id !== x.id);
+        register.dateien = register.dateien.filter((e) => e.id !== x.id && !gleich(e.datei, x.datei));
+        await registerSpeichern(); c.renderHaupt(); return true;
+      }
+      case "ar-seiten": seitenleisteUmschalten(); return true;
+      case "ar-seite-hin": zurSeite(+el.dataset.k); return true;
       case "ar-dok": c.zeige({ art: "dokument", jid: el.dataset.jid, did: el.dataset.did }); return true;
       case "ar-bearbeiten": {
         const w = await angabenDialog(p);
@@ -1592,9 +2479,15 @@ window.ArbeitenModul = function (c) {
         await speichern(p); c.renderHaupt(); return true;
       }
       case "ar-projekt-weg": {
-        if (!(await bestaetigen("Projekt löschen?", `„${p.name}“ mit ${p.dokumente.length} Dokument(en) wird gelöscht${Ablage.modus === "desktop" ? " (in den Papierkorb)" : ""}.`))) return true;
-        await Ablage.papierkorb(`arbeiten/${p.ordner}`).catch(() => {});
+        if (!(await bestaetigen("Projekt löschen?", `„${p.name}“ mit ${p.dokumente.length} Dokument(en) wird gelöscht${desktop() && p.datei ? `: Die Datei ${Ablage.nativ(p.datei)} kommt in den Papierkorb` : ""}.`))) return true;
+        if (desktop() && p.datei) {
+          try { await Z.desktop.shell.trashItem(Ablage.nativ(p.datei)); }
+          catch (f) { if (await Ablage.absExistiert(p.datei)) { meldung("Die Datei ließ sich nicht in den Papierkorb legen: " + f.message, "fehler"); return true; } }
+          await Ablage.papierkorb(`arbeiten/${p.ordner}`).catch(() => {});
+        } else await Ablage.loeschen(`${SITZ}/${p.id}${ENDUNG}`).catch(() => {});
         S.liste = S.liste.filter((x) => x.id !== p.id);
+        register.dateien = register.dateien.filter((e) => e.id !== p.id);
+        await registerSpeichern();
         c.zeige({ art: "arbeiten" }); return true;
       }
       case "ar-dok-neu": {
@@ -1609,7 +2502,6 @@ window.ArbeitenModul = function (c) {
       case "ar-dok-weg": {
         const m = p.dokumente.find((x) => x.id === el.dataset.did);
         if (!m || !(await bestaetigen("Dokument löschen?", `„${m.titel}“ (${m.woerter} Wörter) wird gelöscht.`))) return true;
-        await Ablage.papierkorb(pfad(p, `dokumente/${m.id}.json`)).catch(() => {});
         p.dokumente = p.dokumente.filter((x) => x.id !== m.id);
         delete S.doks[m.id];
         await speichern(p); c.renderHaupt(); return true;
@@ -1663,7 +2555,7 @@ window.ArbeitenModul = function (c) {
       case "ar-zit-wahl": dialogZu(el.dataset.id); return true;
       case "ar-zeichen-wahl": dialogZu(el.dataset.z); return true;
       case "ar-chat-vorschlag": await chat(p, d, el.dataset.text); return true;
-      default: return false;
+      default: return LernKi.klick(a, el, p, d);
     }
   }
 
@@ -1702,12 +2594,25 @@ window.ArbeitenModul = function (c) {
       return true;
     }
     if (a === "ar-opt") { if (el.type !== "checkbox") S.pruefOpt[el.dataset.k] = el.value.replace(/\D/g, "").slice(0, 4); return true; }
+    if (LernKi.eingabe(el)) return true;
     if (el.id === "ar-eingabe") { c.groesse(el); return true; }
     if (el.id === "ar-seite") return true;
     return false;
   }
 
   async function wahl(el) {
+    if (el.id === "ar-importdatei") { const f = [...(el.files || [])]; el.value = ""; if (f.length) await importieren(f); return true; }
+    if (el.dataset?.a === "ar-ki-schreibt") {
+      const { p, d } = aktuell();
+      if (!p || !d) return true;
+      d.kiSchreibt = el.checked;
+      if (d.kiSchreibt) { S.kiReiter = "ueben"; meldung("Die KI darf jetzt in dieses Dokument schreiben: Notizen, Übungsaufgaben und Bewertungen. Ausschalten geht jederzeit hier."); }
+      else if (S.kiReiter === "ueben") S.kiReiter = "chat";
+      dokSpeichernBald(p, d, 100);
+      kiNeu();
+      return true;
+    }
+    if (LernKi.eingabe(el)) return true;
     if (el.dataset?.a !== "ar-opt") return false;
     if (el.type === "checkbox") S.pruefOpt[el.dataset.k] = el.checked;
     return true;
@@ -1723,6 +2628,7 @@ window.ArbeitenModul = function (c) {
   }
 
   function tasten(ev) {
+    if (Tinte.tasten(ev)) return true;
     const el = ev.target;
     if (el.id === "ar-eingabe" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); el.form.requestSubmit(); return true; }
     if (el.dataset?.a === "ar-name" && ev.key === "Enter") { ev.preventDefault(); el.blur(); return true; }
@@ -1734,10 +2640,16 @@ window.ArbeitenModul = function (c) {
   function verlassen() {
     const { p, d } = aktuell();
     if (p && d && timer[d.id]) dokSpeichern(p, d);
+    Tinte.verlassen();
     if (window.CSS?.highlights) { CSS.highlights.delete("ar-warn"); CSS.highlights.delete("ar-fokus"); }
   }
 
+  /* Lernen mit der KI im Dokument (Notizen, Übungsaufgaben, Bewertung): lernki.js */
+  const LernKi = window.LernKiModul({ KI, $, esc, md, meldung, bestaetigen, jetzt, kuerze, neueId, Formeln, Tinte, ICON,
+    zustand: () => S, regeln: () => REGELN, formelnErsetzen: (el) => formelnErsetzen(el), geaendert: (p, d, ed) => geaendert(p, d, ed), kiNeu: () => kiNeu(),
+    arbeit: (t) => { S.arbeit = t; kiNeu(); } });
+
   const istArbeiten = (a) => ["arbeiten", "arbeit", "dokument"].includes(a?.art);
-  return { laden, ansicht, nach, klick, absenden, eingabe, wahl, umbenennen, tasten, verlassen, istArbeiten, kiNeu,
-    liste: () => S.liste, intern: { S, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
+  return { laden, ansicht, nach, klick, absenden, eingabe, wahl, umbenennen, tasten, verlassen, istArbeiten, kiNeu, sofortSpeichern,
+    liste: () => S.liste, intern: { S, LernKi, zustandZeigen, inlineStil, fallAendern, vorlageSetzen, bildLayout, bildWaehlen, normalisieren, textAbsaetze, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
 };
