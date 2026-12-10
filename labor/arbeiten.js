@@ -547,13 +547,18 @@ window.ArbeitenModul = function (c) {
   // ---------------------------------------------------------------- Editor
   /* Menüband wie in Word: Reiter Start, Einfügen, Ansicht. Einträge: [id, Zeichen, Titel, execCommand?] oder "|" als Trenner. */
   const BAND = {
-    start: [["fett", "B", "Fett (Strg+B)", "bold"], ["kursiv", "I", "Kursiv (Strg+I)", "italic"], ["unter", "U", "Unterstrichen (Strg+U)", "underline"],
-      ["durch", "S", "Durchgestrichen", "strikeThrough"], ["hoch", "x²", "Hochgestellt", "superscript"], ["tief", "x₂", "Tiefgestellt", "subscript"], "farben",
+    start: [["undo", "↶", "Rückgängig (Strg+Z)", "undo"], ["redo", "↷", "Wiederholen (Strg+Y)", "redo"], "zeile",
+      ["pinsel", "🖌", "Format übertragen: Format an der Cursorstelle aufnehmen, dann Text markieren. Doppelklick: mehrmals übertragen, Esc beendet"],
       ["weg", "⌫A", "Formatierung löschen", "removeFormat"], "|",
-      ["links", "⇤", "Linksbündig", "justifyLeft"], ["mitte", "↔", "Zentriert", "justifyCenter"], ["rechts", "⇥", "Rechtsbündig", "justifyRight"], ["block", "☰", "Blocksatz", "justifyFull"], "|",
+      "schrift", "groesse", ["kleiner", "A−", "Schrift verkleinern"], ["groesser", "A+", "Schrift vergrößern"], "fall", "zeile",
+      ["fett", "B", "Fett (Strg+B)", "bold"], ["kursiv", "I", "Kursiv (Strg+I)", "italic"], ["unter", "U", "Unterstrichen (Strg+U)", "underline"],
+      ["durch", "S", "Durchgestrichen", "strikeThrough"], ["hoch", "x²", "Hochgestellt", "superscript"], ["tief", "x₂", "Tiefgestellt", "subscript"],
+      ["kapit", "Aᴀ", "Kapitälchen"], "farben", "sperr", "|",
+      ["links", "⇤", "Linksbündig", "justifyLeft"], ["mitte", "↔", "Zentriert", "justifyCenter"], ["rechts", "⇥", "Rechtsbündig", "justifyRight"], ["block", "☰", "Blocksatz", "justifyFull"],
       ["liste", "•", "Aufzählung", "insertUnorderedList"], ["nliste", "1.", "Nummerierte Liste", "insertOrderedList"],
-      ["einzug-", "⇠", "Einzug verkleinern"], ["einzug+", "⇢", "Einzug vergrößern"], "abstand", "|",
-      ["undo", "↶", "Rückgängig (Strg+Z)", "undo"], ["redo", "↷", "Wiederholen (Strg+Y)", "redo"]],
+      ["einzug-", "⇠", "Einzug verkleinern"], ["einzug+", "⇢", "Einzug vergrößern"], "zeile",
+      ["erstzeile", "↳", "Erstzeileneinzug (1,25 cm) an/aus"], "abstand", "absatzabstand", "rahmen", "|",
+      "vorlagen"],
     einfuegen: [["tabelle", "▦ Tabelle", "Tabelle einfügen"], ["diagramm", "📊 Diagramm", "Interaktives Diagramm einfügen (Balken, Linie, Punkte, Kreis)"], ["bild", "🖼 Bild", "Bild einfügen (PNG, JPG, SVG)"], ["link", "🔗 Link", "Link einfügen"],
       ["zeichen", "Ω Symbol", "Sonderzeichen einfügen (°, µ, ±, α …)"], "|",
       ["formel", "∑ Formel", "Formel einfügen"], ["reaktion", "⇌ Reaktion", "Chemische Gleichung einfügen"], ["molekuel", "⌬ Molekül", "Molekül zeichnen (Skelett- und Keilstrichformel)"], "|",
@@ -577,16 +582,48 @@ window.ArbeitenModul = function (c) {
   const GROESSEN = [8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48];
   const TABSTILE = [["gitter", "Gitter"], ["wiss", "Wissenschaftlich (3 Linien)"], ["streifen", "Gestreift"], ["ohne", "Ohne Rahmen"]];
   const ZOOMSTUFEN = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200];
+  const GRUPPEN = { start: ["Verlauf", "Schrift", "Absatz", "Formatvorlagen"], einfuegen: ["Objekte", "Wissenschaft", "Verweise & Seiten"],
+    ansicht: ["Zoom", "Werkzeuge"], tabelle: ["Zeilen & Spalten", "Löschen", "Format", "Anordnen"], bild: ["Layout", "Ausrichtung & Größe", "Bild"] };
+  const FVORLAGEN = [["p", "", "Standard"], ["h1", "", "Titel"], ["h2", "", "Überschrift 1"], ["h3", "", "Überschrift 2"], ["blockquote", "", "Zitat"],
+    ["p", "ar-vl-hinweis", "Hinweis"], ["p", "ar-vl-merk", "Merksatz"], ["p", "ar-vl-code", "Code"]];
+  const VL_KLASSEN = FVORLAGEN.map((v) => v[1]).filter(Boolean);
+  const RAHMEN = [["", "ohne"], ["ar-ab-rahmen", "Rahmen"], ["ar-ab-links", "Linie links"], ["ar-ab-grau", "grau hinterlegt"], ["ar-ab-akzent", "farbig hinterlegt"]];
+  const ABSATZABSTAND = [["", "¶ Abstand"], ["0/0", "kein Abstand"], ["0/6", "6 pt danach"], ["0/12", "12 pt danach"], ["6/6", "6 pt davor und danach"], ["12/12", "12 pt davor und danach"], ["18/6", "18 pt davor"]];
+  const SPERR = [["", "normal"], ["-0.02em", "eng"], ["0.04em", "weit"], ["0.1em", "sehr weit"]];
   const alleWerkzeuge = () => Object.values(BAND).flat().filter(Array.isArray);
 
   function bandHtml(name) {
-    return BAND[name].map((w) => {
-      if (w === "|") return '<span class="ar-trenn"></span>';
-      if (w === "farben") return `<label class="ar-wz ar-farbe" title="Schriftfarbe"><span style="border-bottom:3px solid #c0392b">A</span>
+    const namen = GRUPPEN[name] || [];
+    const teile = [[]];
+    BAND[name].forEach((w) => { if (w === "|") teile.push([]); else teile[teile.length - 1].push(w); });
+    return teile.map((t, i) => `<div class="ar-bgruppe" role="group" aria-label="${esc(namen[i] || "")}"><div class="ar-bgruppe-inhalt">${werkzeugHtml(t)}</div>${namen[i] ? `<span class="ar-bgruppe-name">${esc(namen[i])}</span>` : ""}</div>`).join("");
+  }
+  function werkzeugHtml(liste) {
+    const zeilen = [[]];
+    liste.forEach((w) => { if (w === "zeile") zeilen.push([]); else zeilen[zeilen.length - 1].push(w); });
+    return zeilen.map((z) => `<div class="ar-bzeile">${werkzeugZeile(z)}</div>`).join("");
+  }
+  function werkzeugZeile(liste) {
+    return liste.map((w) => {
+      if (w === "schrift") return `<select class="feld ar-schrift" data-ar="schrift" title="Schriftart" aria-label="Schriftart">${SCHRIFTEN.map(([v, t]) => `<option value="${esc(v)}" style="font-family:${esc(v) || "var(--serif)"}">${esc(t)}</option>`).join("")}</select>`;
+      if (w === "groesse") return `<select class="feld ar-klein ar-groesse" data-ar="groesse" title="Schriftgröße" aria-label="Schriftgröße in Punkt"><option value="">–</option>${GROESSEN.map((g) => `<option value="${g}">${String(g).replace(".", ",")}</option>`).join("")}</select>`;
+      if (w === "fall") return `<select class="feld ar-klein ar-icon-wahl" data-ar="fall" title="Groß- und Kleinschreibung ändern" aria-label="Groß- und Kleinschreibung"><option value="">Aa</option>
+        <option value="satz">Satzanfang groß</option><option value="klein">kleinbuchstaben</option><option value="gross">GROSSBUCHSTABEN</option><option value="wort">Jedes Wort Groß</option><option value="umkehren">gROSS/kLEIN tauschen</option></select>`;
+      if (w === "sperr") return `<select class="feld ar-klein" data-ar="sperr" title="Zeichenabstand" aria-label="Zeichenabstand">${SPERR.map(([v, t]) => `<option value="${v}">${v ? "↔ " + t : "↔ Abstand"}</option>`).join("")}</select>`;
+      if (w === "absatzabstand") return `<select class="feld ar-klein" data-ar="absatzabstand" title="Abstand vor und nach dem Absatz" aria-label="Absatzabstand">${ABSATZABSTAND.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
+      if (w === "rahmen") return `<select class="feld ar-klein" data-ar="rahmen" title="Rahmen und Schattierung des Absatzes" aria-label="Rahmen und Schattierung">${RAHMEN.map(([v, t]) => `<option value="${v}">${v ? t : "▢ Rahmen"}</option>`).join("")}</select>`;
+      if (w === "vorlagen") return `<div class="ar-vorlagen" role="listbox" aria-label="Formatvorlagen">${FVORLAGEN.map(([tag, kl, n], i) =>
+        `<button type="button" class="ar-vl ar-vl-v-${tag}${kl ? " " + kl.replace("ar-vl-", "ar-vl-v-") : ""}" data-ar="vl" data-vl="${i}" role="option" title="Formatvorlage „${n}“">${n}</button>`).join("")}</div>`;
+      return werkzeugEinzeln(w);
+    }).join("");
+  }
+  function werkzeugEinzeln(w) {
+    {
+      if (w === "farben") return `<label class="ar-wz ar-farbe" title="Schriftfarbe"><span class="ar-farbbalken" id="ar-farbe-jetzt" style="border-bottom:3px solid #c0392b">A</span>
           <input type="color" data-ar="farbe" value="#c0392b" aria-label="Schriftfarbe"></label>
-        <label class="ar-wz ar-farbe" title="Hervorheben (Textmarker)"><span class="ar-marker">ab</span><input type="color" data-ar="marker" value="#fff176" aria-label="Textmarker-Farbe"></label>
+        <label class="ar-wz ar-farbe" title="Hervorheben (Textmarker)"><span class="ar-marker" id="ar-marker-jetzt">ab</span><input type="color" data-ar="marker" value="#fff176" aria-label="Textmarker-Farbe"></label>
         <button type="button" class="ar-wz" data-ar="marker-weg" title="Hervorhebung entfernen" aria-label="Hervorhebung entfernen">⊘</button>`;
-      if (w === "abstand") return `<select class="feld ar-klein" data-ar="abstand" title="Zeilenabstand" aria-label="Zeilenabstand"><option value="">Zeilen …</option>
+      if (w === "abstand") return `<select class="feld ar-klein" data-ar="abstand" title="Zeilenabstand" aria-label="Zeilenabstand"><option value="">☰ Zeilen</option>
         ${["1.0", "1.15", "1.5", "2.0"].map((x) => `<option value="${x}">${x.replace(".", ",")}</option>`).join("")}</select>`;
       if (w === "bildbreite") return `<select class="feld ar-klein" data-ar="bildbreite" title="Breite" aria-label="Bildbreite"><option value="">Breite …</option>
         ${[15, 25, 33, 50, 66, 75, 100].map((b) => `<option value="${b}">${b} %</option>`).join("")}<option value="orig">Originalgröße</option></select>`;
@@ -598,8 +635,8 @@ window.ArbeitenModul = function (c) {
         <button type="button" class="ar-wz" data-ar="zellfarbe-weg" title="Zellfarbe entfernen" aria-label="Zellfarbe entfernen">⊘</button>`;
       if (w === "zoom") return `<label class="klein leise ar-zoom">Zoom <select class="feld ar-klein" data-ar="zoom" aria-label="Zoom">${ZOOMSTUFEN.map((z) =>
         `<option value="${z}" ${Z.einst.arZoom === z ? "selected" : ""}>${z} %</option>`).join("")}<option value="0" ${!Z.einst.arZoom ? "selected" : ""}>Seitenbreite</option></select></label>`;
-      return `<button type="button" class="ar-wz ar-wz-${w[0].replace(/[^a-z]/g, "")}" data-ar="${w[0]}" title="${esc(w[2])}" aria-label="${esc(w[2])}">${esc(w[1])}</button>`;
-    }).join("");
+      return `<button type="button" class="ar-wz ar-wz-${w[0].replace(/[^a-z]/g, "")}" data-ar="${w[0]}" title="${esc(w[2])}" aria-label="${esc(w[2])}" ${w[3] || ["kapit", "erstzeile", "pinsel"].includes(w[0]) ? 'aria-pressed="false"' : ""}>${esc(w[1])}</button>`;
+    }
   }
 
   function ansichtDokument(p, d) {
@@ -613,13 +650,7 @@ window.ArbeitenModul = function (c) {
               <span class="leise klein" id="ar-woerter"></span><span class="leise klein" id="ar-zustand">gespeichert</span>
               <button type="button" class="knopf mini" data-a="ar-export">${ICON.bericht} Ausgeben</button></span></div>
           <div class="ar-werkzeuge" role="toolbar" aria-label="Format">
-            <div class="ar-gruppe" data-band-inhalt="start" ${band === "start" ? "" : "hidden"}>
-              <select class="feld ar-absatz" data-ar="absatz" aria-label="Absatzformat">
-                <option value="p">Text</option><option value="h1">Titel</option><option value="h2">Überschrift 1</option><option value="h3">Überschrift 2</option><option value="blockquote">Zitatblock</option></select>
-              <select class="feld ar-schrift" data-ar="schrift" aria-label="Schriftart">${SCHRIFTEN.map(([v, t]) => `<option value="${esc(v)}" style="font-family:${esc(v) || "var(--serif)"}">${esc(t)}</option>`).join("")}</select>
-              <select class="feld ar-klein ar-groesse" data-ar="groesse" aria-label="Schriftgröße in Punkt"><option value="">Größe</option>${GROESSEN.map((g) => `<option value="${g}">${String(g).replace(".", ",")}</option>`).join("")}</select>
-              <button type="button" class="ar-wz" data-ar="kleiner" title="Schrift verkleinern" aria-label="Schrift verkleinern">A−</button><button type="button" class="ar-wz" data-ar="groesser" title="Schrift vergrößern" aria-label="Schrift vergrößern">A+</button>
-              <span class="ar-trenn"></span>${bandHtml("start")}</div>
+            <div class="ar-gruppe" data-band-inhalt="start" ${band === "start" ? "" : "hidden"}>${bandHtml("start")}</div>
             <div class="ar-gruppe" data-band-inhalt="einfuegen" ${band === "einfuegen" ? "" : "hidden"}>${bandHtml("einfuegen")}</div>
             <div class="ar-gruppe" data-band-inhalt="ansicht" ${band === "ansicht" ? "" : "hidden"}>${bandHtml("ansicht")}</div>
             <div class="ar-gruppe" data-band-inhalt="tabelle" hidden>${bandHtml("tabelle")}</div>
@@ -925,6 +956,7 @@ window.ArbeitenModul = function (c) {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "h") { ev.preventDefault(); suchDialog(p, d, ed); return; }
       if (S.bildWahl && ed.contains(S.bildWahl) && (ev.key === "Delete" || ev.key === "Backspace")) { ev.preventDefault(); bildLayout(p, d, ed, "b-weg"); return; }
       if (S.bildWahl && ev.key === "Escape") { bildWaehlen(null); return; }
+      if (S.pinsel && ev.key === "Escape") { pinselAus(ed); return; }
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); befehl(p, d, "umbruch"); return; }
       if ((ev.ctrlKey || ev.metaKey) && ["+", "=", "-", "0"].includes(ev.key)) { ev.preventDefault(); zoomSchritt(ev.key === "-" ? -1 : ev.key === "0" ? 0 : 1); return; }
       if (ev.key === "Tab" && ev.target.closest && zelleVon(ed)) { ev.preventDefault(); zelleWeiter(p, d, ed, ev.shiftKey ? -1 : 1); return; }
@@ -939,6 +971,7 @@ window.ArbeitenModul = function (c) {
         const art = block?.closest("h1,h2,h3,blockquote,p,li")?.tagName.toLowerCase();
         const wahl = $(".ar-absatz");
         if (wahl && art && wahl.value !== art && ["p", "h1", "h2", "h3", "blockquote"].includes(art)) wahl.value = art;
+        zustandZeigen(ed);
         if (block) {                                        // Schriftart und -größe an der Cursorstelle anzeigen
           const cs = getComputedStyle(block);
           const pt = Math.round((parseFloat(cs.fontSize) * 0.75) * 2) / 2;
@@ -954,10 +987,19 @@ window.ArbeitenModul = function (c) {
     aufraeumen.observe($("#haupt"), { childList: true });
 
     leiste.addEventListener("mousedown", (ev) => { if (ev.target.closest("button[data-ar]")) ev.preventDefault(); });   // Auswahl im Text behalten
+    const randZeigen = () => leiste.querySelectorAll(".ar-gruppe").forEach((g) => { g.classList.toggle("ar-mehr-rechts", g.scrollLeft + g.clientWidth < g.scrollWidth - 4); g.classList.toggle("ar-mehr-links", g.scrollLeft > 4); });
+    leiste.querySelectorAll(".ar-gruppe").forEach((g) => g.addEventListener("scroll", randZeigen, { passive: true }));
+    new ResizeObserver(randZeigen).observe(leiste); setTimeout(randZeigen, 0);
+    $(".ar-band-reiter").addEventListener("click", () => setTimeout(randZeigen, 0));
+    leiste.addEventListener("wheel", (ev) => { const g = ev.target.closest(".ar-gruppe"); if (!g || g.scrollWidth <= g.clientWidth || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return; ev.preventDefault(); g.scrollLeft += ev.deltaY; }, { passive: false });
+    leiste.addEventListener("dblclick", (ev) => { if (ev.target.closest('[data-ar="pinsel"]')) { pinselAus(ed); formatAufnehmen(ed, true); } });
+    ed.addEventListener("mouseup", () => { if (S.pinsel) setTimeout(() => formatAnwenden(p, d, ed), 0); });
     leiste.addEventListener("click", (ev) => {
       const b = ev.target.closest("button[data-ar]");
       if (!b) return;
+      if (b.dataset.ar === "vl") { vorlageSetzen(ed, +b.dataset.vl); geaendert(p, d, ed); zustandZeigen(ed); return; }
       befehl(p, d, b.dataset.ar);
+      zustandZeigen(ed);
     });
     $(".ar-band-reiter").addEventListener("mousedown", (ev) => { if (ev.target.closest("[data-band]")) ev.preventDefault(); });
     $(".ar-band-reiter").addEventListener("click", (ev) => {
@@ -971,11 +1013,18 @@ window.ArbeitenModul = function (c) {
       const el = ev.target, art = el.dataset.ar;
       if (!art) return;
       if (art === "bildbreite") { bildLayout(p, d, ed, "breite", el.value); el.value = ""; return; }
+      if (art === "fall") { if (el.value && fallAendern(ed, el.value)) geaendert(p, d, ed); el.value = ""; return; }
+      if (art === "sperr") { inlineStil(ed, "letterSpacing", el.value); geaendert(p, d, ed); zustandZeigen(ed); return; }
+      if (art === "absatzabstand") { const [v, n] = el.value ? el.value.split("/").map(Number) : [null, null];
+        for (const b of bloeckeInAuswahl(ed)) { b.style.marginTop = v === null ? "" : v + "pt"; b.style.marginBottom = n === null ? "" : n + "pt"; }
+        geaendert(p, d, ed); zustandZeigen(ed); return; }
+      if (art === "rahmen") { for (const b of bloeckeInAuswahl(ed)) { b.classList.remove(...RAHMEN.map(([k]) => k).filter(Boolean)); if (el.value) b.classList.add(el.value); if (!b.className) b.removeAttribute("class"); }
+        geaendert(p, d, ed); zustandZeigen(ed); return; }
       if (art === "tabstil" || art === "tabausr" || art === "zellfarbe") { tabelleAendern(p, d, ed, art, el.value); if (art !== "zellfarbe") el.value = ""; return; }
       if (art === "absatz") { auswahlZurueck(ed); document.execCommand("formatBlock", false, `<${el.value}>`); }
       else if (art === "schrift") stilSetzen(ed, "fontFamily", el.value);
       else if (art === "groesse" && el.value) stilSetzen(ed, "fontSize", el.value + "pt");
-      else if (art === "abstand" && el.value) { for (const b of bloeckeInAuswahl(ed)) b.style.lineHeight = el.value; el.value = ""; }
+      else if (art === "abstand") { for (const b of bloeckeInAuswahl(ed)) b.style.lineHeight = el.value; }
       else if (art === "farbe") { auswahlZurueck(ed); document.execCommand("styleWithCSS", false, true); document.execCommand("foreColor", false, el.value); }
       else if (art === "marker") { auswahlZurueck(ed); document.execCommand("styleWithCSS", false, true); document.execCommand("hiliteColor", false, el.value); }
       else if (art === "zoom") { Z.einst.arZoom = parseInt(el.value, 10) || 0; c.einstSpeichern(); zoomSetzen(); seitenBald(ed); return; }
@@ -1003,6 +1052,133 @@ window.ArbeitenModul = function (c) {
   }
 
   /* Blöcke (Absätze, Überschriften, Listenpunkte), die die Auswahl berührt; ohne Auswahl der Block am Cursor. */
+  /* Aktive Werkzeuge markieren (aria-pressed bzw. .ar-aktiv an Auswahlfeldern), wie in Word. */
+  const ZUSTAND = ["bold", "italic", "underline", "strikeThrough", "superscript", "subscript", "insertUnorderedList", "insertOrderedList", "justifyLeft", "justifyCenter", "justifyRight", "justifyFull"];
+  function zustandZeigen(ed) {
+    const leiste = $(".ar-werkzeuge"); if (!leiste) return;
+    const r = S.bereich; if (!r || !ed.contains(r.startContainer)) return;
+    const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    const block = el.closest("p,h1,h2,h3,li,blockquote,td,th") || el;
+    const cs = getComputedStyle(el), bs = getComputedStyle(block);
+    const an = (k, ja) => leiste.querySelectorAll(`[data-ar="${k}"]`).forEach((b) => { if (b.getAttribute("aria-pressed") !== String(!!ja)) b.setAttribute("aria-pressed", String(!!ja)); });
+    for (const w of alleWerkzeuge()) if (w[3] && ZUSTAND.includes(w[3])) { let st = false; try { st = document.queryCommandState(w[3]); } catch (_) { /* egal */ } an(w[0], st); }
+    an("kapit", cs.fontVariantCaps === "small-caps" || cs.fontVariant === "small-caps");
+    an("erstzeile", parseFloat(bs.textIndent) > 1);
+    an("pinsel", !!S.pinsel);
+    // Felder: aktuellen Wert zeigen und markieren, wenn vom Standard abweichend
+    const feld = (k, wert, aktiv) => { const f = leiste.querySelector(`[data-ar="${k}"]`); if (!f) return; if (wert !== undefined && [...f.options].some((o) => o.value === wert)) f.value = wert; else if (wert !== undefined) f.value = ""; f.classList.toggle("ar-aktiv", !!aktiv); };
+    const fs = parseFloat(bs.fontSize), lh = parseFloat(bs.lineHeight) / fs;
+    const lhw = isFinite(lh) ? ["1.0", "1.15", "1.5", "2.0"].find((x) => Math.abs(parseFloat(x) - lh) < 0.04) : undefined;
+    feld("abstand", block.style.lineHeight ? lhw || "" : "", !!block.style.lineHeight);
+    const ls = el.closest("[style*='letter-spacing']")?.style.letterSpacing || "";
+    feld("sperr", ls, !!ls);
+    const mt = block.style.marginTop, mb = block.style.marginBottom;
+    const pt = (v) => (/pt$/.test(v) ? parseFloat(v) : Math.round(parseFloat(v || 0) * 0.75));
+    const abw = mt || mb ? `${pt(mt || "0")}/${pt(mb || "0")}` : "";
+    feld("absatzabstand", abw, !!(mt || mb));
+    const rk = RAHMEN.find(([k]) => k && block.classList.contains(k))?.[0] || "";
+    feld("rahmen", rk, !!rk);
+    const sw = leiste.querySelector('[data-ar="schrift"]'); if (sw) sw.classList.toggle("ar-aktiv", !!el.closest("[style*='font-family']"));
+    const gr = leiste.querySelector('[data-ar="groesse"]'); if (gr) gr.classList.toggle("ar-aktiv", !!el.closest("[style*='font-size']"));
+    // Farben
+    const farbe = el.closest("[style*='color']:not([style*='background'])") || el.closest("font[color]");
+    const fj = $("#ar-farbe-jetzt"); if (fj) { fj.style.borderBottomColor = farbe ? cs.color : "#c0392b"; fj.closest("label")?.classList.toggle("ar-aktiv", !!farbe && !/rgb\(27, 27, 29\)/.test(cs.color)); }
+    let hg = null; for (let x = el; x && x !== block.parentElement; x = x.parentElement) { const b = x.style?.backgroundColor; if (b) { hg = b; break; } }
+    const mj = $("#ar-marker-jetzt"); if (mj) { mj.style.background = hg || ""; mj.closest("label")?.classList.toggle("ar-aktiv", !!hg); }
+    // Formatvorlage
+    const tag = block.tagName.toLowerCase(), kl = VL_KLASSEN.find((k) => block.classList.contains(k)) || "";
+    const vi = FVORLAGEN.findIndex(([t, k]) => t === tag && k === kl);
+    leiste.querySelectorAll(".ar-vl").forEach((b) => b.setAttribute("aria-selected", String(+b.dataset.vl === vi)));
+  }
+
+  /* Format übertragen (Pinsel): Format der Cursorstelle merken, beim nächsten Markieren anwenden. */
+  function formatAufnehmen(ed, dauer) {
+    auswahlZurueck(ed);
+    const r = S.bereich; if (!r || !ed.contains(r.startContainer)) { meldung("Setze den Cursor zuerst in Text mit dem gewünschten Format.", "fehler"); return; }
+    const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    const cs = getComputedStyle(el), q = (c) => { try { return document.queryCommandState(c); } catch (_) { return false; } };
+    let hg = ""; for (let x = el; x && x !== ed; x = x.parentElement) { if (x.style?.backgroundColor) { hg = x.style.backgroundColor; break; } }
+    S.pinsel = { dauer, bold: q("bold"), italic: q("italic"), underline: q("underline"), strikeThrough: q("strikeThrough"),
+      superscript: q("superscript"), subscript: q("subscript"),
+      fontFamily: el.closest("[style*='font-family']")?.style.fontFamily || "", fontSize: el.closest("[style*='font-size']")?.style.fontSize || "",
+      color: el.closest("[style*='color']:not([style*='background'])") ? cs.color : "", hg, caps: cs.fontVariantCaps === "small-caps", sperr: el.closest("[style*='letter-spacing']")?.style.letterSpacing || "" };
+    ed.classList.add("ar-pinsel-an");
+    zustandZeigen(ed);
+    meldung(dauer ? "Format aufgenommen – markiere Text, so oft du willst. Esc beendet." : "Format aufgenommen – jetzt den Zieltext markieren.");
+  }
+  function formatAnwenden(p, d, ed) {
+    const f = S.pinsel; if (!f) return;
+    const sel = document.getSelection(); if (!sel.rangeCount || sel.isCollapsed || !ed.contains(sel.anchorNode)) return;
+    S.bereich = sel.getRangeAt(0).cloneRange();
+    const blockStil = bloeckeInAuswahl(ed).map((b) => [b, b.getAttribute("style"), b.getAttribute("class")]);
+    document.execCommand("removeFormat");
+    for (const [b, st, kl] of blockStil) { if (!b.isConnected) continue; if (st) b.setAttribute("style", st); if (kl) b.setAttribute("class", kl); }
+    document.execCommand("styleWithCSS", false, true);
+    for (const k of ["bold", "italic", "underline", "strikeThrough", "superscript", "subscript"]) if (f[k]) document.execCommand(k);
+    if (f.color) document.execCommand("foreColor", false, f.color);
+    if (f.hg) document.execCommand("hiliteColor", false, f.hg);
+    S.bereich = sel.getRangeAt(0).cloneRange();
+    if (f.fontFamily) stilSetzen(ed, "fontFamily", f.fontFamily);
+    S.bereich = document.getSelection().rangeCount ? document.getSelection().getRangeAt(0).cloneRange() : S.bereich;
+    if (f.fontSize) stilSetzen(ed, "fontSize", f.fontSize);
+    if (f.caps) inlineStil(ed, "fontVariant", "small-caps");
+    if (f.sperr) inlineStil(ed, "letterSpacing", f.sperr);
+    for (const b of bloeckeInAuswahl(ed)) b.querySelectorAll("span[style]").forEach((x) => {     // Reste von removeFormat aufräumen
+      [...x.style].filter((k) => /^font-variant-/.test(k) && x.style.getPropertyValue(k) === "normal").forEach((k) => x.style.removeProperty(k));
+      if (!x.getAttribute("style").trim()) x.replaceWith(...x.childNodes);
+    });
+    if (!f.dauer) pinselAus(ed);
+    geaendert(p, d, ed);
+  }
+  function pinselAus(ed) { S.pinsel = null; ed.classList.remove("ar-pinsel-an"); zustandZeigen(ed); }
+
+  /* Beliebige Zeicheneigenschaft auf die Markierung (je Block ein <span>), ohne Markierung auf den ganzen Absatz. */
+  function inlineStil(ed, prop, wert) {
+    auswahlZurueck(ed);
+    const r = S.bereich;
+    if (!r || r.collapsed) { for (const b of bloeckeInAuswahl(ed)) { b.style[prop] = wert; b.querySelectorAll("span").forEach((x) => { x.style[prop] = ""; }); } return; }
+    const bloecke = bloeckeInAuswahl(ed);
+    const neu = document.createRange(); let erst = null, letzt = null;
+    for (const b of bloecke) {
+      const t = document.createRange(); t.selectNodeContents(b);
+      if (b.contains(r.startContainer)) t.setStart(r.startContainer, r.startOffset);
+      if (b.contains(r.endContainer)) t.setEnd(r.endContainer, r.endOffset);
+      if (t.collapsed) continue;
+      const span = document.createElement("span"); span.style[prop] = wert;
+      span.append(t.extractContents());
+      span.querySelectorAll("span").forEach((x) => { x.style[prop] = ""; if (!x.getAttribute("style")) x.replaceWith(...x.childNodes); });
+      t.insertNode(span);
+      erst = erst || span; letzt = span;
+    }
+    if (erst) { neu.setStartBefore(erst); neu.setEndAfter(letzt); const s2 = document.getSelection(); s2.removeAllRanges(); s2.addRange(neu); S.bereich = neu.cloneRange(); }
+  }
+  /* Groß-/Kleinschreibung: ändert die Buchstaben selbst (wie Word), nur in der Markierung. */
+  function fallAendern(ed, art) {
+    auswahlZurueck(ed);
+    const r = S.bereich; if (!r || r.collapsed) { meldung("Markiere zuerst den Text.", "fehler"); return false; }
+    const knoten = []; const w = document.createTreeWalker(r.commonAncestorContainer.nodeType === 3 ? r.commonAncestorContainer.parentElement : r.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !n.parentElement.closest(".ar-formel,.ar-zit,[contenteditable=false]")) knoten.push(n);
+    let anfang = true;
+    for (const n of knoten) {
+      const von = n === r.startContainer ? r.startOffset : 0, bis = n === r.endContainer ? r.endOffset : n.data.length;
+      const t = n.data.slice(von, bis);
+      let neu;
+      if (art === "gross") neu = t.toLocaleUpperCase("de-DE");
+      else if (art === "klein") neu = t.toLocaleLowerCase("de-DE");
+      else if (art === "umkehren") neu = [...t].map((c) => (c === c.toLocaleUpperCase("de-DE") ? c.toLocaleLowerCase("de-DE") : c.toLocaleUpperCase("de-DE"))).join("");
+      else if (art === "wort") neu = t.toLocaleLowerCase("de-DE").replace(/(^|[\s\-–(„"])(\p{L})/gu, (_, a, b) => a + b.toLocaleUpperCase("de-DE"));
+      else neu = [...t.toLocaleLowerCase("de-DE")].map((c) => { if (anfang && /\p{L}/u.test(c)) { anfang = false; return c.toLocaleUpperCase("de-DE"); } if (/[.!?]/.test(c)) anfang = true; return c; }).join("");
+      n.data = n.data.slice(0, von) + neu + n.data.slice(bis);
+    }
+    return true;
+  }
+  function vorlageSetzen(ed, i) {
+    const [tag, kl] = FVORLAGEN[i];
+    auswahlZurueck(ed);
+    document.execCommand("formatBlock", false, `<${tag}>`);
+    for (const b of bloeckeInAuswahl(ed)) { b.classList.remove(...VL_KLASSEN); if (kl) b.classList.add(kl); if (!b.className) b.removeAttribute("class"); }
+  }
+
   function bloeckeInAuswahl(ed) {
     const jetzt = document.getSelection();
     if (jetzt?.rangeCount && ed.contains(jetzt.anchorNode)) S.bereich = jetzt.getRangeAt(0).cloneRange();
@@ -1158,6 +1334,9 @@ window.ArbeitenModul = function (c) {
       geaendert(p, d, ed);
       return;
     }
+    if (art === "pinsel") { if (S.pinsel) pinselAus(ed); else formatAufnehmen(ed, false); return; }
+    if (art === "kapit") { const aktiv = $('[data-ar="kapit"]')?.getAttribute("aria-pressed") === "true"; inlineStil(ed, "fontVariant", aktiv ? "normal" : "small-caps"); geaendert(p, d, ed); zustandZeigen(ed); return; }
+    if (art === "erstzeile") { const bl = bloeckeInAuswahl(ed); const an = !bl.some((b) => parseFloat(b.style.textIndent) > 0); bl.forEach((b) => { b.style.textIndent = an ? "1.25cm" : ""; }); geaendert(p, d, ed); zustandZeigen(ed); return; }
     if (art === "kleiner" || art === "groesser") { schrittGroesse(ed, art === "groesser" ? 1 : -1); geaendert(p, d, ed); return; }
     if (art === "marker-weg") { auswahlZurueck(ed); document.execCommand("styleWithCSS", false, true); document.execCommand("hiliteColor", false, "transparent"); geaendert(p, d, ed); return; }
     if (art === "einzug+" || art === "einzug-") {
@@ -1643,7 +1822,7 @@ window.ArbeitenModul = function (c) {
   /* Export mit denselben Regeln wie im Editor: alle CSS-Regeln für .ar-seite und die eingebetteten Blöcke werden aus den
      Stylesheets der App übernommen (.ar-seite → body, CSS-Variablen durch ihre Werte ersetzt). Seite A4, Ränder 2,5/2/2/2,5 cm
      wie die A4-Ansicht des Editors, Grundschrift 16 px = 12 pt. */
-  const EXPORT_AUSLASSEN = /:hover|:focus|\.a4|ar-ablage-linie|ar-zieht|ar-spaltenrand|ar-gewaehlt|ar-bildecke|caret/;
+  const EXPORT_AUSLASSEN = /:hover|:focus|\.a4|ar-ablage-linie|ar-zieht|ar-spaltenrand|ar-gewaehlt|ar-bildecke|ar-pinsel|ar-vl-v-|caret/;
   function dokCss() {
     const wurzel = getComputedStyle(document.documentElement);
     const wert = (n) => { const v = wurzel.getPropertyValue(n).trim(); const m = /^light-dark\((.*?),(.*)\)$/.exec(v); return m ? m[1].trim() : v; };
@@ -1659,7 +1838,7 @@ window.ArbeitenModul = function (c) {
         const sel = r.selectorText;
         if (!temml && !/\.ar-|\.dd-|^math/.test(sel)) continue;
         if (EXPORT_AUSLASSEN.test(sel)) continue;
-        if (/\.ar-(seite|formel|formel-block|formel-inhalt|formel-nr|molekuel|bild|zit|litverz|ivz|ivz-liste|tabelle|tab|tab-nr|tab-griff|diagramm|umbruch|abb-nr)\b|^math/.test(sel) || temml)
+        if (/\.ar-(seite|formel|formel-block|formel-inhalt|formel-nr|molekuel|bild|zit|litverz|ivz|ivz-liste|tabelle|tab|tab-nr|tab-griff|diagramm|umbruch|abb-nr|ab-[a-z]+|vl-[a-z]+)\b|^math/.test(sel) || temml)
           regeln.push(ersetzen(r.cssText.replace(/\.ar-seite(?![\w-])/g, "body")));
       }
     }
@@ -1949,5 +2128,5 @@ window.ArbeitenModul = function (c) {
 
   const istArbeiten = (a) => ["arbeiten", "arbeit", "dokument"].includes(a?.art);
   return { laden, ansicht, nach, klick, absenden, eingabe, wahl, umbenennen, tasten, verlassen, istArbeiten, kiNeu,
-    liste: () => S.liste, intern: { S, bildLayout, bildWaehlen, normalisieren, textAbsaetze, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
+    liste: () => S.liste, intern: { S, zustandZeigen, inlineStil, fallAendern, vorlageSetzen, bildLayout, bildWaehlen, normalisieren, textAbsaetze, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
 };
