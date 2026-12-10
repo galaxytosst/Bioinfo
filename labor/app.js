@@ -133,9 +133,56 @@
       <button class="knopf haupt" data-a="dialog-ok">${esc(knopf)}</button></div>`);
   }
 
+  // ================================================================ Sitzungsspeicher (IndexedDB)
+  /* Solange die App nicht auf die Festplatte schreiben darf (im Browser oder bevor der Dateizugriff erlaubt ist),
+   * landet alles zusätzlich in IndexedDB. So geht nichts verloren, wenn die Seite neu lädt (z. B. bei einem Update).
+   * Sobald der Dateizugriff da ist, wandert der Inhalt auf die Festplatte (speicherEinrichten). */
+  const Sitzung = {
+    db: null,
+    async oeffnen() {
+      if (this.db !== null) return this.db;
+      this.db = await new Promise((ok) => {
+        try {
+          const r = indexedDB.open("biolabor-ablage", 1);
+          r.onupgradeneeded = () => r.result.createObjectStore("dateien");
+          r.onsuccess = () => ok(r.result);
+          r.onerror = () => ok(false);
+          r.onblocked = () => ok(false);
+        } catch (_) { ok(false); }
+      });
+      return this.db;
+    },
+    async tun(modus, f) {
+      const db = await this.oeffnen();
+      if (!db) return null;
+      return new Promise((ok) => {
+        try {
+          const tx = db.transaction("dateien", modus), st = tx.objectStore("dateien");
+          const r = f(st);
+          tx.oncomplete = () => ok(r?.result ?? true);
+          tx.onerror = tx.onabort = () => ok(null);
+        } catch (_) { ok(null); }
+      });
+    },
+    setzen(rel, text, zeit) { return this.tun("readwrite", (st) => st.put({ text, zeit }, rel)); },
+    weg(rel) { return this.tun("readwrite", (st) => st.delete(rel)); },
+    async alle() {
+      const db = await this.oeffnen();
+      if (!db) return [];
+      return new Promise((ok) => {
+        try {
+          const aus = [], r = db.transaction("dateien").objectStore("dateien").openCursor();
+          r.onsuccess = () => { const c = r.result; if (!c) return ok(aus); aus.push([c.key, c.value]); c.continue(); };
+          r.onerror = () => ok(aus);
+        } catch (_) { ok([]); }
+      });
+    },
+    leeren() { return this.tun("readwrite", (st) => st.clear()); },
+  };
+
   // ================================================================ Ablage (Dateien)
   const Ablage = {
-    modus: "sitzung", basis: "", fs: null, mem: new Map(), sperren: new Map(),
+    modus: "sitzung", basis: "", fs: null, mem: new Map(), memZeit: new Map(), sperren: new Map(),
     abs(rel) { return this.basis + "/" + rel; },
     nativ(abs) { return Z.plattform === "win32" ? abs.replace(/\//g, "\\") : abs; },
     async lesen(rel) {
@@ -150,17 +197,45 @@
       const vorher = this.sperren.get(rel) || Promise.resolve();
       const jetztP = vorher.catch(() => {}).then(async () => {
         if (this.modus === "desktop") {
-          const ordner = this.abs(rel).split("/").slice(0, -1).join("/");
-          await this.fs.mkdir(ordner, { recursive: true });
-          await this.fs.writeFile(this.abs(rel), text, kodierung);
+          await this.sicherSchreiben(this.abs(rel), text, kodierung);
         } else if (kodierung === "utf8") {
+          const zeit = Date.now();
           this.mem.set(rel, text);
+          this.memZeit.set(rel, zeit);
+          await Sitzung.setzen(rel, text, zeit);
         }
       });
       this.sperren.set(rel, jetztP);
       try { await jetztP; } finally { if (this.sperren.get(rel) === jetztP) this.sperren.delete(rel); }
     },
     async schreibenJSON(rel, obj) { return this.schreiben(rel, JSON.stringify(obj)); },
+    /* Erst in eine Nebendatei schreiben, dann umbenennen: Bricht das Schreiben ab (Absturz, Update, Strom),
+     * bleibt die alte Datei heil statt halb geschrieben. */
+    async sicherSchreiben(abs, text, kodierung = "utf8") {
+      const ordner = abs.split("/").slice(0, -1).join("/");
+      await this.fs.mkdir(ordner, { recursive: true });
+      const neben = abs + ".schreibt-" + Math.random().toString(36).slice(2, 7);
+      try {
+        await this.fs.writeFile(neben, text, kodierung);
+        await this.fs.rename(neben, abs);
+      } catch (f) {
+        await this.fs.rm(neben, { force: true }).catch(() => {});
+        await this.fs.writeFile(abs, text, kodierung);          // z. B. Virenscanner hält die Datei fest: dann direkt
+      }
+    },
+    /* Absolute Pfade (frei gewählter Speicherort, nur in der installierten App). Gleiche Warteschlange wie oben. */
+    async absSchreiben(abs, text) {
+      const k = "abs:" + abs;
+      const vorher = this.sperren.get(k) || Promise.resolve();
+      const jetztP = vorher.catch(() => {}).then(() => this.sicherSchreiben(abs, text));
+      this.sperren.set(k, jetztP);
+      try { await jetztP; } finally { if (this.sperren.get(k) === jetztP) this.sperren.delete(k); }
+    },
+    absLesen(abs) { return this.fs.readFile(abs, "utf8"); },
+    async absListe(abs) {
+      try { return (await this.fs.readdir(abs)).map((e) => ({ name: e.name, ordner: e.isDirectory })); } catch (_) { return []; }
+    },
+    absExistiert(abs) { return this.fs.exists(abs).catch(() => false); },
     async liste(rel) {
       if (this.modus === "desktop") {
         try {
@@ -181,7 +256,16 @@
         await this.fs.rm(this.abs(rel), { recursive: true, force: true }).catch(() => {});
         return;
       }
-      for (const k of [...this.mem.keys()]) if (k === rel || k.startsWith(rel + "/")) this.mem.delete(k);
+      for (const k of [...this.mem.keys()]) if (k === rel || k.startsWith(rel + "/")) { this.mem.delete(k); this.memZeit.delete(k); Sitzung.weg(k); }
+    },
+    /* Beim Start: was in einer früheren Sitzung ohne Dateizugriff entstand, wieder in den Speicher holen. */
+    async sitzungLaden() {
+      for (const [rel, w] of await Sitzung.alle()) {
+        if (!w || typeof w.text !== "string" || this.mem.has(rel)) continue;
+        this.mem.set(rel, w.text);
+        this.memZeit.set(rel, w.zeit || 0);
+      }
+      return this.mem.size;
     },
     async papierkorb(rel) {
       if (this.modus === "desktop" && Z.desktop?.shell) {
@@ -207,12 +291,32 @@
       }
       const basis = Z.einst.speicherort || dokumente + "/BioLabor";
       await d.fs.mkdir(basis + "/projekte", { recursive: true });
-      const alteMem = Ablage.mem;
+      const alteMem = Ablage.mem, alteZeit = Ablage.memZeit;
       Ablage.fs = d.fs;
       Ablage.basis = basis;
       Ablage.modus = "desktop";
-      for (const [rel, text] of alteMem) await Ablage.schreiben(rel, text);     // in der Sitzung Angelegtes übernehmen
+      // In der Sitzung Angelegtes übernehmen. Ohne Dateizugriff sah die Sitzung die Dateien auf der Festplatte nicht;
+      // gibt es eine Datei dort schon (z. B. Merkliste), wird sie nicht überschrieben. Die Sitzungsfassung landet daneben.
+      let uebernommen = 0;
+      for (const [rel, text] of alteMem) {
+        const abs = Ablage.abs(rel);
+        try {
+          if (rel === "app.json") { await Sitzung.weg(rel); continue; }
+          if (await d.fs.exists(abs)) {
+            const st = await d.fs.stat(abs);
+            if (st.mtimeMs < (alteZeit.get(rel) || 0) && (await d.fs.readFile(abs, "utf8")) !== text)
+              await Ablage.schreiben(rel.replace(/(\.[a-z]+)?$/i, (e) => `.aus-sitzung-${new Date(alteZeit.get(rel)).toISOString().slice(0, 10)}${e}`), text);
+            await Sitzung.weg(rel);
+            continue;
+          }
+          await Ablage.schreiben(rel, text);
+          uebernommen++;
+        } catch (f) { console.warn("Übernahme", rel, f); continue; }
+        await Sitzung.weg(rel);
+      }
       Ablage.mem = new Map();
+      Ablage.memZeit = new Map();
+      if (uebernommen) setTimeout(() => meldung(`${uebernommen} Datei${uebernommen === 1 ? "" : "en"} aus der Sitzung ohne Dateizugriff auf die Festplatte übernommen.`), 600);
       const gespeichert = await Ablage.lesenJSON("app.json", {});
       Z.einst = { ...Z.einst, ...gespeichert };
       Z.einst.breiten ||= {}; Z.einst.module ||= {}; Z.einst.zu ||= [];
@@ -720,17 +824,25 @@ So antwortest du:
   const KI = {
     sample: null, bekannt: false, schlange: [], laeuft: false, pauseBis: 0,
     kann() { return !!this.sample; },
-    async frage(eingabe, { onText, signal, tools } = {}) {
-      const opts = { modelTier: Z.einst.kiStufe || "default", cache: false };
+    /* Kann diese Ansicht der KI Bilder schicken? (Handschrift bewerten) */
+    async kannBilder() {
+      if (!this.sample?.limits) return false;
+      try { return !!(await this.sample.limits())?.images; } catch (_) { return false; }
+    },
+    async frage(eingabe, { onText, signal, tools, images, modelTier } = {}) {
+      const opts = { modelTier: modelTier || Z.einst.kiStufe || "default", cache: false };
       if (onText) opts.onText = onText;
       if (signal) opts.signal = signal;
       if (tools) opts.tools = tools;
+      if (images?.length) opts.images = images;
       try {
         const r = await this.sample(eingabe, opts);
         if (!Z.einst.kiFreigegeben) { Z.einst.kiFreigegeben = true; einstSpeichern(); }
         return r.text + (r.truncated ? "\n\n*(Antwort wurde gekürzt.)*" : "");
       } catch (f) {
-        if (signal?.aborted || f?.name === "AbortError" || f?.code === "aborted") throw new Error("abgebrochen");
+        if (signal?.aborted || f?.name === "AbortError" || f?.code === "aborted" || f?.code === "cancelled") throw new Error("abgebrochen");
+        if (f?.code === "images_unavailable") throw new Error("Diese Ansicht kann der KI keine Bilder schicken.");
+        if (f?.code === "image_rejected") throw new Error("Das Bild der Handschrift wurde nicht angenommen (zu groß oder nicht lesbar).");
         if (f?.code === "not_granted") { this.sample = null; renderHaupt(); throw new Error("Die KI ist für diese App nicht freigegeben."); }
         if (f?.code === "rate_limited") { this.pauseBis = Date.now() + 60000; throw new Error("Gerade zu viele KI-Anfragen. Bitte in einer Minute noch einmal."); }
         throw new Error(f?.message || String(f));
@@ -1088,7 +1200,7 @@ So antwortest du:
     if (d?.fs) {
       if (Z.rechte === "denied") return `<div class="hinweis-band"><p><b>Dateizugriff ist ausgeschaltet.</b> Ohne ihn speichert BioLabor nichts und kann keine Daten von NCBI oder der PDB laden.</p>
         <button class="knopf haupt" data-a="rechte-verwalten">Berechtigungen öffnen</button></div>`;
-      return `<div class="hinweis-band"><p><b>Einmal Zugriff erlauben:</b> BioLabor legt deine Analysen in Dokumente/BioLabor ab und lädt Sequenzen und Strukturen mit curl aus dem Internet (NCBI, PDB, UniProt).</p>
+      return `<div class="hinweis-band"><p><b>Zugriff erlauben${Z.einst.fensterGesetzt || Ablage.mem.size ? " (nach einem Update nötig)" : ""}:</b> Erst dann siehst du deine gespeicherten Analysen und Projekte aus Dokumente/BioLabor. Bis dahin bleibt Neues nur in dieser Sitzung. BioLabor lädt damit auch Sequenzen und Strukturen mit curl (NCBI, PDB, UniProt).</p>
         <button class="knopf haupt" data-a="rechte">Zugriff erlauben</button></div>`;
     }
     if (Z.installZustand === "available") return `<div class="hinweis-band"><p><b>Als App installieren:</b> Dann bleiben deine Analysen gespeichert, und BioLabor lädt Daten von NCBI und 3D-Strukturen aus der PDB. Hier im Browser läuft alles nur für diese Sitzung.</p>
@@ -1177,7 +1289,9 @@ So antwortest du:
       </section>
       <section><h2>Speicherort</h2>
         ${Ablage.modus === "desktop" ? `<p>Analysen liegen in <span class="mono">${esc(Ablage.nativ(Ablage.basis))}</span>. Jede Analyse ist ein Ordner mit <span class="mono">daten/</span>, den Analysen (<span class="mono">threads/</span>) und den Ergebnisdateien (<span class="mono">ergebnisse/</span>, z. B. CSV für Excel).</p>
-          <button class="knopf" data-a="ordner-oeffnen">${ICON.ordner} Ordner öffnen</button>`
+          <button class="knopf" data-a="ordner-oeffnen">${ICON.ordner} Ordner öffnen</button>
+          <p style="margin-top:14px">Schreibprojekte sind einzelne Dateien (<span class="mono">.biolabor</span>). Neue landen in <span class="mono">${esc(Ablage.nativ((Z.einst.arOrdner || Ablage.basis + "/Schreibprojekte").replace(/\\/g, "/")))}</span>; jedes Projekt kann mit „Speichern unter …“ an einen anderen Ort.</p>
+          <button class="knopf" data-a="ar-standardordner">${ICON.ordner} Ordner für neue Projekte ändern …</button>`
           : `<p class="leise">In dieser Ansicht wird nichts gespeichert. In der installierten App liegen Analysen in Dokumente/BioLabor.</p>`}
       </section>
       <section><h2>KI-Assistent</h2>
@@ -2177,10 +2291,12 @@ So antwortest du:
   const Formeln = window.FormelModul({ esc, dialog, dialogZu, KI, meldung });
   const Molekuel = window.MolekuelModul({ esc, dialog, dialogZu, meldung, Netz });
   const DokDiagramm = window.DokDiagrammModul({ esc, dialog, dialogZu });
+  const Tinte = window.TinteModul({ esc, meldung, neueId, bestaetigen, einst: () => Z.einst, einstSpeichern });
   const Arbeiten = window.ArbeitenModul({ Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON,
-    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln, Molekuel, DokDiagramm,
+    zeige, renderHaupt, groesse, nachrichtHtml, einstSpeichern, analyseInfo, Formeln, Molekuel, DokDiagramm, Tinte, hinweisBand,
+    Dateiwahl: window.DateiwahlModul({ Z, Ablage, $, esc, dialog, dialogZu, meldung, ICON }),
     merkliste: () => Literatur.merkliste(), literaturHolen: (q, o) => Literatur.holen(q, o) });
-  window.__labor = { Z, KI, Netz, Literatur, Arbeiten };     // Zugriff für die Playwright-Tests
+  window.__labor = { Z, KI, Netz, Literatur, Arbeiten, Tinte };     // Zugriff für die Playwright-Tests
 
   // ================================================================ Hell/Dunkel und Breiten
   const systemDunkel = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches;
@@ -2304,6 +2420,8 @@ So antwortest du:
     Z.desktopBereit = new Promise((r) => { desktopFertig = r; });
     render();
     Motor.start().catch((f) => Motor.fehlschlag(f.message));
+    // Was in einer früheren Sitzung ohne Dateizugriff entstand (IndexedDB), gleich zeigen
+    if (await Ablage.sitzungLaden().catch(() => 0)) { await projekteLaden().catch(() => {}); render(); }
     for (let i = 0; i < 30 && !window.claude?.use; i++) await warte(100);   // claude.use kommt evtl. etwas später
     const nutze = (name) => (window.claude?.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null));
     nutze("sample").then((s) => { KI.sample = s; KI.bekannt = true; render(); });
@@ -2331,12 +2449,35 @@ So antwortest du:
       }
       fensterEinrichten();
       if (Motor.fehler && Netz.kann()) Motor.start().catch((f) => Motor.fehlschlag(f.message));
+      if (Ablage.modus !== "desktop" && Z.rechte === "prompt") rechteDialog();
     } else {
       Z.installZustand = await d.install?.state?.().catch(() => null);
     }
     render();
   }
 
-  window.addEventListener("beforeunload", () => { try { Motor.worker?.terminate(); } catch (_) { /* egal */ } });
+  /* Nach jedem Update der App fragt die Claude-App den Dateizugriff neu ab. Bis er erlaubt ist, speichert BioLabor
+   * nur in der Sitzung (IndexedDB). Deshalb gleich beim Start einmal deutlich fragen. */
+  async function rechteDialog() {
+    if (!$("#dialog").hidden) return;
+    const ja = await dialog(`<h2>Dateizugriff erneut erlauben</h2>
+      <p>BioLabor wurde aktualisiert. Die Claude-App fragt nach jedem Update noch einmal, ob die App auf deine Dateien zugreifen darf.</p>
+      <p class="leise">Ohne Zugriff siehst du deine gespeicherten Projekte und Analysen nicht, und Neues bleibt nur in dieser Sitzung. Deine Dateien in <span class="mono">Dokumente/BioLabor</span> sind nicht weg.</p>
+      <div class="unten"><button class="knopf" data-a="dialog-zu">Später</button><button class="knopf haupt" data-a="dialog-ok">Zugriff erlauben</button></div>`);
+    if (!ja) { render(); return; }
+    try {
+      const r = await Z.desktop.permissions.request(["full-access"]);
+      Z.rechte = r["full-access"];
+      if (await speicherEinrichten()) { await projekteLaden(); fensterEinrichten(); }
+      if (Motor.fehler) Motor.start().catch((f) => Motor.fehlschlag(f.message));
+    } catch (f) { meldung("Zugriff konnte nicht angefragt werden: " + f.message, "fehler"); }
+    render();
+  }
+
+  /* Beim Schließen, Neuladen oder Update: offene Änderungen sofort schreiben. */
+  const sofortSpeichern = () => { try { Arbeiten.sofortSpeichern(); } catch (_) { /* egal */ } };
+  window.addEventListener("pagehide", sofortSpeichern);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") sofortSpeichern(); });
+  window.addEventListener("beforeunload", () => { sofortSpeichern(); try { Motor.worker?.terminate(); } catch (_) { /* egal */ } });
   start();
 }
