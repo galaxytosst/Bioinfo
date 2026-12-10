@@ -774,23 +774,8 @@ window.TinteModul = function (c) {
   const hatTinte = (feld) => stricheIn(feld).length > 0;
   /* Handschrift eines Schreibfelds als PNG (für die KI): auf die Tinte zugeschnitten, weiß mit zartem Karo,
      so vergrößert, dass das Bild etwa 1 Megapixel hat (die Plattform verkleinert auf ~1,2 MP). */
-  async function alsBild(feld, opt = {}) { return bildVon(stricheIn(feld), feld, opt); }
-  /* Handschrift zwischen zwei Blöcken (von unterhalb von vonEl bis zur Oberkante von bisEl bzw. zum Ende), ohne Schreibfeld.
-     ohneGrenze: alle sichtbaren Striche des Dokuments. */
-  function stricheBereich(vonEl, bisEl, ohneGrenze = false) {
-    if (!T.d || !T.ed) return [];
-    lageLesen();
-    const y0 = ohneGrenze ? -Infinity : vonEl.offsetTop + vonEl.offsetHeight - 2;
-    const y1 = ohneGrenze || !bisEl ? Infinity : bisEl.offsetTop;
-    return striche().filter((s) => {
-      if (!sichtbar(s)) return false;
-      const top = topVon(s), b = info(s).box, mitte = top + (b[1] + b[3]) / 2;
-      return mitte >= y0 && mitte < y1;
-    });
-  }
-  const hatBereich = (vonEl, bisEl) => stricheBereich(vonEl, bisEl).length > 0;
-  async function alsBildBereich(vonEl, bisEl, ohneGrenze = false, opt = {}) { return bildVon(stricheBereich(vonEl, bisEl, ohneGrenze), null, opt); }
-  async function bildVon(liste, feld, { maxPixel = 1.1e6, rand = 18 } = {}) {
+  async function alsBild(feld, { maxPixel = 1.1e6, rand = 18 } = {}) {
+    const liste = stricheIn(feld);
     if (!liste.length) return null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const s of liste) {
@@ -805,7 +790,7 @@ window.TinteModul = function (c) {
     const g = cv.getContext("2d");
     g.fillStyle = "#fff";
     g.fillRect(0, 0, cv.width, cv.height);
-    if (feld && (feld.classList.contains("kariert") || feld.classList.contains("liniert"))) {          // Papier wie im Feld, nur blasser
+    if (feld.classList.contains("kariert") || feld.classList.contains("liniert")) {          // Papier wie im Feld, nur blasser
       const fx = feld.offsetLeft - 1, fy = feld.offsetTop - 1, karo = feld.classList.contains("kariert");
       const dy = karo ? 18.9 : 34, ay = karo ? 0 : 33;
       g.strokeStyle = "#eef2f7"; g.lineWidth = 1;
@@ -856,7 +841,7 @@ window.TinteModul = function (c) {
     }
   }
 
-  return { binden, lage, unten, blockIds, exportieren, tasten, modus, bandHtml, alsBild, alsBildBereich, hatBereich, hatTinte,
+  return { binden, lage, unten, blockIds, exportieren, tasten, modus, bandHtml, alsBild, hatTinte,
     istAn: () => T.an, verlassen: () => { if (T.an) modus(false); T.aktion = null; },
     intern: { T, E, pfadStift, punkte, info, umhaengen, blockBei } };
 };
