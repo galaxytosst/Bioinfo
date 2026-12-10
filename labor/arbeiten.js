@@ -95,9 +95,10 @@ window.ArbeitenModul = function (c) {
     wurzel.querySelectorAll(".ar-molekuel").forEach((f) => f.replaceWith(alsQuelle ? Molekuel.alsText(f) : " "));
     return wurzel;
   }
-  function reinText(html, { ohneVerzeichnis = true, formeln = true } = {}) {
+  function reinText(html, { ohneVerzeichnis = true, formeln = true, ohneKi = true } = {}) {
     const t = formelnErsetzen(html2dom(html), formeln);
     if (ohneVerzeichnis) t.querySelectorAll(".ar-litverz,.ar-ivz").forEach((x) => x.remove());
+    t.querySelectorAll(ohneKi ? ".ar-ki-block" : ".ar-ki-block button").forEach((x) => x.remove());   // Notizen, Aufgaben, Bewertungen der KI
     t.querySelectorAll("p,h1,h2,h3,li,blockquote,tr,div").forEach((x) => x.append("\n"));
     return t.textContent.replace(/ /g, " ").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
   }
@@ -111,9 +112,10 @@ window.ArbeitenModul = function (c) {
   function absaetze(wurzel) {
     const liste = [];
     wurzel.querySelectorAll("h1,h2,h3,p,li,blockquote,td,th,.ar-formel-block,.ar-molekuel,.ar-bild figcaption,.ar-diagramm,.ar-tabelle figcaption").forEach((el) => {
+      if (el.closest(".ar-ki-block")) return;
       if (el.classList.contains("ar-diagramm")) { const g = DokDiagramm.lesen(el); if (g) liste.push({ el, text: `Abbildung ${el.querySelector(".ar-abb-nr")?.textContent || ""}Diagramm (${g.art}) „${g.titel || ""}“, x: ${g.xAchse || "-"}, y: ${g.yAchse || "-"}, Daten: ${String(g.daten).replace(/\n/g, " | ")}`, art: "abbildung" }); return; }
       if (el.tagName === "FIGCAPTION" && el.closest(".ar-tabelle")) { liste.push({ el, text: `Tabelle ${el.textContent.trim()}`, art: "tabelle" }); return; }
-      if (el.closest(".ar-litverz,.ar-ivz") || el.querySelector("p,li")) return;
+      if (el.closest(".ar-litverz,.ar-ivz,.ar-ki-block") || el.querySelector("p,li")) return;
       if (el.tagName === "FIGCAPTION") { liste.push({ el, text: `Abbildung (Bild) ${el.textContent.trim()}`, art: "abbildung" }); return; }
       if (el.classList.contains("ar-molekuel")) { liste.push({ el, text: `Abbildung ${el.querySelector(".ar-abb-nr")?.textContent || ""}${Molekuel.alsText(el).trim()}`, art: "abbildung" }); return; }
       if (el.classList.contains("ar-formel-block")) { liste.push({ el, text: Formeln.alsText(el).trim() + ` (Gleichung ${el.querySelector(".ar-formel-nr")?.textContent || ""})`, art: "formel" }); return; }
@@ -209,6 +211,7 @@ window.ArbeitenModul = function (c) {
     ed.querySelectorAll(".ar-tab-nr").forEach((n, i) => { if (n.textContent !== `Tab. ${i + 1}: `) n.textContent = `Tab. ${i + 1}: `; });
     [...ed.querySelectorAll(".ar-abb-nr")].filter((n) => !n.closest(".ohne-titel")).forEach((n, i) => { if (n.textContent !== `Abb. ${i + 1}: `) n.textContent = `Abb. ${i + 1}: `; });
     ed.querySelectorAll(".ar-formel-block .ar-formel-nr").forEach((n, i) => { if (n.textContent !== `(${i + 1})`) n.textContent = `(${i + 1})`; });
+    LernKi.nummerieren(ed);
     let v = ed.querySelector(".ar-litverz");
     if (!v && !verzeichnis) return reihe;
     const html = `<h2>Literatur</h2>${reihe.length ? `<ol>${reihe.map((id) => { const t = litVon(p, id); return `<li>${esc(t ? verweis(t) : "Quelle nicht mehr im Projekt (" + id + ")")}</li>`; }).join("")}</ol>`
@@ -372,22 +375,41 @@ window.ArbeitenModul = function (c) {
     S.kiReiter = "chat";
     kiNeu();
     const auswahl = S.bereich && !S.bereich.collapsed ? S.bereich.toString().trim() : "";
-    const kontext = `${REGELN}\n\nPROJEKT: ${p.name} (${p.art})\nDOKUMENT „${d.titel}“:\n${kuerze(reinText(d.html), 16000)}\n\n` +
+    const schreibt = !!d.kiSchreibt && !!ed;                     // Schalter „KI schreibt ins Dokument“
+    const bl = schreibt ? LernKi.bloecke(ed, d) : null;
+    const kontext = `${REGELN}\n\nPROJEKT: ${p.name} (${p.art})\n` +
+      (schreibt ? `DOKUMENT „${d.titel}“ in Blöcken:\n${bl.text || "(noch leer)"}\n\n` : `DOKUMENT „${d.titel}“:\n${kuerze(reinText(d.html, { ohneKi: false }), 16000)}\n\n`) +
       (auswahl ? `MARKIERTE STELLE: „${kuerze(auswahl, 1500)}“\n\n` : "") +
-      `EIGENE ANALYSEN:\n${analysenText(p, 3000) || "keine"}\n\nLITERATUR DES PROJEKTS:\n${litKurz(p.literatur, "Q", 500) || "keine"}`;
+      `EIGENE ANALYSEN:\n${analysenText(p, 3000) || "keine"}\n\nLITERATUR DES PROJEKTS:\n${litKurz(p.literatur, "Q", 500) || "keine"}` +
+      (schreibt ? `\n\n${LernKi.CHAT_REGELN}` : "");
     const verlauf = d.chat.filter((m) => m.text && !m.laeuft).slice(-10);
     while (verlauf.length && verlauf[0].rolle !== "du") verlauf.shift();
     const nachrichten = verlauf.map((m, i) => ({ role: m.rolle === "du" ? "user" : "assistant", content: i === 0 ? `${kontext}\n\nFRAGE: ${m.text}` : m.text }));
+    let roh = "", bewerten = [];
     try {
-      antwort.text = await KI.frage(nachrichten, { signal: ctrl.signal,
-        onText: ({ text }) => { antwort.text = text; const el = $("#ar-chat-letzte"); if (el) { el.innerHTML = md(text); const w = $("#ar-ki-inhalt"); if (w) w.scrollTop = w.scrollHeight; } } });
+      roh = await KI.frage(nachrichten, { signal: ctrl.signal,
+        onText: ({ text }) => {
+          antwort.text = schreibt ? LernKi.sichtbar(text) : text;
+          const el = $("#ar-chat-letzte");
+          if (el) {
+            el.innerHTML = md(antwort.text) + (schreibt && LernKi.schreibtGerade(text) ? '<p class="leise klein">✎ schreibt ins Dokument …</p>' : "");
+            const w = $("#ar-ki-inhalt"); if (w) w.scrollTop = w.scrollHeight;
+          }
+        } });
+      antwort.text = roh;
+      if (schreibt) bewerten = await LernKi.chatAktionen(p, d, antwort, roh, bl.karte);
     } catch (f) {
-      antwort.text = f.message === "abgebrochen" ? "*(abgebrochen)*" : `*KI-Fehler: ${f.message}*`;
+      antwort.text = f.message === "abgebrochen" ? (antwort.text ? antwort.text + "\n\n*(abgebrochen)*" : "*(abgebrochen)*") : `*KI-Fehler: ${f.message}*`;
     } finally {
       delete antwort.laeuft;
       S.laufend = null;
       await dokSpeichern(p, d);
       kiNeu();
+    }
+    for (const nr of bewerten) {                                  // „bewerte Aufgabe 2“ aus dem Chat
+      const aid = LernKi.nrZuAid(nr);
+      if (!aid) { meldung(`Aufgabe ${nr} gibt es im Dokument nicht.`, "fehler"); continue; }
+      if ((await LernKi.bewerten(p, d, aid)) === "abgebrochen") break;
     }
   }
 
@@ -395,7 +417,7 @@ window.ArbeitenModul = function (c) {
   function stelleFinden(ed, stelle) {
     if (!stelle || !ed) return null;
     const knoten = [];
-    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest(".ar-litverz,.ar-ivz,.ar-formel,.ar-formel-block,.ar-molekuel") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest(".ar-litverz,.ar-ivz,.ar-formel,.ar-formel-block,.ar-molekuel,.ar-ki-block") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     let gesamt = "";
     for (let n = w.nextNode(); n; n = w.nextNode()) { knoten.push({ n, start: gesamt.length }); gesamt += n.data; }
     const norm = (s) => s.replace(/[ \s]+/g, " ").toLowerCase();
@@ -662,11 +684,16 @@ window.ArbeitenModul = function (c) {
 
     const kopf = `<div class="ki-kopf"><b>${ICON.ki} Schreibassistent</b><div class="aktionen">
         <button class="knopf mini" data-a="ki-zu" title="Spalte schließen" aria-label="KI-Spalte schließen">${ICON.zu}</button></div></div>
+      ${KI.kann() ? `<label class="ar-ki-schreibt" title="Die KI darf in diesem Dokument Notizen setzen, Übungsaufgaben stellen und deine Lösungen bewerten">
+        <input type="checkbox" role="switch" data-a="ar-ki-schreibt" ${d.kiSchreibt ? "checked" : ""}><span><b>KI schreibt ins Dokument</b><br>
+        <span class="leise">${d.kiSchreibt ? "Notizen, Übungsaufgaben und Bewertung sind an" : "aus: die KI liest nur mit"}</span></span></label>` : ""}
       <div class="ar-ki-reiter" role="tablist">
         <button role="tab" aria-selected="${S.kiReiter === "pruefen"}" data-a="ar-kireiter" data-r="pruefen">Prüfen${pr ? ` (${pr.hinweise.filter((h) => !h.erledigt).length})` : ""}</button>
         <button role="tab" aria-selected="${S.kiReiter === "chat"}" data-a="ar-kireiter" data-r="chat">Fragen</button>
+        ${d.kiSchreibt ? `<button role="tab" aria-selected="${S.kiReiter === "ueben"}" data-a="ar-kireiter" data-r="ueben">Üben</button>` : ""}
         <button role="tab" aria-selected="${S.kiReiter === "quellen"}" data-a="ar-kireiter" data-r="quellen">Quellen</button></div>`;
     if (!KI.kann()) return kopf + `<div class="ki-verlauf"><p class="leise">Die KI ist für diese App nicht freigegeben. Schreiben, Zitieren und das Literaturverzeichnis gehen trotzdem.</p></div>`;
+    if (S.kiReiter === "ueben" && !d.kiSchreibt) S.kiReiter = "chat";
 
     let inhalt = "";
     if (S.kiReiter === "pruefen") {
@@ -687,8 +714,11 @@ window.ArbeitenModul = function (c) {
         : `<p class="leise klein">Die KI liest den Text, sucht ${netz ? "neue Arbeiten in Europe PMC" : "in den verknüpften Quellen"} und warnt bei fachlichen Fehlern, Widersprüchen zur Literatur, fehlenden Belegen und Zahlen, die nicht zu deinen Analysen passen. Ein Klick auf einen Hinweis markiert die Stelle im Text.</p>`}
       </div>`;
     } else if (S.kiReiter === "chat") {
-      inhalt = `<div class="chat-verlauf" id="ar-chat">${d.chat.map((m, i) => c.nachrichtHtml(m, i === d.chat.length - 1 ? "ar-chat-letzte" : "")).join("")}</div>
-        ${d.chat.length ? "" : `<p class="leise klein">Frag etwas zum Text. Ist eine Stelle markiert, bekommt die KI sie mit.</p>`}`;
+      inhalt = `<div class="chat-verlauf" id="ar-chat">${d.chat.map((m, i) => c.nachrichtHtml(m, i === d.chat.length - 1 ? "ar-chat-letzte" : "") + LernKi.aktionenHtml(m)).join("")}</div>
+        ${d.chat.length ? "" : `<p class="leise klein">Frag etwas zum Text. Ist eine Stelle markiert, bekommt die KI sie mit.${d.kiSchreibt ? " Die KI kann auch ins Dokument schreiben, z. B. „Schreib mir das Wichtigste als Notiz hin“ oder „Stell mir 2 Aufgaben dazu“." : ""}</p>`}`;
+    } else if (S.kiReiter === "ueben") {
+      const e = $("#ar-seite");
+      inhalt = LernKi.ueberHtml(p, d, e && e.dataset.did === d.id && e.childElementCount ? e : html2dom(d.html));
     } else {
       const neu = (pr?.neu || []).filter((t) => !p.literatur.some((x) => x.id === t.id));
       const zeile = (t, imProjekt) => `<div class="ar-qzeile"><b class="klein">${esc(t.titel)}</b>
@@ -699,7 +729,8 @@ window.ArbeitenModul = function (c) {
       inhalt = `<h3 class="abschnitt">Im Projekt (${p.literatur.length})</h3>${p.literatur.map((t) => zeile(t, true)).join("") || '<p class="leise klein">Keine. Über „Aus Merkliste“ in der Übersicht oder unten aus der Prüfung hinzufügen.</p>'}
         ${neu.length ? `<h3 class="abschnitt">Bei der letzten Prüfung neu gefunden (${neu.length})</h3>${neu.map((t) => zeile(t, false)).join("")}` : ""}`;
     }
-    const fuss = S.kiReiter === "chat" ? `<div class="ki-fuss"><div class="chips">${["Ist der Absatz fachlich richtig?", "Formuliere die Markierung wissenschaftlicher", "Was fehlt in der Gliederung?"].map((q) =>
+    const fuss = S.kiReiter === "chat" ? `<div class="ki-fuss"><div class="chips">${(d.kiSchreibt ? ["Schreib mir das Wichtigste als Notiz hin", "Stell mir 2 Aufgaben zur Markierung", "Ist der Absatz fachlich richtig?"]
+        : ["Ist der Absatz fachlich richtig?", "Formuliere die Markierung wissenschaftlicher", "Was fehlt in der Gliederung?"]).map((q) =>
         `<button class="chip" data-a="ar-chat-vorschlag" data-text="${esc(q)}">${esc(q)}</button>`).join("")}</div>
       <form class="eingabe" data-a="ar-chat"><textarea id="ar-eingabe" rows="1" placeholder="Frage zum Text …" aria-label="Frage an den Schreibassistenten"></textarea>
         <button class="knopf haupt rund" type="submit" aria-label="${S.laufend ? "Stopp" : "Senden"}">${S.laufend ? ICON.stopp : ICON.senden}</button></form></div>` : "";
@@ -755,6 +786,7 @@ window.ArbeitenModul = function (c) {
     kiNeu();
     markierungen(d);
     if (normalisieren(ed)) { nummerieren(p, ed); d.html = ed.innerHTML; dokSpeichernBald(p, d, 500); }
+    if (LernKi.oeffnen(p, d, ed)) { d.html = ed.innerHTML; dokSpeichernBald(p, d, 500); }
     editorEinrichten(p, d, ed);
   }
 
@@ -896,6 +928,7 @@ window.ArbeitenModul = function (c) {
       d.html = ed.innerHTML;
       woerterZeigen(d);
       dokSpeichernBald(p, d);
+      if (ed.querySelector(":scope > .ar-aufgabe") || S.kiReiter === "ueben") uebenBald();
     });
     ed.addEventListener("paste", (ev) => {
       const bilder = [...(ev.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
@@ -918,7 +951,7 @@ window.ArbeitenModul = function (c) {
         return;
       }
       const f = ev.target.closest?.(".ar-formel,.ar-formel-block");
-      if (!f) return;
+      if (!f || f.closest(".ar-ki-block")) return;                 // Formeln der KI-Blöcke nicht bearbeiten
       ev.preventDefault();
       formelEinfuegen(p, d, { tex: f.dataset.tex, art: f.dataset.art, block: f.classList.contains("ar-formel-block") }, f);
     });
@@ -930,6 +963,7 @@ window.ArbeitenModul = function (c) {
       const bild = ev.target.closest?.(".ar-bild");
       if (bild && !ev.target.closest("figcaption")) bildWaehlen(bild); else if (S.bildWahl) bildWaehlen(null);
     });
+    ed.addEventListener("toggle", () => { d.html = ed.innerHTML; dokSpeichernBald(p, d, 400); }, true);   // Musterlösung auf/zu
     ed.addEventListener("keydown", (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "h") { ev.preventDefault(); suchDialog(p, d, ed); return; }
       if (S.bildWahl && ed.contains(S.bildWahl) && (ev.key === "Delete" || ev.key === "Backspace")) { ev.preventDefault(); bildLayout(p, d, ed, "b-weg"); return; }
@@ -1013,6 +1047,13 @@ window.ArbeitenModul = function (c) {
     d.html = ed.innerHTML;
     woerterZeigen(d);
     dokSpeichernBald(p, d, 300);
+    uebenBald();
+  }
+  /* Liste im Reiter „Üben“ nachziehen, wenn sich das Dokument ändert (z. B. Aufgabe per Tastatur gelöscht) */
+  function uebenBald() {
+    if (S.kiReiter !== "ueben") return;
+    clearTimeout(timer.ueben);
+    timer.ueben = setTimeout(() => { if (S.kiReiter === "ueben" && !document.activeElement?.closest?.("#ar-ki")) kiNeu(); }, 700);
   }
 
   function bandWaehlen(name) {
@@ -1091,13 +1132,14 @@ window.ArbeitenModul = function (c) {
 
   /* Formeln, Moleküle, Bilder per Ziehen verschieben */
   const ZIEHBAR = ".ar-formel,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tab-griff";
-  function ziehbar(ed) { ed.querySelectorAll(ZIEHBAR).forEach((x) => { if (x.getAttribute("draggable") !== "true") x.setAttribute("draggable", "true"); }); }
+  function ziehbar(ed) { ed.querySelectorAll(ZIEHBAR).forEach((x) => { if (x.getAttribute("draggable") !== "true" && !x.closest(".ar-ki-block")) x.setAttribute("draggable", "true"); }); }
   function ziehenEinrichten(p, d, ed) {
     let el = null;
     const linie = document.createElement("div");
     linie.className = "ar-ablage-linie";
     ed.addEventListener("dragstart", (ev) => {
       el = ev.target.closest?.(ZIEHBAR);
+      if (el?.closest(".ar-ki-block")) { ev.preventDefault(); el = null; return; }
       if (el?.classList.contains("ar-tab-griff")) { el = el.closest(".ar-tabelle"); ev.dataTransfer.setDragImage?.(el, 10, 10); }
       if (!el || !ed.contains(el)) { el = null; return; }
       ev.dataTransfer.effectAllowed = "move";
@@ -1695,7 +1737,7 @@ window.ArbeitenModul = function (c) {
         const sel = r.selectorText;
         if (!temml && !/\.ar-|\.dd-|^math/.test(sel)) continue;
         if (EXPORT_AUSLASSEN.test(sel)) continue;
-        if (/\.ar-(seite|formel|formel-block|formel-inhalt|formel-nr|molekuel|bild|zit|litverz|ivz|ivz-liste|tabelle|tab|tab-nr|tab-griff|diagramm|umbruch|abb-nr|schreibfeld)\b|^math/.test(sel) || temml)
+        if (/\.ar-(seite|formel|formel-block|formel-inhalt|formel-nr|molekuel|bild|zit|litverz|ivz|ivz-liste|tabelle|tab|tab-nr|tab-griff|diagramm|umbruch|abb-nr|schreibfeld|ki-[\w-]+|aufgabe|afg-[\w-]+|bewertung|bw-[\w-]+)\b|^math/.test(sel) || temml)
           regeln.push(ersetzen(r.cssText.replace(/\.ar-seite(?![\w-])/g, "body")));
       }
     }
@@ -1708,9 +1750,11 @@ window.ArbeitenModul = function (c) {
     if (ed) ed.querySelectorAll("[data-ns]").forEach((el) => el.removeAttribute("data-ns"));
     kopie.querySelectorAll(".ar-tab-griff").forEach((x) => x.remove());
     kopie.querySelectorAll(".ar-gewaehlt").forEach((x) => x.classList.remove("ar-gewaehlt"));
+    kopie.querySelectorAll(".ar-ki-block button, .ar-ki-block details:not([open])").forEach((x) => x.remove());   // KI-Blöcke: ohne Knöpfe, Musterlösung nur aufgedeckt
+    kopie.querySelectorAll(".ar-laeuft,.ar-ki-blink").forEach((x) => x.classList.remove("ar-laeuft", "ar-ki-blink"));
     if (ed && !fuerWord) Tinte.exportieren(kopie, ed);                     // Handschrift (nicht in Word)
     kopie.querySelectorAll(".ar-diagramm").forEach((f) => { const g = DokDiagramm.lesen(f), alt = f.querySelector("svg"); if (g && alt) alt.outerHTML = DokDiagramm.svg(g); });
-    const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "").replace(/ data-b="[^"]*"/g, "");
+    const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "").replace(/ data-(b|ki-knopf|antwort)="[^"]*"/g, "");
     const seite = `@page{size:A4;margin:2.5cm 2cm 2cm 2.5cm}
       html{background:#fff}
       body{margin:0 auto;padding:2.5cm 2cm 2cm 2.5cm;max-width:21cm;width:auto;min-height:0;border:0;box-shadow:none;background:#fff;color:#1b1b1d;font:16px/1.65 "Source Serif 4",Georgia,"Times New Roman",serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow-wrap:break-word;word-wrap:break-word}
@@ -1719,7 +1763,8 @@ window.ArbeitenModul = function (c) {
       .ar-umbruch{break-after:page;page-break-after:always}.ar-tab-griff{display:none}
       /* Seitenumbrüche genau wie in der A4-Ansicht des Editors: dort beginnt ein Block auf einer neuen Seite (data-ns), sonst wird kein Block geteilt */
       [data-ns]{break-before:page;page-break-before:always;margin-top:0!important}
-      p,li,h1,h2,h3,blockquote,figure,table,tr,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tabelle,.ar-schreibfeld{break-inside:avoid;page-break-inside:avoid}
+      p,li,h1,h2,h3,blockquote,figure,table,tr,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tabelle,.ar-schreibfeld,.ar-ki-notiz,.ar-aufgabe{break-inside:avoid;page-break-inside:avoid}
+      .ar-aufgabe{break-after:avoid;page-break-after:avoid}
       .ar-umbruch + *{margin-top:0!important}`;
     const stil = (fuerWord ? `body{font-family:"Times New Roman",serif;font-size:12pt;line-height:1.5}h1{font-size:18pt}h2{font-size:14pt}h3{font-size:12pt}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}` : "")
       + dokCss() + "\n" + seite;
@@ -1911,7 +1956,7 @@ window.ArbeitenModul = function (c) {
       case "ar-zit-wahl": dialogZu(el.dataset.id); return true;
       case "ar-zeichen-wahl": dialogZu(el.dataset.z); return true;
       case "ar-chat-vorschlag": await chat(p, d, el.dataset.text); return true;
-      default: return false;
+      default: return LernKi.klick(a, el, p, d);
     }
   }
 
@@ -1950,12 +1995,24 @@ window.ArbeitenModul = function (c) {
       return true;
     }
     if (a === "ar-opt") { if (el.type !== "checkbox") S.pruefOpt[el.dataset.k] = el.value.replace(/\D/g, "").slice(0, 4); return true; }
+    if (LernKi.eingabe(el)) return true;
     if (el.id === "ar-eingabe") { c.groesse(el); return true; }
     if (el.id === "ar-seite") return true;
     return false;
   }
 
   async function wahl(el) {
+    if (el.dataset?.a === "ar-ki-schreibt") {
+      const { p, d } = aktuell();
+      if (!p || !d) return true;
+      d.kiSchreibt = el.checked;
+      if (d.kiSchreibt) { S.kiReiter = "ueben"; meldung("Die KI darf jetzt in dieses Dokument schreiben: Notizen, Übungsaufgaben und Bewertungen. Ausschalten geht jederzeit hier."); }
+      else if (S.kiReiter === "ueben") S.kiReiter = "chat";
+      dokSpeichernBald(p, d, 100);
+      kiNeu();
+      return true;
+    }
+    if (LernKi.eingabe(el)) return true;
     if (el.dataset?.a !== "ar-opt") return false;
     if (el.type === "checkbox") S.pruefOpt[el.dataset.k] = el.checked;
     return true;
@@ -1987,7 +2044,12 @@ window.ArbeitenModul = function (c) {
     if (window.CSS?.highlights) { CSS.highlights.delete("ar-warn"); CSS.highlights.delete("ar-fokus"); }
   }
 
+  /* Lernen mit der KI im Dokument (Notizen, Übungsaufgaben, Bewertung): lernki.js */
+  const LernKi = window.LernKiModul({ KI, $, esc, md, meldung, bestaetigen, jetzt, kuerze, neueId, Formeln, Tinte, ICON,
+    zustand: () => S, regeln: () => REGELN, formelnErsetzen: (el) => formelnErsetzen(el), geaendert: (p, d, ed) => geaendert(p, d, ed), kiNeu: () => kiNeu(),
+    arbeit: (t) => { S.arbeit = t; kiNeu(); } });
+
   const istArbeiten = (a) => ["arbeiten", "arbeit", "dokument"].includes(a?.art);
   return { laden, ansicht, nach, klick, absenden, eingabe, wahl, umbenennen, tasten, verlassen, istArbeiten, kiNeu,
-    liste: () => S.liste, intern: { S, bildLayout, bildWaehlen, normalisieren, textAbsaetze, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
+    liste: () => S.liste, intern: { S, LernKi, bildLayout, bildWaehlen, normalisieren, textAbsaetze, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
 };

@@ -328,6 +328,16 @@ window.TinteModul = function (c) {
   function stiftRunter(ev) {
     if (ev.pointerType === "pen") { T.stiftAuf = true; T.stiftZeit = performance.now(); }
   }
+  /* Knopf im Dokument unter der Zeichenebene (z. B. „Bewerten“ einer Übungsaufgabe) */
+  function knopfUnter(ev) {
+    for (const el of document.elementsFromPoint?.(ev.clientX, ev.clientY) || []) {
+      if (el === T.ebene || T.ebene?.contains(el)) continue;
+      const k = el.closest?.("[data-ki-knopf]");
+      if (k && T.ed?.contains(k)) return k;
+      if (el === T.ed || T.ed?.contains(el)) return null;
+    }
+    return null;
+  }
   function runter(ev) {
     if (!T.an) return;
     const typ = ev.pointerType;
@@ -336,6 +346,15 @@ window.TinteModul = function (c) {
       ev.preventDefault();
       if (T.stiftAuf || performance.now() - T.stiftZeit < PALME_MS) return;              // Handballen
       if (T.aktion) return;                                                                // zweiter Finger
+    }
+    const knopf = !T.aktion && knopfUnter(ev);
+    if (knopf) {                                                                           // tippen statt zeichnen
+      ev.preventDefault();
+      T.aktion = { art: "knopf", id: ev.pointerId, el: knopf };
+      try { T.ebene.setPointerCapture(ev.pointerId); } catch (_) { /* synthetisch */ }
+      return;
+    }
+    if (typ === "touch") {
       if (!E().finger) {
         T.aktion = { art: "schieben", id: ev.pointerId, x: ev.clientX, y: ev.clientY, scroller: scrollerVon(T.stapel), bahn: T.stapel.closest(".ar-papierbahn") };
         try { T.ebene.setPointerCapture(ev.pointerId); } catch (_) { /* synthetisch */ }
@@ -385,6 +404,7 @@ window.TinteModul = function (c) {
     }
     if (ev.pointerId !== a.id) return;
     ev.preventDefault();
+    if (a.art === "knopf") return;
     const liste = ev.getCoalescedEvents?.() || [];
     const evs = liste.length ? liste : [ev];
     if (a.art === "schieben") {
@@ -419,6 +439,7 @@ window.TinteModul = function (c) {
     T.aktion = null;
     try { T.ebene.releasePointerCapture(ev.pointerId); } catch (_) { /* egal */ }
     if (a.art === "schieben") return;
+    if (a.art === "knopf") { if (ev.type === "pointerup" && knopfUnter(ev) === a.el) a.el.click(); return; }
     if (a.art === "strich") {
       if (a.raf) cancelAnimationFrame(a.raf);
       a.el.remove();
@@ -716,7 +737,7 @@ window.TinteModul = function (c) {
     eb.addEventListener("contextmenu", (ev) => { if (T.an) ev.preventDefault(); });
     // Stift setzt im Textmodus auf: Zeichenmodus an und gleich weiterschreiben
     T.stapel.addEventListener("pointerdown", (ev) => {
-      if (T.an || ev.pointerType !== "pen" || !E().auto || ev.target.closest?.(".ar-tl-menue")) return;
+      if (T.an || ev.pointerType !== "pen" || !E().auto || ev.target.closest?.(".ar-tl-menue,[data-ki-knopf]")) return;
       ev.preventDefault();
       ev.stopPropagation();
       if (!["stift", "marker", "radierer", "lasso"].includes(E().w)) E().w = "stift";
@@ -736,6 +757,61 @@ window.TinteModul = function (c) {
       T.leiste.addEventListener("input", (ev) => { if (ev.target.dataset?.tt === "farbe-wahl") leisteAendern(ev.target); });
     }
     if (warAn) modus(true); else leisteAktualisieren();
+  }
+
+  /* Striche über einem Schreibfeld: am Feld verankert oder mit ihrer Fläche im Feld */
+  function stricheIn(feld) {
+    if (!T.d || !T.ed || !feld?.isConnected || feld.parentElement !== T.ed) return [];
+    lageLesen();
+    const y0 = feld.offsetTop, y1 = y0 + feld.offsetHeight, x0 = feld.offsetLeft, x1 = x0 + feld.offsetWidth;
+    return striche().filter((s) => {
+      if (!sichtbar(s)) return false;
+      if (s.a && s.a === feld.dataset.b) return true;
+      const top = topVon(s), b = info(s).box;
+      return top + b[3] >= y0 && top + b[1] <= y1 && b[2] >= x0 && b[0] <= x1;
+    });
+  }
+  const hatTinte = (feld) => stricheIn(feld).length > 0;
+  /* Handschrift eines Schreibfelds als PNG (für die KI): auf die Tinte zugeschnitten, weiß mit zartem Karo,
+     so vergrößert, dass das Bild etwa 1 Megapixel hat (die Plattform verkleinert auf ~1,2 MP). */
+  async function alsBild(feld, { maxPixel = 1.1e6, rand = 18 } = {}) {
+    const liste = stricheIn(feld);
+    if (!liste.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const s of liste) {
+      const top = topVon(s), b = info(s).box, h = s.b / 2 + 1;
+      x0 = Math.min(x0, b[0] - h); x1 = Math.max(x1, b[2] + h); y0 = Math.min(y0, top + b[1] - h); y1 = Math.max(y1, top + b[3] + h);
+    }
+    x0 -= rand; y0 -= rand; x1 += rand; y1 += rand;
+    const w = x1 - x0, h = y1 - y0;
+    const k = Math.max(0.5, Math.min(3, Math.sqrt(maxPixel / (w * h))));
+    const cv = document.createElement("canvas");
+    cv.width = Math.ceil(w * k); cv.height = Math.ceil(h * k);
+    const g = cv.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, cv.width, cv.height);
+    if (feld.classList.contains("kariert") || feld.classList.contains("liniert")) {          // Papier wie im Feld, nur blasser
+      const fx = feld.offsetLeft - 1, fy = feld.offsetTop - 1, karo = feld.classList.contains("kariert");
+      const dy = karo ? 18.9 : 34, ay = karo ? 0 : 33;
+      g.strokeStyle = "#eef2f7"; g.lineWidth = 1;
+      g.beginPath();
+      for (let y = fy + ay + Math.ceil((y0 - fy - ay) / dy) * dy; y < y1; y += dy) { g.moveTo(0, (y - y0) * k + 0.5); g.lineTo(cv.width, (y - y0) * k + 0.5); }
+      if (karo) for (let x = fx + Math.ceil((x0 - fx) / 18.9) * 18.9; x < x1; x += 18.9) { g.moveTo((x - x0) * k + 0.5, 0); g.lineTo((x - x0) * k + 0.5, cv.height); }
+      g.stroke();
+    }
+    for (const s of liste) {
+      g.setTransform(k, 0, 0, k, -x0 * k, (topVon(s) - y0) * k);
+      const pfad = new Path2D(info(s).d);
+      if (s.w === "marker") {
+        g.globalAlpha = 0.8; g.globalCompositeOperation = "multiply";
+        g.strokeStyle = s.f; g.lineWidth = s.b; g.lineCap = "round"; g.lineJoin = "round";
+        g.stroke(pfad);
+        g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+      } else { g.fillStyle = s.f; g.fill(pfad); }
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+    return blob ? { blob, breite: cv.width, hoehe: cv.height, anzahl: liste.length } : null;
   }
 
   /* Ausgabe (PDF, Drucken, HTML): jeder Block der Kopie bekommt ein SVG mit seinen Strichen, damit die Tinte auch
@@ -765,7 +841,7 @@ window.TinteModul = function (c) {
     }
   }
 
-  return { binden, lage, unten, blockIds, exportieren, tasten, modus, bandHtml,
+  return { binden, lage, unten, blockIds, exportieren, tasten, modus, bandHtml, alsBild, hatTinte,
     istAn: () => T.an, verlassen: () => { if (T.an) modus(false); T.aktion = null; },
     intern: { T, E, pfadStift, punkte, info, umhaengen, blockBei } };
 };

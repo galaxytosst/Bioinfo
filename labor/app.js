@@ -720,17 +720,25 @@ So antwortest du:
   const KI = {
     sample: null, bekannt: false, schlange: [], laeuft: false, pauseBis: 0,
     kann() { return !!this.sample; },
-    async frage(eingabe, { onText, signal, tools } = {}) {
-      const opts = { modelTier: Z.einst.kiStufe || "default", cache: false };
+    /* Kann diese Ansicht der KI Bilder schicken? (Handschrift bewerten) */
+    async kannBilder() {
+      if (!this.sample?.limits) return false;
+      try { return !!(await this.sample.limits())?.images; } catch (_) { return false; }
+    },
+    async frage(eingabe, { onText, signal, tools, images, modelTier } = {}) {
+      const opts = { modelTier: modelTier || Z.einst.kiStufe || "default", cache: false };
       if (onText) opts.onText = onText;
       if (signal) opts.signal = signal;
       if (tools) opts.tools = tools;
+      if (images?.length) opts.images = images;
       try {
         const r = await this.sample(eingabe, opts);
         if (!Z.einst.kiFreigegeben) { Z.einst.kiFreigegeben = true; einstSpeichern(); }
         return r.text + (r.truncated ? "\n\n*(Antwort wurde gekürzt.)*" : "");
       } catch (f) {
-        if (signal?.aborted || f?.name === "AbortError" || f?.code === "aborted") throw new Error("abgebrochen");
+        if (signal?.aborted || f?.name === "AbortError" || f?.code === "aborted" || f?.code === "cancelled") throw new Error("abgebrochen");
+        if (f?.code === "images_unavailable") throw new Error("Diese Ansicht kann der KI keine Bilder schicken.");
+        if (f?.code === "image_rejected") throw new Error("Das Bild der Handschrift wurde nicht angenommen (zu groß oder nicht lesbar).");
         if (f?.code === "not_granted") { this.sample = null; renderHaupt(); throw new Error("Die KI ist für diese App nicht freigegeben."); }
         if (f?.code === "rate_limited") { this.pauseBis = Date.now() + 60000; throw new Error("Gerade zu viele KI-Anfragen. Bitte in einer Minute noch einmal."); }
         throw new Error(f?.message || String(f));
