@@ -2,8 +2,8 @@
  * Ist in der KI-Spalte „KI schreibt ins Dokument“ an (je Dokument, d.kiSchreibt), darf die KI
  *   - Notizen direkt in den Text setzen (div.ar-ki-notiz),
  *   - Übungsaufgaben aus Mathematik, Chemie, Biochemie, Biologie, Genetik usw. stellen (div.ar-aufgabe), bei Bedarf mit Darstellungen
- *     (Strukturformel, Reaktionsschema, Diagramm, Tabelle, Punnett-Quadrat, Stoffwechselweg, Sequenz; siehe darstellungHtml), mit Karofeld für die Lösung mit dem Stift (div.ar-schreibfeld[data-aid]),
- *   - die Lösung bewerten: Die Handschrift im Feld geht als Bild an die KI (Tinte.alsBild), die Bewertung steht danach als
+ *     (Strukturformel, Reaktionsschema, Diagramm, Tabelle, Punnett-Quadrat, Stoffwechselweg, Sequenz; siehe darstellungHtml), mit freiem Platz für die Lösung (unsichtbares div.ar-platz[data-aid], ohne Rahmen),
+ *   - die Lösung bewerten: Die Handschrift unter der Aufgabe (bis zur nächsten Aufgabe/Überschrift; sonst alles Geschriebene, die KI sucht die Lösung selbst) geht als Bild an die KI (Tinte.alsBildBereich), die Bewertung steht danach als
  *     div.ar-bewertung unter dem Feld. Die Musterlösung liegt in d.aufgaben und erscheint erst auf Wunsch oder nach dem Bewerten.
  * Alle Blöcke sind oberste Kinder von #ar-seite, nicht bearbeitbar, und zählen nicht zu Wortzahl und Prüfung.
  * Im Fragen-Chat hängt die KI ihre Aktionen als <<<AKTIONEN {json} AKTIONEN>>> an die Antwort an; der Block wird nicht angezeigt. */
@@ -13,7 +13,7 @@ window.LernKiModul = function (c) {
 
   const O = { thema: "", anzahl: "2", niveau: "mittel", fach: "auto", art: "gemischt" };          // Einstellungen im Reiter „Üben“
   const URTEIL = { richtig: "richtig", teilweise: "teilweise richtig", falsch: "noch nicht richtig", unleserlich: "nicht lesbar", leer: "keine Lösung" };
-  const HOEHE = { leicht: 240, mittel: 300, schwer: 380 };
+  const HOEHE = { leicht: 200, mittel: 260, schwer: 330 };
   const PLATZ = { klein: 0.75, normal: 1, gross: 1.5 };
   const hoeheVon = (a) => Math.round((HOEHE[a.niveau] || 300) * (PLATZ[a.platz] || 1));
   const MAX_AKTIONEN = 6;
@@ -77,6 +77,7 @@ window.LernKiModul = function (c) {
   function blockText(el, d) {
     const cl = el.classList;
     if (cl.contains("ar-ablage-linie")) return "";
+    if (cl.contains("ar-platz")) return "";
     if (cl.contains("ar-schreibfeld")) return el.dataset.aid ? "" : "(Schreibfeld für Handschrift)";
     if (cl.contains("ar-litverz")) return "(Literaturverzeichnis)";
     if (cl.contains("ar-ivz")) return "(Inhaltsverzeichnis)";
@@ -350,10 +351,10 @@ Strukturen, die schon die Antwort verraten würden, gehören nur in "loesungsdar
     const ad = `data-aid="${esc(aid)}"`;
     return `<div class="ar-aufgabe ar-ki-block" ${ad} contenteditable="false"><div class="ar-ki-kopf"><span class="ar-ki-marke"><span class="ar-afg-nr">Aufgabe</span> · ${a.punkte} ${a.punkte === 1 ? "Punkt" : "Punkte"}</span>` +
       `${a.fach ? `<span class="ar-afg-fach">${esc(a.fach)}</span>` : ""}` +
-      `<span class="ar-afg-stand"></span><span class="ar-ki-knoepfe">${knopf("ar-lk-bewerten", ad, "✓ Bewerten", "Lösung im Karofeld von der KI bewerten lassen", "haupt")}` +
+      `<span class="ar-afg-stand"></span><span class="ar-ki-knoepfe">${knopf("ar-lk-bewerten", ad, "✓ Bewerten", "Deine Lösung unter der Aufgabe von der KI bewerten lassen", "haupt")}` +
       `${knopf("ar-lk-loesung", ad, "Lösung", "Musterlösung zeigen oder verbergen")}${knopf("ar-lk-weg", ad, "×", "Aufgabe entfernen")}</span></div>` +
       `<div class="ar-ki-text">${kiText(a.text)}</div>${darstellungHtml(a.darstellungen)}</div>` +
-      `<div class="ar-schreibfeld kariert" ${ad} contenteditable="false" style="height:${hoehe}px"></div><p data-antwort="${esc(aid)}"><br></p>`;
+      `<div class="ar-platz" ${ad} contenteditable="false" style="height:${hoehe}px"></div><p data-antwort="${esc(aid)}"><br></p>`;
   }
   function bewertungHtml(aid, a) {
     const v = a.versuche?.at(-1);
@@ -501,7 +502,7 @@ Strukturen, die schon die Antwort verraten würden, gehören nur in "loesungsdar
   const AUFGABEN_REGELN = `Regeln für Aufgaben: eindeutig formuliert und mit Stift auf Papier in 5–15 Minuten lösbar; alle nötigen Angaben (Zahlen mit Einheiten) stehen im Aufgabentext; ` +
     `Zahlen so gewählt, dass man ohne Taschenrechner weit kommt; fachlich gesichert. "loesung" ist eine vollständige Musterlösung mit Rechenweg und Ergebnis. ` +
     `"punkte" 1–10; "kriterien" sagt, wofür es Punkte gibt (z. B. "Ansatz mit Michaelis-Menten-Gleichung (1 P.)"), die Summe passt zu "punkte". ` +
-    `Die Person schreibt oder zeichnet die Lösung von Hand in ein Karofeld (Strukturformeln, Tabellen und Skizzen sind also möglich). "platz": "klein", "normal" oder "gross" für den Platz im Feld. ` +
+    `Die Person schreibt oder zeichnet die Lösung von Hand frei ins Dokument unter die Aufgabe (Strukturformeln, Tabellen und Skizzen sind also möglich). "platz": "klein", "normal" oder "gross" für den freien Platz unter der Aufgabe. ` +
     `Nutze fachtypische Aufgaben, nicht nur Rechnen: Strukturformeln zeichnen oder benennen, Reaktionen ausgleichen, Produkte vorhersagen, Kreuzungen, Stoffwechselwege ergänzen, Diagramme und Tabellen auswerten, kurz begründen.`;
   const CHAT_REGELN = `DU DARFST INS DOKUMENT SCHREIBEN (die Person hat das in der KI-Spalte erlaubt). Das Dokument steht oben in Blöcken [B1], [B2] ….
 Wenn die Person darum bittet oder es eindeutig zu ihrer Frage passt (z. B. „schreib mir das als Notiz hin“, „stell mir Aufgaben dazu“, „bewerte Aufgabe 2“), handelst du; sonst antwortest du nur.
@@ -511,7 +512,7 @@ Dazu hängst du GANZ AM ENDE deiner Antwort genau einen Block in dieser Form an:
 AKTIONEN>>>
 - "nach": Kennung des Blocks, hinter den eingefügt wird (hinter den Absatz, zu dem es gehört).
 - notiz: kurz (1–4 Sätze oder eine kurze Liste), fachlich gesichert; "titel" z. B. Merke, Achtung, Beispiel, Eselsbrücke.
-- aufgabe: Übungsaufgabe mit Musterlösung. Unter jede Aufgabe kommt automatisch ein Karofeld für die Lösung mit dem Stift. Verrate die Musterlösung nicht im Antworttext.
+- aufgabe: Übungsaufgabe mit Musterlösung. Unter jede Aufgabe kommt freier Platz zum Schreiben mit dem Stift. Verrate die Musterlösung nicht im Antworttext.
 - bewerten: lässt die handschriftliche Lösung der Aufgabe mit dieser Nummer bewerten (die Bewertung macht ein eigener Schritt mit Bild).
 - Höchstens ${MAX_AKTIONEN} Aktionen. Im sichtbaren Text sagst du in einem Satz, was du eingefügt hast. Ohne Aktion lässt du den Block ganz weg.
 ${FORMAT_FORMELN}
@@ -592,7 +593,7 @@ Aufgaben dürfen außer text, loesung, punkte, kriterien auch "fach", "platz", "
       const akt = aktionenNormal((j?.aufgaben || []).map((x) => ({ ...x, art: "aufgabe" })));
       if (!akt.length) { meldung("Die KI hat keine Aufgaben im erwarteten Format geliefert. Bitte noch einmal.", "fehler"); return; }
       const erg = anwenden(p, d, akt, bl.karte, { standard: fo?.letzt || null, niveau: O.niveau, thema });
-      meldung(`${zusammenfassung(erg)} eingefügt. Schreib die Lösung mit dem Stift ins Karofeld und tippe dann auf „Bewerten“.${verworfenHinweis(erg)}`);
+      meldung(`${zusammenfassung(erg)} eingefügt. Schreib die Lösung mit dem Stift unter die Aufgabe und tippe dann auf „Bewerten“.${verworfenHinweis(erg)}`);
       zeigen(ed()?.querySelector(`:scope > .ar-aufgabe[data-aid="${sel(erg.aid[0])}"]`));
     } catch (f) {
       if (f.message !== "abgebrochen") meldung("Aufgaben stellen fehlgeschlagen: " + f.message, "fehler");
@@ -636,6 +637,11 @@ Aufgaben dürfen außer text, loesung, punkte, kriterien auch "fach", "platz", "
     if (!t || t.length > 200) return "";
     try { Molekuel.ausSmiles(t); return t; } catch (_) { return ""; }
   }
+  /* Erster Block hinter der Aufgabe, der den Lösungsbereich beendet: nächste Aufgabe oder Überschrift (null = Dokumentende) */
+  function bereichEnde(blk) {
+    for (let z = blk.nextElementSibling; z; z = z.nextElementSibling) if (z.classList.contains("ar-aufgabe") || /^H[1-3]$/.test(z.tagName)) return z;
+    return null;
+  }
   /* true = bewertet, false = nicht möglich, "abgebrochen" */
   async function bewerten(p, d, aid) {
     if (!KI.kann()) { meldung("Die KI ist für diese App nicht freigegeben.", "fehler"); return false; }
@@ -645,25 +651,27 @@ Aufgaben dürfen außer text, loesung, punkte, kriterien auch "fach", "platz", "
     if (!e || !blk) return false;
     if (!a) { meldung("Zu dieser Aufgabe fehlen die gespeicherten Angaben (Musterlösung). Lass dir eine neue stellen.", "fehler"); return false; }
     const nr = nrText(aid);
-    let feld = e.querySelector(`:scope > .ar-schreibfeld[data-aid="${sel(aid)}"]`);
-    if (!feld) {                                                       // Feld gelöscht: neu anlegen
-      [feld] = vonHtml(`<div class="ar-schreibfeld kariert" data-aid="${esc(aid)}" contenteditable="false" style="height:${hoeheVon(a)}px"></div>`);
-      blk.after(feld);
-      c.geaendert(p, d, e);
-      meldung(`${nr} hatte kein Karofeld mehr. Es ist wieder da: schreib die Lösung hinein und tippe dann auf „Bewerten“.`, "fehler");
-      return false;
-    }
+    const feld = e.querySelector(`:scope > .ar-schreibfeld[data-aid="${sel(aid)}"]`);      // ältere Dokumente haben noch ein Karofeld
+    const ende = bereichEnde(blk);
+    let bild = null, weit = false;
     const getippt = antwortText(e, aid);
-    const bild = await Tinte.alsBild(feld);
-    if (!bild && !getippt) { meldung(`Noch keine Lösung zu ${nr}: schreib mit dem Stift ins Karofeld darunter (oder tippe sie unter das Feld).`, "fehler"); return false; }
+    if (feld) bild = await Tinte.alsBild(feld);
+    else {
+      bild = await Tinte.alsBildBereich(blk, ende);                  // Handschrift unter der Aufgabe bis zur nächsten Aufgabe oder Überschrift
+      if (!bild && !getippt) { bild = await Tinte.alsBildBereich(blk, null, true); weit = !!bild; }   // sonst alles Geschriebene: die KI sucht die Lösung selbst
+    }
+    if (!bild && !getippt) { meldung(`Noch keine Lösung zu ${nr}: schreib sie mit dem Stift unter die Aufgabe (oder tippe sie darunter).`, "fehler"); return false; }
     const bilder = bild && (await KI.kannBilder());
     if (bild && !bilder) {
-      if (!getippt) { meldung("Diese Ansicht kann der KI keine Bilder schicken, darum kann sie die Handschrift nicht lesen. Tippe die Lösung unter das Feld, dann bewertet die KI den Text.", "fehler"); return false; }
+      if (!getippt) { meldung("Diese Ansicht kann der KI keine Bilder schicken, darum kann sie die Handschrift nicht lesen. Tippe die Lösung unter die Aufgabe, dann bewertet die KI den Text.", "fehler"); return false; }
       meldung("Diese Ansicht kann der KI keine Bilder schicken; bewertet wird nur der getippte Text.");
     }
     const vorher = a.versuche?.at(-1);
     const prompt = `${TUTOR()}\n\nDu bewertest die Lösung einer Übungsaufgabe. ` +
-      (bilder ? `Das Bild zeigt das Karofeld, in das die Person ihre Lösung mit dem Stift geschrieben hat (Handschrift, ${bild.anzahl} Striche). ` : "") +
+      (bilder ? (feld ? `Das Bild zeigt das Karofeld, in das die Person ihre Lösung mit dem Stift geschrieben hat (Handschrift, ${bild.anzahl} Striche). `
+        : weit ? `Das Bild zeigt ALLE Handschrift im Dokument (${bild.anzahl} Striche), weil unter dieser Aufgabe nichts steht. Finde selbst den Teil, der zu dieser Aufgabe gehört (Aufgabennummer, Fachbegriffe, Bezug zum Aufgabentext); die übrige Schrift gehört zu anderen Aufgaben oder Notizen. Findest du nichts dazu, urteile "leer". ` +
+          `Die Aufgaben im Dokument: ${[...e.querySelectorAll(":scope > .ar-aufgabe")].map((x, i) => `Aufgabe ${i + 1}: ${kuerze(x.querySelector(".ar-ki-text")?.textContent.replace(/\s+/g, " ").trim() || "", 90)}`).join(" | ")}. Diese hier ist ${nr}. `
+        : `Das Bild zeigt die Handschrift der Person unter der Aufgabe (${bild.anzahl} Striche); sie steht frei im Dokument, ohne Rahmen. Erkenne selbst, was davon die Lösung ist und was nur Randnotiz. `) : "") +
       (getippt ? `Getippt hat sie dazu: „${kuerze(getippt, 3000)}“. ` : "") +
       `\n\n${a.fach ? `FACH: ${a.fach}.\n` : ""}AUFGABE (${a.punkte} Punkte):\n${a.text}${a.darstellungen?.length ? `\nDARSTELLUNG ZUR AUFGABE (die Person sieht sie als Bild): ${darstellungText(a.darstellungen)}` : ""}\n\n` +
       `MUSTERLÖSUNG (nur für dich):\n${a.loesung || "(keine gespeichert: rechne selbst)"}${a.loesungsdarstellungen?.length ? `\nMuster-Darstellung: ${darstellungText(a.loesungsdarstellungen)}` : ""}\n\n` +
@@ -721,13 +729,14 @@ Aufgaben dürfen außer text, loesung, punkte, kriterien auch "fach", "platz", "
     if (!offen.length) { meldung("Keine offenen Aufgaben: Alle sind schon bewertet."); return; }
     let n = 0;
     for (const aid of offen) {
+      const blk = ed()?.querySelector(`:scope > .ar-aufgabe[data-aid="${sel(aid)}"]`);
       const feld = ed()?.querySelector(`:scope > .ar-schreibfeld[data-aid="${sel(aid)}"]`);
-      if (!feld || !Tinte.hatTinte(feld)) continue;                  // leere Felder überspringen
+      if (!blk || !(feld ? Tinte.hatTinte(feld) : Tinte.hatBereich(blk, bereichEnde(blk)) || antwortText(ed(), aid))) continue;   // Aufgaben ohne Lösung überspringen
       const r = await bewerten(p, d, aid);
       if (r === "abgebrochen") break;
       if (r === true) n++;
     }
-    if (!n) meldung("In den Karofeldern der offenen Aufgaben steht noch nichts.");
+    if (!n) meldung("Unter den offenen Aufgaben steht noch keine Lösung.");
   }
 
   // ================================================================ Reiter „Üben“ in der KI-Spalte
@@ -753,11 +762,11 @@ Aufgaben dürfen außer text, loesung, punkte, kriterien auch "fach", "platz", "
           ${wahl("niveau", [["leicht", "leicht"], ["mittel", "mittel"], ["schwer", "schwer"]])}</div>
         <div class="ar-knoepfe"><button class="knopf haupt" data-a="ar-lk-stellen" ${s.laufend ? "disabled" : ""}>✎ Aufgaben stellen</button>
           <button class="knopf" data-a="ar-lk-notizen" ${s.laufend ? "disabled" : ""} title="Die KI setzt 1–3 Merke-Notizen neben die Absätze">✦ Notizen zum Abschnitt</button></div>
-        <p class="leise klein">Bezug ist die Markierung bzw. der Abschnitt am Cursor, sonst das ganze Dokument. Chemie, Biologie und Co. bekommen bei Bedarf Strukturformeln, Reaktionsschemata, Diagramme, Tabellen, Kreuzungsquadrate oder Stoffwechselwege. Unter jede Aufgabe kommt ein Karofeld: Lösung (auch Zeichnungen) mit dem Stift hineinschreiben, dann „Bewerten“.</p></div>
+        <p class="leise klein">Bezug ist die Markierung bzw. der Abschnitt am Cursor, sonst das ganze Dokument. Chemie, Biologie und Co. bekommen bei Bedarf Strukturformeln, Reaktionsschemata, Diagramme, Tabellen, Kreuzungsquadrate oder Stoffwechselwege. Unter jede Aufgabe kommt freier Platz: Lösung (auch Zeichnungen) mit dem Stift darunter schreiben, dann „Bewerten“; die KI erkennt selbst, was die Lösung ist.</p></div>
       ${s.arbeit ? `<div class="plan" style="display:flex;gap:10px;align-items:center"><div class="dreh"></div><span>${esc(s.arbeit)}</span><button class="knopf mini" data-a="ar-stopp">${c.ICON.stopp} Stopp</button></div>` : ""}
       <div class="ar-ue-block"><h3 class="abschnitt">Aufgaben im Dokument (${auf.length})${summe[1] ? ` · ${fmt(summe[0])} / ${fmt(summe[1])} P.` : ""}</h3>
         ${auf.length ? auf.map(zeile).join("") + `<button class="knopf" data-a="ar-lk-alle" ${s.laufend ? "disabled" : ""}>Alle offenen bewerten</button>` : '<p class="leise klein">Noch keine. Oben stellen lassen oder im Reiter „Fragen“ darum bitten.</p>'}
-        <p class="leise klein">Die KI liest deine Handschrift aus einem Bild des Karofelds. Unter „Die KI hat gelesen“ siehst du, ob sie richtig gelesen hat; wenn nicht, schreib deutlicher und bewerte noch einmal.</p></div>
+        <p class="leise klein">Die KI liest deine Handschrift aus einem Bild. Unter „Die KI hat gelesen“ siehst du, ob sie richtig gelesen hat; wenn nicht, schreib deutlicher und bewerte noch einmal.</p></div>
     </div>`;
   }
 
@@ -796,7 +805,7 @@ Aufgaben dürfen außer text, loesung, punkte, kriterien auch "fach", "platz", "
         if (!aid) return true;
         const x = d.aufgaben?.[aid];
         if ((x?.versuche?.length || Tinte.hatTinte(e.querySelector(`:scope > .ar-schreibfeld[data-aid="${sel(aid)}"]`))) &&
-          !(await bestaetigen("Aufgabe entfernen?", "Die Aufgabe wird mit Karofeld, Handschrift darin und Bewertung entfernt.", "Entfernen"))) return true;
+          !(await bestaetigen("Aufgabe entfernen?", "Die Aufgabe wird mit Bewertung entfernt. Deine Handschrift im Dokument bleibt.", "Entfernen"))) return true;
         entfernen(d, { aid: [aid] });
         c.geaendert(p, d, e);
         c.kiNeu();
