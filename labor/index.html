@@ -1170,8 +1170,42 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .ar-seite .ar-ue-cod{display:inline-block;margin-right:.6em}
 .ar-seite .ar-ue-typ{display:inline-block;margin-right:.8em;font:600 11.5px var(--sans);letter-spacing:0;padding:2px 7px;border-radius:9px;background:#e1ebfa;color:#1f4f9e}
 .ar-seite .ar-ue-ende{font:12px var(--sans);color:#66686d}
+/* Studio-Feinschliff für Notizen, Aufgaben, Bewertungen und Darstellungen: warmes Papier, Akzent #e2572c, Serif-Überschriften */
+.ar-seite .ar-ki-block{background:#faf9f7;border:1px solid #e5e4e1;border-left:3px solid #e2572c;border-radius:10px;padding:11px 15px 12px;margin:.9em 0 .9em}
+.ar-seite .ar-ki-notiz{border-left-color:#c9a227;background:#fcfaf3}
+.ar-seite .ar-aufgabe{background:#faf9f7;border-color:#e5e4e1;border-left-color:#e2572c;margin-bottom:.35em}
+.ar-seite .ar-bewertung{background:#fbfbf9;border-color:#e5e4e1;border-left-color:#1a7f4b}
+.ar-seite .ar-bewertung.u-teilweise{background:#fbfbf9;border-color:#e5e4e1;border-left-color:#c27c00}
+.ar-seite .ar-bewertung.u-falsch{background:#fbfbf9;border-color:#e5e4e1;border-left-color:#b3261e}
+.ar-seite .ar-bewertung.u-unleserlich,.ar-seite .ar-bewertung.u-leer{background:#fbfbf9;border-color:#e5e4e1;border-left-color:#8a8a8e}
+.ar-seite .ar-bewertung.u-loesung{background:#fbfbf9;border-color:#e5e4e1;border-left-color:#0d0d0e}
+.ar-seite .ar-ki-kopf{font:600 11px/1.4 var(--sans);letter-spacing:.09em;text-transform:uppercase;color:#66686d;margin-bottom:6px}
+.ar-seite .ar-aufgabe .ar-ki-marke{color:#c2410c}.ar-seite .ar-ki-notiz .ar-ki-marke{color:#8a6a00}
+.ar-seite .ar-afg-fach{font:600 11px/1 var(--sans);letter-spacing:.04em;text-transform:none;padding:3px 9px;border-radius:999px;background:#fcefe9;color:#c2410c;border:1px solid #f6d6c8}
+.ar-seite .ar-bw-pkt{font-family:var(--serif);font-size:15px;letter-spacing:0;text-transform:none;color:#0d0d0e}
+.ar-seite .ar-bw-urteil{letter-spacing:0;text-transform:none}
+.ar-seite .ar-ki-k{border-radius:8px;border-color:#e5e4e1;background:#fff;letter-spacing:0;text-transform:none}
+.ar-seite .ar-ki-k:hover{border-color:#e2572c;color:#c2410c}
+.ar-seite .ar-ki-k.haupt{background:#e2572c;border-color:#e2572c;color:#fff}.ar-seite .ar-ki-k.haupt:hover{background:#c2410c;border-color:#c2410c;color:#fff}
+.ar-seite .ar-aufgabe .ar-ki-text{font:16px/1.6 var(--serif);color:#0d0d0e}
+.ar-seite .ar-bw-gelesen{background:#fff;border:1px dashed #d9d7d2;border-radius:8px}
+.ar-seite .ar-bw-loesung summary{color:#c2410c}
+.ar-seite .ar-afg-stand{font-family:var(--serif);font-size:14px;letter-spacing:0;text-transform:none}
+.ar-seite .ar-ue-abb,.ar-seite .ar-ue-schema{background:#fff;border:1px solid #e5e4e1;border-radius:8px}
+.ar-seite .ar-ue-abb figcaption,.ar-seite .ar-ue-mol figcaption{font:italic 13px/1.4 var(--serif);color:#66686d}
+.ar-seite .ar-ue-frage{border:2px dashed #e2572c;color:#e2572c;background:#fcefe9;border-radius:10px}
+.ar-seite .ar-ue-stoff{border:1.5px solid #0d0d0e;background:#fff;border-radius:8px;font-family:var(--serif)}
+.ar-seite .ar-ue-stoff.ue-leer{border:1.5px dashed #e2572c;color:#e2572c;background:#fcefe9}
+.ar-seite .ar-ue-enz{color:#c2410c}
+.ar-seite .ar-ue-typ{background:#fcefe9;color:#c2410c}
+.ar-seite .ar-ue-tab th,.ar-seite .ar-ue-punnett th{background:#f0efec;border-color:#d9d7d2;font-family:var(--sans)}
+.ar-seite .ar-ue-tab td,.ar-seite .ar-ue-punnett td{border-color:#d9d7d2}
+.ar-seite .ar-ue-tab td.ue-leer,.ar-seite .ar-ue-punnett td.ue-leer{background:#fcefe9;border-color:#f0cdbd}
+.ar-seite .ar-schreibfeld[data-aid]{border-color:#e5e4e1;border-radius:10px}
+.ar-seite .ar-schreibfeld.kariert[data-aid]{background-image:linear-gradient(#ebe9e4 1px,transparent 1px),linear-gradient(90deg,#ebe9e4 1px,transparent 1px)}
+.ar-seite.a4 .ar-schreibfeld[data-aid]::before{color:#b5b2ab}
+@keyframes ki-blink{0%,40%{box-shadow:0 0 0 4px rgba(226,87,44,.35)}100%{box-shadow:0 0 0 0 rgba(226,87,44,0)}}
 .ar-seite .ar-ki-blink{animation:ki-blink 1.6s ease-out}
-@keyframes ki-blink{0%,40%{box-shadow:0 0 0 4px rgba(47,111,214,.35)}100%{box-shadow:0 0 0 0 rgba(47,111,214,0)}}
 @media (pointer:coarse){.ar-seite .ar-ki-k{min-height:36px;padding:6px 12px;font-size:13.5px}}
 /* KI-Spalte: Schalter und Reiter „Üben“ */
 .ar-ki-schreibt{display:flex;align-items:center;gap:12px;padding:9px 16px;border-bottom:1px solid var(--linie);font-size:13px;line-height:1.35;cursor:pointer}
