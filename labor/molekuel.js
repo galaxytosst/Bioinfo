@@ -428,6 +428,185 @@ window.MolekuelModul = function (c) {
     return m;
   }
 
+  // ================================================================ SMILES lesen (für Übungsaufgaben)
+  /* Liest SMILES ohne Stereo: Organische Atome, [Klammeratome] mit H und Ladung, = # – Bindungen, Verzweigungen, Ringe (1–9, %nn),
+   * aromatische Kleinbuchstaben (werden in eine Kekulé-Struktur umgewandelt) und getrennte Teile mit ".". Die Lage entsteht aus einem
+   * groben Zickzack und wird mit formatieren() geglättet. Wirft einen Fehler bei unlesbarer Eingabe. */
+  function ausSmiles(text) {
+    const s = String(text || "").trim().replace(/\s+/g, "");
+    if (!s) throw new Error("Leeres SMILES.");
+    const m = leer();
+    const ORG = ["Cl", "Br", "B", "C", "N", "O", "P", "S", "F", "I"], ARO = ["b", "c", "n", "o", "p", "s"];
+    const arom = new Set(), mitH = new Map();
+    let vorher = null, bindung = null, i = 0;
+    const keller = [], ring = new Map();
+    const neu = (el, extra = {}) => {
+      if (!WERTIGKEIT[el]) throw new Error(`Unbekanntes Element „${el}“.`);
+      const a = { id: m.naechste++, el, x: 0, y: 0, ladung: 0, ...extra };
+      m.atome.push(a);
+      return a;
+    };
+    const binde = (x, y, ord, aro = false) => {
+      if (x.id === y.id) throw new Error("Atom mit sich selbst verbunden.");
+      if (bindungZwischen(m, x.id, y.id)) throw new Error("Doppelte Bindung zwischen zwei Atomen.");
+      const b = { id: m.naechste++, a: x.id, b: y.id, ord, stereo: 0 };
+      if (aro) b.aro = true;
+      m.bindungen.push(b);
+    };
+    const anfuegen = (a, aromatisch) => {
+      if (aromatisch) arom.add(a.id);
+      if (vorher) {
+        const ord = bindung === "=" ? 2 : bindung === "#" ? 3 : 1;
+        binde(vorher, a, ord, bindung === null && arom.has(vorher.id) && aromatisch);
+      }
+      vorher = a; bindung = null;
+    };
+    while (i < s.length) {
+      const z = s[i];
+      if (z === "(") { if (!vorher) throw new Error("Verzweigung ohne Atom."); keller.push(vorher); i++; }
+      else if (z === ")") { vorher = keller.pop(); if (!vorher) throw new Error("Klammer ')' ohne '('."); bindung = null; i++; }
+      else if (z === ".") { vorher = null; bindung = null; i++; }
+      else if (z === "=" || z === "#" || z === "-" || z === ":") { bindung = z === "-" || z === ":" ? null : z; i++; }
+      else if (z === "/" || z === "\\") { i++; }
+      else if (z === "[") {
+        const e = s.indexOf("]", i);
+        if (e < 0) throw new Error("Eckige Klammer nicht geschlossen.");
+        const w = /^(\d*)([A-Z][a-z]?|[bcnops]|se|as)(@{0,2})(H(\d?))?((?:\+{1,3}|-{1,3}|[+-]\d)?)(?::\d+)?$/.exec(s.slice(i + 1, e));
+        if (!w) throw new Error(`Klammeratom „${s.slice(i, e + 1)}“ nicht lesbar.`);
+        const aromatisch = w[2] === w[2].toLowerCase();
+        const el = aromatisch ? w[2].toUpperCase() : w[2];
+        let q = 0;
+        if (w[6]) { const mm = /^([+-])(\d)?$/.exec(w[6]); q = mm ? (mm[1] === "+" ? 1 : -1) * (mm[2] ? +mm[2] : 1) : (w[6][0] === "+" ? 1 : -1) * w[6].length; }
+        const a = neu(el, { ladung: q, ...(q ? { qFest: true } : {}) });
+        if (w[4]) mitH.set(a.id, w[5] ? +w[5] : 1);
+        anfuegen(a, aromatisch);
+        i = e + 1;
+      } else if (z >= "0" && z <= "9" || z === "%") {
+        let nr, l = 1;
+        if (z === "%") { nr = s.slice(i + 1, i + 3); l = 3; if (!/^\d\d$/.test(nr)) throw new Error("Ringnummer nach % unlesbar."); } else nr = z;
+        if (!vorher) throw new Error("Ringnummer ohne Atom.");
+        if (ring.has(nr)) {
+          const r = ring.get(nr); ring.delete(nr);
+          const ord = bindung === "=" ? 2 : bindung === "#" ? 3 : r.bindung === "=" ? 2 : r.bindung === "#" ? 3 : 1;
+          binde(r.atom, vorher, ord, ord === 1 && !bindung && !r.bindung && arom.has(r.atom.id) && arom.has(vorher.id));
+        } else ring.set(nr, { atom: vorher, bindung });
+        bindung = null; i += l;
+      } else {
+        const zwei = s.slice(i, i + 2);
+        let el = null, aromatisch = false;
+        if (zwei === "Cl" || zwei === "Br") el = zwei;
+        else if (ORG.includes(z)) el = z;
+        else if (ARO.includes(z)) { el = z.toUpperCase(); aromatisch = true; }
+        else throw new Error(`Unbekanntes Zeichen „${z}“ im SMILES.`);
+        anfuegen(neu(el), aromatisch);
+        i += el.length;
+      }
+    }
+    if (keller.length) throw new Error("Klammer '(' nicht geschlossen.");
+    if (ring.size) throw new Error("Ringschluss nicht geschlossen.");
+    if (m.atome.length > 80) throw new Error("Struktur zu groß.");
+
+    // Aromaten → Kekulé: Atome, die eine Doppelbindung brauchen, per Rückverfolgung paaren
+    const braucht = [];
+    for (const a of m.atome) {
+      if (!arom.has(a.id)) continue;
+      const nb = nachbarn(m, a.id);
+      if (nb.some(({ b }) => b.ord > 1)) continue;                       // hat schon eine Doppelbindung (z. B. c=O)
+      const ringNb = nb.filter(({ b }) => b.aro).length;
+      const gebunden = nb.length + (mitH.get(a.id) || 0);
+      const zweiElektronen = a.el === "O" || a.el === "S" || (a.el === "N" && (mitH.get(a.id) || gebunden >= 3)) || (a.el === "P" && gebunden >= 3);
+      if (zweiElektronen || ringNb < 2 && a.el !== "N" && a.el !== "C") continue;
+      if (a.ladung && a.el !== "N" && a.el !== "C") continue;
+      braucht.push(a.id);
+    }
+    const frei = new Set(braucht);
+    const bAro = m.bindungen.filter((b) => b.aro);
+    const paaren = (liste) => {
+      if (!liste.length) return true;
+      const [x, ...rest] = liste;
+      for (const b of bAro) {
+        const y = b.a === x ? b.b : b.b === x ? b.a : null;
+        if (y == null || !frei.has(y) || !rest.includes(y)) continue;
+        b.ord = 2; frei.delete(y);
+        if (paaren(rest.filter((r) => r !== y))) return true;
+        b.ord = 1; frei.add(y);
+      }
+      return false;
+    };
+    if (braucht.length && !paaren(braucht)) throw new Error("Aromatisches System lässt sich nicht als Kekulé-Struktur schreiben.");
+    for (const b of m.bindungen) delete b.aro;
+
+    // Anfangslage: Ringe als regelmäßige Vielecke (verschmolzene Ringe über die gemeinsame Kante), Ketten nach außen
+    const pos = new Map();
+    const alleRinge = ringeFinden(m);
+    const radius = (n) => 1 / (2 * Math.sin(Math.PI / n));
+    const polygon = (r, mx, my, w0, dir) => r.forEach((id, k) => pos.set(id, { x: mx + radius(r.length) * Math.cos(w0 + dir * k * 2 * Math.PI / r.length), y: my + radius(r.length) * Math.sin(w0 + dir * k * 2 * Math.PI / r.length) }));
+    const ringVonAtom = (id) => alleRinge.find((r) => r.includes(id) && !r.every((x) => pos.has(x)));
+    const verschmolzen = () => {
+      let fertig = false;
+      while (!fertig) {
+        fertig = true;
+        for (const r of alleRinge) {
+          if (r.every((x) => pos.has(x))) continue;
+          const n = r.length;
+          const i = r.findIndex((x, k) => pos.has(x) && pos.has(r[(k + 1) % n]));
+          if (i < 0) continue;
+          const u = pos.get(r[i]), v = pos.get(r[(i + 1) % n]);
+          const mx = (u.x + v.x) / 2, my = (u.y + v.y) / 2, ex = v.x - u.x, ey = v.y - u.y, nl = Math.hypot(ex, ey) || 1;
+          const ap = radius(n) * Math.cos(Math.PI / n);
+          let nx = -ey / nl, ny = ex / nl;
+          const platziert = [...pos.values()];
+          const sx = platziert.reduce((t, q) => t + q.x, 0) / platziert.length, sy = platziert.reduce((t, q) => t + q.y, 0) / platziert.length;
+          if ((mx + nx - sx) ** 2 + (my + ny - sy) ** 2 < (mx - nx - sx) ** 2 + (my - ny - sy) ** 2) { nx = -nx; ny = -ny; }
+          const cx = mx + nx * ap, cy = my + ny * ap;
+          const wu = Math.atan2(u.y - cy, u.x - cx), wv = Math.atan2(v.y - cy, v.x - cx);
+          let dw = wv - wu; while (dw > Math.PI) dw -= 2 * Math.PI; while (dw < -Math.PI) dw += 2 * Math.PI;
+          const dir = dw > 0 ? 1 : -1;
+          r.forEach((id, k) => { if (!pos.has(id)) { const w = wu + dir * (((k - i + n) % n) * 2 * Math.PI) / n; pos.set(id, { x: cx + radius(n) * Math.cos(w), y: cy + radius(n) * Math.sin(w) }); } });
+          fertig = false;
+        }
+      }
+    };
+    let versatz = 0;
+    for (const wurzel of m.atome) {
+      if (pos.has(wurzel.id)) continue;
+      const r0 = alleRinge.find((r) => r.includes(wurzel.id) && !r.some((x) => pos.has(x)));
+      if (r0) polygon(r0, versatz + radius(r0.length), 0, Math.PI, 1); else pos.set(wurzel.id, { x: versatz, y: 0 });
+      verschmolzen();
+      const stapel = [...pos.keys()].filter((id) => !m.atome.find((a) => a.id === id)?.fertig);
+      for (let k = 0; k < stapel.length; k++) {
+        const id = stapel[k], P = pos.get(id);
+        const nb = nachbarn(m, id).map(({ n }) => n);
+        const gesetzt = nb.filter((n) => pos.has(n.id)).map((n) => Math.atan2(pos.get(n.id).y - P.y, pos.get(n.id).x - P.x));
+        const neue = nb.filter((n) => !pos.has(n.id));
+        for (const n of neue) {
+          if (pos.has(n.id)) continue;
+          let beste = 0, bestAbst = -1;
+          for (let c = 0; c < 24; c++) {
+            const w = (c * Math.PI) / 12;
+            const ab = Math.min(Math.PI, ...gesetzt.map((g) => Math.abs(Math.atan2(Math.sin(w - g), Math.cos(w - g)))));
+            if (ab > bestAbst + 1e-9) { bestAbst = ab; beste = w; }
+          }
+          const ring = alleRinge.find((r) => r.includes(n.id) && !r.some((x) => pos.has(x)));
+          if (ring) {
+            const R = radius(ring.length), cx = P.x + Math.cos(beste) * (1 + R), cy = P.y + Math.sin(beste) * (1 + R);
+            const i = ring.indexOf(n.id), w0 = Math.atan2(P.y - cy, P.x - cx);
+            ring.forEach((rid, kk) => pos.set(rid, { x: cx + R * Math.cos(w0 + (((kk - i + ring.length) % ring.length) * 2 * Math.PI) / ring.length), y: cy + R * Math.sin(w0 + (((kk - i + ring.length) % ring.length) * 2 * Math.PI) / ring.length) }));
+            verschmolzen();
+            for (const rid of ring) if (!stapel.includes(rid)) stapel.push(rid);
+          } else { pos.set(n.id, { x: P.x + Math.cos(beste), y: P.y + Math.sin(beste) }); stapel.push(n.id); }
+          gesetzt.push(beste);
+        }
+        for (const q of pos.keys()) if (!stapel.includes(q)) stapel.push(q);
+      }
+      versatz = Math.max(...[...pos.values()].map((q) => q.x)) + 1.8;
+    }
+    for (const a of m.atome) { const q = pos.get(a.id) || { x: 0, y: 0 }; a.x = q.x; a.y = q.y; }
+    ladungenAnpassen(m);
+    for (let versuch = 0; versuch < 2; versuch++) formatieren(m);
+    return m;
+  }
+
   // ================================================================ Dokument
   function element({ mol, name }) {
     const f = summenformel(mol);
@@ -668,5 +847,5 @@ window.MolekuelModul = function (c) {
     return ende;
   }
 
-  return { bearbeiten, element, neuSetzen, alsText, svg, summenformel, smiles, ausMolfile, hAnzahl, formatieren, intern: { ring, freieRichtung, leer, neuesAtom, verbinden, ringeFinden, zuViel, ladungenAnpassen } };
+  return { bearbeiten, element, neuSetzen, alsText, svg, summenformel, smiles, ausSmiles, ausMolfile, hAnzahl, formatieren, intern: { ring, freieRichtung, leer, neuesAtom, verbinden, ringeFinden, zuViel, ladungenAnpassen } };
 };

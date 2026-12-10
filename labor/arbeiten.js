@@ -2645,7 +2645,7 @@ window.ArbeitenModul = function (c) {
   }
 
   /* Lernen mit der KI im Dokument (Notizen, Übungsaufgaben, Bewertung): lernki.js */
-  const LernKi = window.LernKiModul({ KI, $, esc, md, meldung, bestaetigen, jetzt, kuerze, neueId, Formeln, Tinte, ICON,
+  const LernKi = window.LernKiModul({ KI, $, esc, md, meldung, bestaetigen, jetzt, kuerze, neueId, Formeln, Tinte, ICON, Molekuel, DokDiagramm,
     zustand: () => S, regeln: () => REGELN, formelnErsetzen: (el) => formelnErsetzen(el), geaendert: (p, d, ed) => geaendert(p, d, ed), kiNeu: () => kiNeu(),
     arbeit: (t) => { S.arbeit = t; kiNeu(); } });
 
