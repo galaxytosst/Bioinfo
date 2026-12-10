@@ -961,7 +961,7 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 ::highlight(ar-such){background-color:rgba(255,213,0,.45)}
 .ar-seite a{color:#1d5fbf;text-decoration:underline}
 .ar-bild{margin:1em auto;text-align:center;cursor:grab}
-.ar-bild img{max-width:100%;height:auto;display:block;margin:0 auto;border-radius:2px}
+.ar-bild img{width:100%;max-width:100%;height:auto;display:block;margin:0 auto;border-radius:2px}
 .ar-bild figcaption{font:13.5px/1.4 var(--serif);color:#46464a;margin-top:6px;outline:none;cursor:text}
 .ar-formel,.ar-formel-block,.ar-molekuel{cursor:grab}
 .ar-zieht{opacity:.35}
@@ -1052,6 +1052,21 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .dd-zwei{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .dd-vorschau{background:#fff;color:#1b1b1d;border:1px dashed var(--linie);border-radius:8px;padding:8px}.dd-vorschau svg{width:100%;height:auto}
 @media (max-width:760px){.dd-raster{grid-template-columns:1fr}}
+/* Bilder: Layouts wie in Word */
+.ar-bild.lay-oben{display:block;margin:1em auto}
+.ar-bild.lay-oben.aus-links{margin-left:0;margin-right:auto}.ar-bild.lay-oben.aus-rechts{margin-left:auto;margin-right:0}
+.ar-bild.lay-links{float:left;margin:.25em 1.3em .6em 0;clear:left}
+.ar-bild.lay-rechts{float:right;margin:.25em 0 .6em 1.3em;clear:right}
+.ar-bild.lay-zeile{display:inline-block;vertical-align:text-bottom;margin:0 .15em;line-height:0}
+.ar-bild.lay-zeile img{display:inline-block}
+.ar-bild.ohne-titel figcaption{display:none}
+.ar-bild.rahmen img{border:1px solid #bdbbb6;padding:3px;background:#fff}
+.ar-seite h1,.ar-seite h2,.ar-seite h3,.ar-seite .ar-tabelle,.ar-seite .ar-diagramm,.ar-seite .ar-formel-block{clear:both}
+.ar-bild.ar-gewaehlt img{outline:2px solid #e2572c;outline-offset:2px}
+.ar-bildgriff{position:absolute;width:12px;height:12px;background:#fff;border:2px solid #e2572c;border-radius:3px;pointer-events:none;z-index:3}
+.ar-bildecke,.ar-bildecke *{cursor:nwse-resize!important}
+.ar-werkzeuge [aria-pressed="true"]{background:color-mix(in srgb,var(--akzent) 16%,transparent);color:var(--akzent)}
+#ar-woerter,#ar-zustand{white-space:nowrap}
 </style>
 <link rel="stylesheet" href="vendor/temml/Temml-Local.css">
 </head>

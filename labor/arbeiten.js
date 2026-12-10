@@ -125,6 +125,36 @@ window.ArbeitenModul = function (c) {
 
   /* Eingefügtes HTML (z. B. aus Word) auf erlaubte Tags reduzieren, alle Attribute weg. */
   const ERLAUBT = new Set(["P", "H1", "H2", "H3", "B", "STRONG", "I", "EM", "U", "SUP", "SUB", "UL", "OL", "LI", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH", "BLOCKQUOTE", "BR"]);
+  /* Reiner Text: Leerzeile trennt Absätze, einzelne Zeilenumbrüche bleiben als <br>. */
+  function textAbsaetze(text) {
+    return text.replace(/\r/g, "").split(/\n[ \t]*\n+/).map((a) => a.trim()).filter(Boolean)
+      .map((a) => `<p>${esc(a).replace(/\n/g, "<br>")}</p>`).join("");
+  }
+  /* Struktur aufräumen, damit jede Zeile einem Absatz gehört: lose Texte in <p>, <p> an Leerzeilen (<br><br>) teilen,
+     klassenlose <div> auflösen. Ändert nur die Gliederung, nicht den Text. */
+  const BLOCK = /^(P|H1|H2|H3|H4|H5|H6|UL|OL|LI|BLOCKQUOTE|TABLE|FIGURE|DIV|SECTION|ARTICLE|PRE|HR)$/;
+  function normalisieren(ed) {
+    let geaendertJa = false;
+    ed.querySelectorAll(".ar-gewaehlt").forEach((x) => x.classList.remove("ar-gewaehlt"));
+    ed.querySelectorAll(":scope > div:not([class]), :scope > section, :scope > article").forEach((dv) => {
+      if ([...dv.children].some((x) => BLOCK.test(x.tagName))) dv.replaceWith(...dv.childNodes);
+      else { const p = document.createElement("p"); p.append(...dv.childNodes); dv.replaceWith(p); }
+      geaendertJa = true;
+    });
+    let lose = [];
+    const packen = () => { if (lose.some((n) => n.nodeType === 1 || n.textContent.trim())) { const p = document.createElement("p"); lose[0].before(p); p.append(...lose); geaendertJa = true; } lose = []; };
+    [...ed.childNodes].forEach((n) => { if (n.nodeType === 3 || (n.nodeType === 1 && !BLOCK.test(n.tagName) && !n.className)) lose.push(n); else packen(); });
+    packen();
+    ed.querySelectorAll(":scope > p").forEach((p) => {
+      if (!/<br>\s*(<br>\s*)+/i.test(p.innerHTML)) return;
+      const teile = p.innerHTML.split(/<br>\s*(?:<br>\s*)+/i).filter((x) => x.replace(/<br>|\s|&nbsp;/g, ""));
+      if (teile.length < 2) return;
+      const stil = p.getAttribute("style");
+      p.replaceWith(...teile.map((t) => { const q = document.createElement("p"); q.innerHTML = t.replace(/^(<br>\s*)+|(<br>\s*)+$/g, ""); if (stil) q.setAttribute("style", stil); return q; }));
+      geaendertJa = true;
+    });
+    return geaendertJa;
+  }
   function saeubern(html) {
     const quelle = new DOMParser().parseFromString(html, "text/html").body;
     const ziel = document.createElement("div");
@@ -132,7 +162,19 @@ window.ArbeitenModul = function (c) {
       for (const n of von.childNodes) {
         if (n.nodeType === 3) { nach.append(n.textContent); continue; }
         if (n.nodeType !== 1 || /^(SCRIPT|STYLE|META|LINK|TITLE|XML)$/.test(n.tagName)) continue;
-        if (ERLAUBT.has(n.tagName)) { const k = document.createElement(n.tagName); nach.append(k); kopiere(n, k); } else kopiere(n, nach);
+        if (n.tagName === "IMG" && /^(data:image\/|https:\/\/)/.test(n.getAttribute("src") || "")) {
+          const f = document.createElement("figure"); f.className = "ar-bild lay-oben aus-mitte ohne-titel"; f.setAttribute("contenteditable", "false"); f.setAttribute("draggable", "true");
+          const w = parseFloat(n.getAttribute("width")); f.style.width = w ? Math.min(100, w / 6.24).toFixed(0) + "%" : "60%";
+          const im = document.createElement("img"); im.src = n.getAttribute("src"); im.alt = n.getAttribute("alt") || ""; f.append(im);
+          f.insertAdjacentHTML("beforeend", '<figcaption contenteditable="true"><span class="ar-abb-nr" contenteditable="false"></span>Bild</figcaption>');
+          ziel.append(f); continue;
+        }
+        if (ERLAUBT.has(n.tagName)) { const k = document.createElement(n.tagName); nach.append(k); kopiere(n, k); }
+        else if (/^(H4|H5|H6)$/.test(n.tagName)) { const k = document.createElement("h3"); nach.append(k); kopiere(n, k); }
+        else if (/^(DIV|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|DD|DT|FIGCAPTION|CAPTION|PRE)$/.test(n.tagName) && nach === ziel) {
+          if ([...n.children].some((x) => /^(P|H\d|UL|OL|TABLE|BLOCKQUOTE|DIV|SECTION|ARTICLE|PRE)$/.test(x.tagName))) kopiere(n, nach);
+          else if (n.textContent.trim()) { const k = document.createElement("p"); nach.append(k); kopiere(n, k); }
+        } else kopiere(n, nach);
       }
     };
     kopiere(quelle, ziel);
@@ -165,7 +207,7 @@ window.ArbeitenModul = function (c) {
     }
     tabellenEinhuellen(ed);
     ed.querySelectorAll(".ar-tab-nr").forEach((n, i) => { if (n.textContent !== `Tab. ${i + 1}: `) n.textContent = `Tab. ${i + 1}: `; });
-    ed.querySelectorAll(".ar-abb-nr").forEach((n, i) => { if (n.textContent !== `Abb. ${i + 1}: `) n.textContent = `Abb. ${i + 1}: `; });
+    [...ed.querySelectorAll(".ar-abb-nr")].filter((n) => !n.closest(".ohne-titel")).forEach((n, i) => { if (n.textContent !== `Abb. ${i + 1}: `) n.textContent = `Abb. ${i + 1}: `; });
     ed.querySelectorAll(".ar-formel-block .ar-formel-nr").forEach((n, i) => { if (n.textContent !== `(${i + 1})`) n.textContent = `(${i + 1})`; });
     let v = ed.querySelector(".ar-litverz");
     if (!v && !verzeichnis) return reihe;
@@ -517,6 +559,10 @@ window.ArbeitenModul = function (c) {
       ["formel", "∑ Formel", "Formel einfügen"], ["reaktion", "⇌ Reaktion", "Chemische Gleichung einfügen"], ["molekuel", "⌬ Molekül", "Molekül zeichnen (Skelett- und Keilstrichformel)"], "|",
       ["zitat", "[1] Zitat", "Quelle zitieren"], ["verzeichnis", "Literatur", "Literaturverzeichnis einfügen oder aktualisieren"],
       ["ivz", "≡ Inhalt", "Inhaltsverzeichnis an der Cursorstelle einfügen oder aktualisieren"], ["umbruch", "⤓ Seitenumbruch", "Seitenumbruch: der Text danach beginnt auf einer neuen Seite (Strg+Enter)"]],
+    bild: [["b-zeile", "▭ Mit Text in Zeile", "Bild steht wie ein Buchstabe in der Textzeile"], ["b-oben", "☰ Oben und unten", "Bild in eigener Zeile, Text darüber und darunter"],
+      ["b-links", "◧ Links, Text umfließt", "Bild links, Text fließt rechts daneben"], ["b-rechts", "◨ Rechts, Text umfließt", "Bild rechts, Text fließt links daneben"], "|",
+      ["ba-links", "⇤", "Bild links ausrichten"], ["ba-mitte", "↔", "Bild zentrieren"], ["ba-rechts", "⇥", "Bild rechts ausrichten"], "bildbreite", "|",
+      ["b-titel", "Beschriftung", "Bildunterschrift „Abb. n“ an/aus"], ["b-rahmen", "▢ Rahmen", "Dünnen Rahmen an/aus"], ["b-ersetzen", "↻ Ersetzen", "Anderes Bild an dieser Stelle"], ["b-weg", "🗑 Löschen", "Bild löschen (Entf)"]],
     tabelle: [["z-oben", "⤒ Zeile oben", "Zeile oberhalb einfügen"], ["z-unten", "⤓ Zeile unten", "Zeile unterhalb einfügen"],
       ["s-links", "⇤ Spalte links", "Spalte links einfügen"], ["s-rechts", "⇥ Spalte rechts", "Spalte rechts einfügen"], "|",
       ["z-weg", "Zeile löschen", "Zeile löschen"], ["s-weg", "Spalte löschen", "Spalte löschen"], ["t-weg", "🗑 Tabelle", "Ganze Tabelle löschen"], "|",
@@ -542,6 +588,8 @@ window.ArbeitenModul = function (c) {
         <button type="button" class="ar-wz" data-ar="marker-weg" title="Hervorhebung entfernen" aria-label="Hervorhebung entfernen">⊘</button>`;
       if (w === "abstand") return `<select class="feld ar-klein" data-ar="abstand" title="Zeilenabstand" aria-label="Zeilenabstand"><option value="">Zeilen …</option>
         ${["1.0", "1.15", "1.5", "2.0"].map((x) => `<option value="${x}">${x.replace(".", ",")}</option>`).join("")}</select>`;
+      if (w === "bildbreite") return `<select class="feld ar-klein" data-ar="bildbreite" title="Breite" aria-label="Bildbreite"><option value="">Breite …</option>
+        ${[15, 25, 33, 50, 66, 75, 100].map((b) => `<option value="${b}">${b} %</option>`).join("")}<option value="orig">Originalgröße</option></select>`;
       if (w === "tabstil") return `<select class="feld ar-klein" data-ar="tabstil" title="Tabellenformat" aria-label="Tabellenformat"><option value="">Format …</option>
         ${TABSTILE.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select>
         <select class="feld ar-klein" data-ar="tabausr" title="Ausrichtung und Breite" aria-label="Tabellenbreite"><option value="">Breite …</option>
@@ -559,8 +607,8 @@ window.ArbeitenModul = function (c) {
     return reiter(d.id, p) + `<div class="t-ansicht ar-editor ${Z.einst.kiZu ? "ki-zu" : ""}">
       <div class="ar-arbeitsflaeche">
         <div class="ar-menue">
-          <div class="ar-band-reiter" role="tablist">${[["start", "Start"], ["einfuegen", "Einfügen"], ["zeichnen", "✎ Zeichnen"], ["ansicht", "Ansicht"], ["tabelle", "Tabelle"]].map(([k, t]) =>
-            `<button type="button" role="tab" data-band="${k}" aria-selected="${band === k}" ${k === "tabelle" ? 'class="ar-kontext" hidden' : ""}>${t}</button>`).join("")}
+          <div class="ar-band-reiter" role="tablist">${[["start", "Start"], ["einfuegen", "Einfügen"], ["zeichnen", "✎ Zeichnen"], ["ansicht", "Ansicht"], ["tabelle", "Tabelle"], ["bild", "Bildformat"]].map(([k, t]) =>
+            `<button type="button" role="tab" data-band="${k}" aria-selected="${band === k}" ${k === "tabelle" || k === "bild" ? 'class="ar-kontext" hidden' : ""}>${t}</button>`).join("")}
             <span class="ar-rechts"><span class="ar-zoomleiste"><button type="button" class="ar-wz" data-a="ar-zoom" data-z="-1" title="Verkleinern (Strg+−)" aria-label="Verkleinern">−</button><button type="button" class="ar-zoomwert klein" data-a="ar-zoom" data-z="0" title="Seitenbreite" id="ar-zoomwert">100 %</button><button type="button" class="ar-wz" data-a="ar-zoom" data-z="1" title="Vergrößern (Strg++)" aria-label="Vergrößern">+</button></span>
               <span class="leise klein" id="ar-woerter"></span><span class="leise klein" id="ar-zustand">gespeichert</span>
               <button type="button" class="knopf mini" data-a="ar-export">${ICON.bericht} Ausgeben</button></span></div>
@@ -576,8 +624,9 @@ window.ArbeitenModul = function (c) {
             <div class="ar-gruppe ar-zeichnen" data-band-inhalt="zeichnen" ${band === "zeichnen" ? "" : "hidden"}>${Tinte.bandHtml()}</div>
             <div class="ar-gruppe" data-band-inhalt="ansicht" ${band === "ansicht" ? "" : "hidden"}>${bandHtml("ansicht")}</div>
             <div class="ar-gruppe" data-band-inhalt="tabelle" hidden>${bandHtml("tabelle")}</div>
+            <div class="ar-gruppe" data-band-inhalt="bild" hidden>${bandHtml("bild")}</div>
           </div>
-          <input type="file" id="ar-bilddatei" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+          <input type="file" id="ar-bilddatei" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden>
         </div>
         <div class="ar-papierbahn">
           <input class="ar-doktitel" data-a="ar-doktitel" value="${esc(d.titel)}" aria-label="Titel des Dokuments" spellcheck="false">
@@ -585,7 +634,7 @@ window.ArbeitenModul = function (c) {
             <article class="ar-seite a4" id="ar-seite" data-did="${esc(d.id)}" contenteditable="true" spellcheck="${Z.einst.arRechtschreib === false ? "false" : "true"}" lang="de"
               aria-label="Dokument ${esc(d.titel)}"></article>
             <div class="ar-nummern" id="ar-nummern" aria-hidden="true"></div>
-            <svg class="ar-tinte" id="ar-tinte" xmlns="http://www.w3.org/2000/svg" aria-label="Handschrift"></svg></div>
+            <svg class="ar-tinte" id="ar-tinte" xmlns="http://www.w3.org/2000/svg" aria-label="Handschrift"></svg><div class="ar-bildgriff" id="ar-bildgriff" hidden></div></div>
         </div>
       </div>
       <div class="griff" data-var="--k" data-seite="rechts" data-min="300" data-max="680" role="separator" aria-orientation="vertical" aria-label="Breite der KI-Spalte" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
@@ -705,6 +754,7 @@ window.ArbeitenModul = function (c) {
     woerterZeigen(d);
     kiNeu();
     markierungen(d);
+    if (normalisieren(ed)) { nummerieren(p, ed); d.html = ed.innerHTML; dokSpeichernBald(p, d, 500); }
     editorEinrichten(p, d, ed);
   }
 
@@ -745,20 +795,25 @@ window.ArbeitenModul = function (c) {
     const anfang = (k) => k * T + A4.oben, ende = (k) => k * T + A4.h - A4.unten;
     const regeln = [], neueSeite = [];
     let schub = 0, erzwingen = false, letzt = 0, vorher = null;
+    const zoom = parseFloat($("#ar-stapel")?.style.zoom) || 1, edOben = ed.getBoundingClientRect().top;
+    const lage = (el) => { const r = el.getBoundingClientRect(); return { top: (r.top - edOben) / zoom, h: r.height / zoom }; };
+    // Behälter, deren Kinder einzeln umbrochen werden dürfen (Listen, Zitatblöcke, eingefügte div-Gruppen)
+    const behaelter = (el) => /^(UL|OL|BLOCKQUOTE|DIV|SECTION|ARTICLE)$/.test(el.tagName) && !el.className && el.children.length > 1;
     const gehen = (eltern, pfad) => {
       [...eltern.children].forEach((el, i) => {
         const sel = `${pfad} > :nth-child(${i + 1})`;
         const cs = getComputedStyle(el);
         if (cs.display === "none" || cs.position === "absolute") return;
-        const top = el.offsetTop + schub, h = el.offsetHeight;
+        const { top: top0, h } = lage(el), top = top0 + schub;
         const k = Math.max(0, Math.floor(top / T));
         let ziel = null;
         if (erzwingen) { if (top > anfang(k) + 1) ziel = anfang(k + 1); }
         else if (top > ende(k) - 1) ziel = anfang(k + 1);                                  // beginnt im unteren Rand
         else if (top + h > ende(k) + 1 && top > anfang(k) + 1) {
-          if (/^(UL|OL)$/.test(el.tagName) && el.children.length > 1) { erzwingen = false; gehen(el, sel); vorher = el; return; }
+          if (behaelter(el)) { erzwingen = false; gehen(el, sel); vorher = el; return; }
           if (h <= nutz) ziel = anfang(k + 1);
-        }
+          else if (el.classList.contains("ar-tabelle")) { zeilenUmbrechen(el, sel); vorher = el; return; }
+        } else if (h > nutz && el.classList.contains("ar-tabelle")) { zeilenUmbrechen(el, sel); vorher = el; return; }
         if (ziel !== null) {
           const dy = ziel - top;
           const mt = parseFloat(cs.marginTop) || 0;
@@ -768,9 +823,31 @@ window.ArbeitenModul = function (c) {
           schub += dy;
         }
         erzwingen = el.classList.contains("ar-umbruch");
-        letzt = Math.max(letzt, el.offsetTop + schub - (ziel !== null ? 0 : 0) + h);
+        letzt = Math.max(letzt, top0 + schub + h);
         vorher = el;
       });
+    };
+    /* Tabelle höher als eine Seite: Zeilen einzeln auf die nächste Seite schieben (Abstand über padding-top der Zellen). */
+    const zeilenUmbrechen = (fig, sel) => {
+      const t = fig.querySelector(":scope > table"); if (!t) return;
+      [...t.rows].forEach((tr) => {
+        const { top: top0, h } = lage(tr), top = top0 + schub, k = Math.max(0, Math.floor(top / T));
+        if ((top + h > ende(k) + 1 && top > anfang(k) + 1 && h <= nutz) || top > ende(k) - 1) {
+          const dy = anfang(k + 1) - top;
+          const teil = tr.parentElement === t ? "" : ` > ${tr.parentElement.tagName.toLowerCase()}:nth-of-type(${[...t.children].filter((x) => x.tagName === tr.parentElement.tagName).indexOf(tr.parentElement) + 1})`;
+          const pt = parseFloat(getComputedStyle(tr.cells[0] || tr).paddingTop) || 0;
+          const zs = `${sel} > table${teil} > tr:nth-child(${[...tr.parentElement.children].indexOf(tr) + 1}) > *`;
+          regeln.push(`${zs}{padding-top:${(pt + dy).toFixed(1)}px!important}`);
+          // Gitterlinien nicht durch die Lücke zwischen den Seiten ziehen: senkrechte Linien erst ab der neuen Seite zeichnen
+          if (fig.classList.contains("gitter")) regeln.push(`${zs}{border-left-color:transparent!important;border-right-color:transparent!important;background-color:transparent!important;
+            background-image:linear-gradient(#bdbbb6,#bdbbb6),linear-gradient(#bdbbb6,#bdbbb6),linear-gradient(#bdbbb6,#bdbbb6)!important;background-repeat:no-repeat!important;
+            background-size:1px calc(100% - ${dy.toFixed(1)}px),1px calc(100% - ${dy.toFixed(1)}px),100% 1px!important;background-position:left bottom,right bottom,left ${dy.toFixed(1)}px!important}`);
+          neueSeite.push(tr);
+          schub += dy;
+        }
+        letzt = Math.max(letzt, top0 + schub + h);
+      });
+      vorher = fig;
     };
     gehen(ed, "#ar-seite");
     S.neueSeite = neueSeite;
@@ -782,6 +859,7 @@ window.ArbeitenModul = function (c) {
     stil.textContent += `\n#ar-seite.a4{min-height:${seiten * T - A4.luecke}px}`;
     const nr = $("#ar-nummern");
     if (nr && nr.childElementCount !== seiten) nr.innerHTML = Array.from({ length: seiten }, (_, k) => `<span style="top:${k * T + A4.h - 46}px">${k + 1}</span>`).join("");
+    griffSetzen();
     if (S.seiten !== seiten) { S.seiten = seiten; const d = S.doks[ed.dataset.did]; if (d) woerterZeigen(d); }
   }
 
@@ -804,6 +882,7 @@ window.ArbeitenModul = function (c) {
     $(".ar-zoomleiste").addEventListener("mousedown", (ev) => ev.preventDefault());
     $(".ar-zoomleiste").addEventListener("click", (ev) => { const b = ev.target.closest("[data-z]"); if (b) zoomSchritt(+b.dataset.z); });
     DokDiagramm.binden(ed);
+    bildZiehen(p, d, ed);
     spaltenZiehen(p, d, ed);
     Tinte.binden({ d, ed, stapel: $("#ar-stapel"), ebene: $("#ar-tinte"), leiste: $(".ar-zeichnen"),
       geaendert: () => dokSpeichernBald(p, d, 400), seiten: () => seitenBald(ed), reiter: () => bandWaehlen("zeichnen"),
@@ -819,10 +898,15 @@ window.ArbeitenModul = function (c) {
       dokSpeichernBald(p, d);
     });
     ed.addEventListener("paste", (ev) => {
+      const bilder = [...(ev.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
+      if (bilder.length) { ev.preventDefault(); auswahlZurueck(ed); (async () => { for (const f of bilder) await bildEinfuegen(p, d, f); })(); return; }
       const html = ev.clipboardData?.getData("text/html");
-      if (!html) return;                                    // reiner Text: Browser macht das richtig
+      const text = ev.clipboardData?.getData("text/plain") || "";
+      if (!html && !/\n/.test(text)) return;                // eine Zeile reiner Text: Browser macht das richtig
       ev.preventDefault();
-      document.execCommand("insertHTML", false, saeubern(html));
+      document.execCommand("insertHTML", false, html ? saeubern(html) : textAbsaetze(text));
+      normalisieren(ed);
+      geaendert(p, d, ed);
     });
     ed.addEventListener("dblclick", (ev) => {
       const dg = ev.target.closest?.(".ar-diagramm");
@@ -843,11 +927,13 @@ window.ArbeitenModul = function (c) {
       if (li) { const h = $$("h2,h3", ed).filter((x) => !x.closest(".ar-litverz,.ar-ivz") && x.textContent.trim())[+li.dataset.ziel]; h?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
       const a = ev.target.closest?.("a[href]");
       if (a && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); window.open(a.href, "_blank", "noopener"); }
-      const bild = ev.target.closest?.(".ar-bild img");
-      if (bild) bildGroesse(p, d, ed, bild.closest(".ar-bild"));
+      const bild = ev.target.closest?.(".ar-bild");
+      if (bild && !ev.target.closest("figcaption")) bildWaehlen(bild); else if (S.bildWahl) bildWaehlen(null);
     });
     ed.addEventListener("keydown", (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "h") { ev.preventDefault(); suchDialog(p, d, ed); return; }
+      if (S.bildWahl && ed.contains(S.bildWahl) && (ev.key === "Delete" || ev.key === "Backspace")) { ev.preventDefault(); bildLayout(p, d, ed, "b-weg"); return; }
+      if (S.bildWahl && ev.key === "Escape") { bildWaehlen(null); return; }
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); befehl(p, d, "umbruch"); return; }
       if ((ev.ctrlKey || ev.metaKey) && ["+", "=", "-", "0"].includes(ev.key)) { ev.preventDefault(); zoomSchritt(ev.key === "-" ? -1 : ev.key === "0" ? 0 : 1); return; }
       if (ev.key === "Tab" && ev.target.closest && zelleVon(ed)) { ev.preventDefault(); zelleWeiter(p, d, ed, ev.shiftKey ? -1 : 1); return; }
@@ -890,6 +976,7 @@ window.ArbeitenModul = function (c) {
     leiste.addEventListener("change", (ev) => {
       const el = ev.target, art = el.dataset.ar;
       if (!art) return;
+      if (art === "bildbreite") { bildLayout(p, d, ed, "breite", el.value); el.value = ""; return; }
       if (art === "tabstil" || art === "tabausr" || art === "zellfarbe") { tabelleAendern(p, d, ed, art, el.value); if (art !== "zellfarbe") el.value = ""; return; }
       if (art === "absatz") {
         auswahlZurueck(ed);
@@ -909,9 +996,10 @@ window.ArbeitenModul = function (c) {
       geaendert(p, d, ed);
     });
     $("#ar-bilddatei").addEventListener("change", async (ev) => {
-      const f = ev.target.files?.[0];
+      const dateien = [...(ev.target.files || [])];
       ev.target.value = "";
-      if (f) await bildEinfuegen(p, d, f);
+      if (S.bildErsetzen && dateien[0]) { const alt = S.bildErsetzen; S.bildErsetzen = null; await bildEinfuegen(p, d, dateien[0], alt); return; }
+      for (const f of dateien) await bildEinfuegen(p, d, f);
     });
     ziehenEinrichten(p, d, ed);
     ziehbar(ed);
@@ -1016,7 +1104,18 @@ window.ArbeitenModul = function (c) {
       ev.dataTransfer.setData("text/plain", " ");
       el.classList.add("ar-zieht");
     });
-    const istBlock = () => el && !el.classList.contains("ar-formel");
+    const istBlock = () => el && !el.classList.contains("ar-formel") && !el.classList.contains("lay-zeile");
+    const dateienDabei = (ev) => [...(ev.dataTransfer?.types || [])].includes("Files");
+    ed.addEventListener("dragover", (ev) => { if (!el && dateienDabei(ev)) { ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; } });
+    ed.addEventListener("drop", (ev) => {
+      if (el || !dateienDabei(ev)) return;
+      const bilder = [...ev.dataTransfer.files].filter((f) => /^image\//.test(f.type));
+      ev.preventDefault();
+      if (!bilder.length) { meldung("Nur Bilddateien (PNG, JPG, GIF, WebP, SVG) lassen sich hier ablegen.", "fehler"); return; }
+      const r = document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
+      if (r && ed.contains(r.startContainer)) { const s2 = document.getSelection(); s2.removeAllRanges(); s2.addRange(r); S.bereich = r.cloneRange(); }
+      (async () => { for (const f of bilder) await bildEinfuegen(p, d, f); })();
+    });
     const ziel = (ev) => {
       const r = document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
       if (!r || !ed.contains(r.startContainer) || el.contains(r.startContainer)) return null;
@@ -1054,7 +1153,7 @@ window.ArbeitenModul = function (c) {
     ed.addEventListener("dragend", () => { el?.classList.remove("ar-zieht"); el = null; linie.remove(); });
   }
 
-  async function bildEinfuegen(p, d, datei) {
+  async function bildEinfuegen(p, d, datei, ersetzen = null) {
     const ed = $("#ar-seite");
     if (datei.size > 15 * 1024 * 1024) { meldung("Das Bild ist größer als 15 MB.", "fehler"); return; }
     const url = await new Promise((ok, f) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = f; r.readAsDataURL(datei); });
@@ -1068,9 +1167,11 @@ window.ArbeitenModul = function (c) {
         quelle = datei.type === "image/png" && cv.width * cv.height < 1.2e6 ? cv.toDataURL("image/png") : cv.toDataURL("image/jpeg", 0.88);
       }
     }
+    if (ersetzen && ed.contains(ersetzen)) { const im = ersetzen.querySelector("img"); im.src = quelle; im.alt = datei.name; geaendert(p, d, ed); bildWaehlen(ersetzen); return; }
     auswahlZurueck(ed);
-    document.execCommand("insertHTML", false, `<figure class="ar-bild" contenteditable="false" draggable="true" style="width:60%"><img src="${quelle}" alt="${esc(datei.name)}">` +
-      `<figcaption contenteditable="true"><span class="ar-abb-nr" contenteditable="false"></span>${esc(datei.name.replace(/\.\w+$/, ""))}</figcaption></figure><p><br></p>`);
+    const name = esc(datei.name.replace(/\.\w+$/, "").replace(/^image$/i, "Bild"));
+    document.execCommand("insertHTML", false, `<figure class="ar-bild lay-oben aus-mitte" contenteditable="false" draggable="true" style="width:60%"><img src="${quelle}" alt="${name}">` +
+      `<figcaption contenteditable="true"><span class="ar-abb-nr" contenteditable="false"></span>${name}</figcaption></figure><p><br></p>`);
     geaendert(p, d, ed);
   }
 
@@ -1128,6 +1229,7 @@ window.ArbeitenModul = function (c) {
     else if (art === "diagramm") diagrammEinfuegen(p, d, {});
     else if (["z-oben", "z-unten", "s-links", "s-rechts", "z-weg", "s-weg", "t-weg", "kopf", "t-titel", "gleich", "t-hoch", "t-runter", "zellfarbe-weg"].includes(art)) tabelleAendern(p, d, ed, art);
     else if (art === "zoom-" || art === "zoom+") zoomSchritt(art === "zoom+" ? 1 : -1);
+    else if (/^(b-|ba-)/.test(art)) bildLayout(p, d, ed, art);
     else if (art === "zitat") zitierDialog(p, d);
     else if (art === "verzeichnis") {
       nummerieren(p, ed, { verzeichnis: true });
@@ -1299,14 +1401,104 @@ window.ArbeitenModul = function (c) {
     dokSpeichernBald(p, d, 50);
   }
 
-  async function bildGroesse(p, d, ed, fig) {
-    const w = await dialog(`<h2>Bild</h2><p class="leise klein">Breite auf der Seite. Verschieben: Bild mit der Maus an eine andere Stelle ziehen. Die Bildunterschrift lässt sich direkt im Text ändern.</p>
-      <div class="chips" style="padding:0">${[25, 40, 60, 80, 100].map((x) => `<button type="button" class="chip" data-a="ar-zeichen-wahl" data-z="${x}">${x} %</button>`).join("")}
-      <button type="button" class="chip" data-a="ar-zeichen-wahl" data-z="weg">${ICON.muell} entfernen</button></div>
-      <div class="unten"><button class="knopf" type="button" data-a="dialog-zu">Schließen</button></div>`);
-    if (!w) return;
-    if (w === "weg") fig.parentNode.removeChild(fig); else fig.style.width = w + "%";
+  /* ---------------------------------------------------------------- Bilder wie in Word
+     Layout als Klasse an <figure class="ar-bild">: lay-oben (eigene Zeile, aus-links/-mitte/-rechts), lay-links / lay-rechts
+     (umflossen), lay-zeile (steht in der Textzeile; dann <span> im Absatz statt <figure>). Ohne Beschriftung: ohne-titel. */
+  function bildWaehlen(fig) {
+    $$(".ar-bild.ar-gewaehlt").forEach((x) => { if (x !== fig) x.classList.remove("ar-gewaehlt"); });
+    S.bildWahl = fig || null;
+    if (!fig) griffSetzen();
+    const r = $('.ar-band-reiter [data-band="bild"]');
+    if (fig) {
+      fig.classList.add("ar-gewaehlt");
+      if (r) { r.hidden = false; if (S.band !== "bild") { S.bandVorBild = S.band; r.click(); } }
+      bildLeisteZeigen(fig);
+    } else if (r && !r.hidden) {
+      r.hidden = true;
+      if (S.band === "bild") $(`.ar-band-reiter [data-band="${S.bandVorBild && S.bandVorBild !== "bild" ? S.bandVorBild : "start"}"]`)?.click();
+    }
+  }
+  function griffSetzen() {
+    const g = $("#ar-bildgriff"), f = S.bildWahl, st = $("#ar-stapel");
+    if (!g) return;
+    const im = f && f.isConnected ? f.querySelector("img") : null;
+    if (!im || !st) { g.hidden = true; return; }
+    const z = parseFloat(st.style.zoom) || 1, r = im.getBoundingClientRect(), r0 = st.getBoundingClientRect();
+    g.hidden = false; g.style.left = ((r.right - r0.left) / z - 6) + "px"; g.style.top = ((r.bottom - r0.top) / z - 6) + "px";
+  }
+  function bildLeisteZeigen(fig) {
+    griffSetzen();
+    const an = (k, ja) => { const b = $(`[data-ar="${k}"]`); if (b) b.setAttribute("aria-pressed", String(!!ja)); };
+    const lay = fig.classList.contains("lay-zeile") ? "zeile" : fig.classList.contains("lay-links") ? "links" : fig.classList.contains("lay-rechts") ? "rechts" : "oben";
+    ["zeile", "oben", "links", "rechts"].forEach((k) => an("b-" + k, lay === k));
+    ["links", "mitte", "rechts"].forEach((k) => an("ba-" + k, lay === "oben" && (fig.classList.contains("aus-" + k) || (k === "mitte" && !/aus-(links|rechts)/.test(fig.className)))));
+    an("b-titel", !fig.classList.contains("ohne-titel") && lay !== "zeile");
+    an("b-rahmen", fig.classList.contains("rahmen"));
+  }
+  function bildLayout(p, d, ed, art, wert) {
+    let fig = S.bildWahl;
+    if (!fig || !ed.contains(fig)) { meldung("Klicke zuerst auf ein Bild.", "fehler"); return; }
+    const LAY = ["lay-oben", "lay-links", "lay-rechts", "lay-zeile"];
+    const setzeLay = (k) => { fig.classList.remove(...LAY); fig.classList.add(k); };
+    const alsSpan = () => {                                    // in die Textzeile: <span> an den Anfang des nächsten Absatzes
+      const sp = document.createElement("span");
+      sp.className = fig.className; sp.setAttribute("contenteditable", "false"); sp.setAttribute("draggable", "true");
+      sp.style.cssText = fig.style.cssText; if (!sp.style.width || parseFloat(sp.style.width) > 50) sp.style.width = "30%";
+      sp.append(fig.querySelector("img"));
+      const cap = fig.querySelector("figcaption"); if (cap) sp.dataset.titel = cap.innerHTML;
+      let ziel = fig.nextElementSibling;
+      if (!ziel || ziel.tagName !== "P") { ziel = document.createElement("p"); fig.after(ziel); }
+      ziel.prepend(sp, document.createTextNode("\u200b"));
+      fig.remove(); return sp;
+    };
+    const alsFigur = () => {                                   // aus der Textzeile heraus: eigener Block nach dem Absatz
+      const f = document.createElement("figure");
+      f.className = fig.className; f.setAttribute("contenteditable", "false"); f.setAttribute("draggable", "true");
+      f.style.cssText = fig.style.cssText;
+      f.append(fig.querySelector("img"));
+      f.insertAdjacentHTML("beforeend", `<figcaption contenteditable="true">${fig.dataset.titel || '<span class="ar-abb-nr" contenteditable="false"></span>Bild'}</figcaption>`);
+      let block = fig; while (block.parentElement && block.parentElement !== ed) block = block.parentElement;
+      const nach = fig.nextSibling; if (nach?.nodeType === 3 && nach.data === "\u200b") nach.remove();
+      fig.remove(); block.after(f); return f;
+    };
+    const inZeile = fig.tagName === "SPAN";
+    if (art === "b-zeile") { if (!inZeile) { setzeLay("lay-zeile"); fig = alsSpan(); } }
+    else if (["b-oben", "b-links", "b-rechts"].includes(art)) {
+      if (inZeile) fig = alsFigur();
+      setzeLay("lay-" + art.slice(2));
+      if (art !== "b-oben" && (!fig.style.width || parseFloat(fig.style.width) > 45)) fig.style.width = "40%";
+      if (art === "b-oben" && !/aus-(links|mitte|rechts)/.test(fig.className)) fig.classList.add("aus-mitte");
+    } else if (art.startsWith("ba-")) {
+      if (inZeile) fig = alsFigur();
+      setzeLay("lay-oben"); fig.classList.remove("aus-links", "aus-mitte", "aus-rechts"); fig.classList.add("aus-" + art.slice(3));
+    } else if (art === "breite") {
+      if (wert === "orig") { const im = fig.querySelector("img"); const bahn = ed.clientWidth - parseFloat(getComputedStyle(ed).paddingLeft) - parseFloat(getComputedStyle(ed).paddingRight);
+        fig.style.width = Math.min(100, (im.naturalWidth / bahn) * 100).toFixed(1) + "%"; }
+      else if (wert) fig.style.width = wert + "%";
+    } else if (art === "b-titel") { if (inZeile) { meldung("Bilder in der Textzeile haben keine Beschriftung. Wähle „Oben und unten“ oder „Text umfließt“.", "fehler"); return; } fig.classList.toggle("ohne-titel"); }
+    else if (art === "b-rahmen") fig.classList.toggle("rahmen");
+    else if (art === "b-ersetzen") { S.bildErsetzen = fig; $("#ar-bilddatei").click(); return; }
+    else if (art === "b-weg") { const nach = fig.nextElementSibling; fig.remove(); bildWaehlen(null); if (nach) cursorIn(nach); geaendert(p, d, ed); return; }
     geaendert(p, d, ed);
+    bildWaehlen(fig);
+  }
+  /* Größe ändern: an der rechten unteren Ecke des gewählten Bildes ziehen (Seitenverhältnis bleibt). */
+  function bildZiehen(p, d, ed) {
+    const ecke = (ev) => { const f = S.bildWahl; if (!f || !ed.contains(f)) return null; const im = f.querySelector("img"); if (!im) return null;
+      const r = im.getBoundingClientRect(); return Math.abs(ev.clientX - r.right) < 14 && Math.abs(ev.clientY - r.bottom) < 14 ? f : null; };
+    ed.addEventListener("mousemove", (ev) => { if (!S.bildZieh) ed.classList.toggle("ar-bildecke", !!ecke(ev)); });
+    ed.addEventListener("mousedown", (ev) => {
+      const f = ecke(ev); if (!f || ev.button !== 0) return;
+      ev.preventDefault(); ev.stopPropagation();
+      const zoom = parseFloat($("#ar-stapel")?.style.zoom) || 1;
+      const eltern = (f.tagName === "SPAN" ? f.parentElement : ed);
+      const cs = getComputedStyle(eltern), bahn = eltern.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const w0 = f.getBoundingClientRect().width / zoom, x0 = ev.clientX;
+      S.bildZieh = true; f.setAttribute("draggable", "false");
+      const bew = (e) => { f.style.width = Math.max(5, Math.min(100, ((w0 + (e.clientX - x0) / zoom) / bahn) * 100)).toFixed(1) + "%"; griffSetzen(); };
+      const los = () => { document.removeEventListener("mousemove", bew); document.removeEventListener("mouseup", los); S.bildZieh = false; f.setAttribute("draggable", "true"); ed.classList.remove("ar-bildecke"); geaendert(p, d, ed); bildWaehlen(f); };
+      document.addEventListener("mousemove", bew); document.addEventListener("mouseup", los);
+    }, true);
   }
 
   async function linkDialog(p, d, ed) {
@@ -1470,7 +1662,7 @@ window.ArbeitenModul = function (c) {
   /* Export mit denselben Regeln wie im Editor: alle CSS-Regeln für .ar-seite und die eingebetteten Blöcke werden aus den
      Stylesheets der App übernommen (.ar-seite → body, CSS-Variablen durch ihre Werte ersetzt). Seite A4, Ränder 2,5/2/2/2,5 cm
      wie die A4-Ansicht des Editors, Grundschrift 16 px = 12 pt. */
-  const EXPORT_AUSLASSEN = /:hover|:focus|\.a4|ar-ablage-linie|ar-zieht|ar-spaltenrand|caret/;
+  const EXPORT_AUSLASSEN = /:hover|:focus|\.a4|ar-ablage-linie|ar-zieht|ar-spaltenrand|ar-gewaehlt|ar-bildecke|caret/;
   function dokCss() {
     const wurzel = getComputedStyle(document.documentElement);
     const wert = (n) => { const v = wurzel.getPropertyValue(n).trim(); const m = /^light-dark\((.*?),(.*)\)$/.exec(v); return m ? m[1].trim() : v; };
@@ -1498,6 +1690,7 @@ window.ArbeitenModul = function (c) {
     const kopie = (ed || html2dom(d.html || "")).cloneNode(true);
     if (ed) ed.querySelectorAll("[data-ns]").forEach((el) => el.removeAttribute("data-ns"));
     kopie.querySelectorAll(".ar-tab-griff").forEach((x) => x.remove());
+    kopie.querySelectorAll(".ar-gewaehlt").forEach((x) => x.classList.remove("ar-gewaehlt"));
     if (ed && !fuerWord) Tinte.exportieren(kopie, ed);                     // Handschrift (nicht in Word)
     kopie.querySelectorAll(".ar-diagramm").forEach((f) => { const g = DokDiagramm.lesen(f), alt = f.querySelector("svg"); if (g && alt) alt.outerHTML = DokDiagramm.svg(g); });
     const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "").replace(/ data-b="[^"]*"/g, "");
@@ -1779,5 +1972,5 @@ window.ArbeitenModul = function (c) {
 
   const istArbeiten = (a) => ["arbeiten", "arbeit", "dokument"].includes(a?.art);
   return { laden, ansicht, nach, klick, absenden, eingabe, wahl, umbenennen, tasten, verlassen, istArbeiten, kiNeu,
-    liste: () => S.liste, intern: { S, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
+    liste: () => S.liste, intern: { S, bildLayout, bildWaehlen, normalisieren, textAbsaetze, exportHtml, dokCss, tabelleAendern, stilSetzen, jsonAus, nummerieren, saeubern, stelleFinden, woerter, reinText, verweis } };
 };
