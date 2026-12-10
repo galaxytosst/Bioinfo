@@ -8,7 +8,7 @@
  * Gespeichert in Dokumente/BioLabor/arbeiten/<name>_<id>/projekt.json und dokumente/<dokument-id>.json. */
 "use strict";
 window.ArbeitenModul = function (c) {
-  const { Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, Formeln, Molekuel, DokDiagramm } = c;
+  const { Z, Ablage, KI, Netz, $, esc, md, meldung, dialog, dialogZu, bestaetigen, jetzt, kuerze, neueId, kurzname, seit, ICON, Formeln, Molekuel, DokDiagramm, Tinte } = c;
 
   const S = { liste: [], doks: {}, analysen: {}, arbeit: null, kiReiter: "pruefen", fokus: null, bereich: null,
     pruefOpt: { neu: true, vonJahr: String(new Date().getFullYear() - 5) }, laufend: null };
@@ -513,7 +513,7 @@ window.ArbeitenModul = function (c) {
       ["einzug-", "⇠", "Einzug verkleinern"], ["einzug+", "⇢", "Einzug vergrößern"], "abstand", "|",
       ["undo", "↶", "Rückgängig (Strg+Z)", "undo"], ["redo", "↷", "Wiederholen (Strg+Y)", "redo"]],
     einfuegen: [["tabelle", "▦ Tabelle", "Tabelle einfügen"], ["diagramm", "📊 Diagramm", "Interaktives Diagramm einfügen (Balken, Linie, Punkte, Kreis)"], ["bild", "🖼 Bild", "Bild einfügen (PNG, JPG, SVG)"], ["link", "🔗 Link", "Link einfügen"],
-      ["zeichen", "Ω Symbol", "Sonderzeichen einfügen (°, µ, ±, α …)"], "|",
+      ["zeichen", "Ω Symbol", "Sonderzeichen einfügen (°, µ, ±, α …)"], ["schreibfeld", "✎ Schreibfeld", "Schreibfeld für Handschrift einfügen (kariert); Stift-Werkzeuge im Reiter Zeichnen"], "|",
       ["formel", "∑ Formel", "Formel einfügen"], ["reaktion", "⇌ Reaktion", "Chemische Gleichung einfügen"], ["molekuel", "⌬ Molekül", "Molekül zeichnen (Skelett- und Keilstrichformel)"], "|",
       ["zitat", "[1] Zitat", "Quelle zitieren"], ["verzeichnis", "Literatur", "Literaturverzeichnis einfügen oder aktualisieren"],
       ["ivz", "≡ Inhalt", "Inhaltsverzeichnis an der Cursorstelle einfügen oder aktualisieren"], ["umbruch", "⤓ Seitenumbruch", "Seitenumbruch: der Text danach beginnt auf einer neuen Seite (Strg+Enter)"]],
@@ -559,7 +559,7 @@ window.ArbeitenModul = function (c) {
     return reiter(d.id, p) + `<div class="t-ansicht ar-editor ${Z.einst.kiZu ? "ki-zu" : ""}">
       <div class="ar-arbeitsflaeche">
         <div class="ar-menue">
-          <div class="ar-band-reiter" role="tablist">${[["start", "Start"], ["einfuegen", "Einfügen"], ["ansicht", "Ansicht"], ["tabelle", "Tabelle"]].map(([k, t]) =>
+          <div class="ar-band-reiter" role="tablist">${[["start", "Start"], ["einfuegen", "Einfügen"], ["zeichnen", "✎ Zeichnen"], ["ansicht", "Ansicht"], ["tabelle", "Tabelle"]].map(([k, t]) =>
             `<button type="button" role="tab" data-band="${k}" aria-selected="${band === k}" ${k === "tabelle" ? 'class="ar-kontext" hidden' : ""}>${t}</button>`).join("")}
             <span class="ar-rechts"><span class="ar-zoomleiste"><button type="button" class="ar-wz" data-a="ar-zoom" data-z="-1" title="Verkleinern (Strg+−)" aria-label="Verkleinern">−</button><button type="button" class="ar-zoomwert klein" data-a="ar-zoom" data-z="0" title="Seitenbreite" id="ar-zoomwert">100 %</button><button type="button" class="ar-wz" data-a="ar-zoom" data-z="1" title="Vergrößern (Strg++)" aria-label="Vergrößern">+</button></span>
               <span class="leise klein" id="ar-woerter"></span><span class="leise klein" id="ar-zustand">gespeichert</span>
@@ -573,6 +573,7 @@ window.ArbeitenModul = function (c) {
               <button type="button" class="ar-wz" data-ar="kleiner" title="Schrift verkleinern" aria-label="Schrift verkleinern">A−</button><button type="button" class="ar-wz" data-ar="groesser" title="Schrift vergrößern" aria-label="Schrift vergrößern">A+</button>
               <span class="ar-trenn"></span>${bandHtml("start")}</div>
             <div class="ar-gruppe" data-band-inhalt="einfuegen" ${band === "einfuegen" ? "" : "hidden"}>${bandHtml("einfuegen")}</div>
+            <div class="ar-gruppe ar-zeichnen" data-band-inhalt="zeichnen" ${band === "zeichnen" ? "" : "hidden"}>${Tinte.bandHtml()}</div>
             <div class="ar-gruppe" data-band-inhalt="ansicht" ${band === "ansicht" ? "" : "hidden"}>${bandHtml("ansicht")}</div>
             <div class="ar-gruppe" data-band-inhalt="tabelle" hidden>${bandHtml("tabelle")}</div>
           </div>
@@ -583,7 +584,8 @@ window.ArbeitenModul = function (c) {
           <div class="ar-stapel" id="ar-stapel" style="zoom:${Z.einst.arZoom ? Z.einst.arZoom / 100 : 1}">
             <article class="ar-seite a4" id="ar-seite" data-did="${esc(d.id)}" contenteditable="true" spellcheck="${Z.einst.arRechtschreib === false ? "false" : "true"}" lang="de"
               aria-label="Dokument ${esc(d.titel)}"></article>
-            <div class="ar-nummern" id="ar-nummern" aria-hidden="true"></div></div>
+            <div class="ar-nummern" id="ar-nummern" aria-hidden="true"></div>
+            <svg class="ar-tinte" id="ar-tinte" xmlns="http://www.w3.org/2000/svg" aria-label="Handschrift"></svg></div>
         </div>
       </div>
       <div class="griff" data-var="--k" data-seite="rechts" data-min="300" data-max="680" role="separator" aria-orientation="vertical" aria-label="Breite der KI-Spalte" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
@@ -772,9 +774,12 @@ window.ArbeitenModul = function (c) {
     };
     gehen(ed, "#ar-seite");
     S.neueSeite = neueSeite;
-    const seiten = Math.max(1, Math.floor(Math.max(0, letzt - 1) / T) + 1 + (erzwingen ? 1 : 0));
-    regeln.push(`#ar-seite.a4{min-height:${seiten * T - A4.luecke}px}`);
     stil.textContent = regeln.join("\n");
+    Tinte.lage();                                            // Handschrift wandert mit ihren Absätzen
+    const tinte = Tinte.unten();                             // wer in den unteren Rand einer Seite schreibt, bekommt die nächste Seite
+    if (tinte) letzt = Math.max(letzt, tinte > ende(Math.floor(tinte / T)) - 40 ? anfang(Math.floor(tinte / T) + 1) + 1 : tinte);
+    const seiten = Math.max(1, Math.floor(Math.max(0, letzt - 1) / T) + 1 + (erzwingen ? 1 : 0));
+    stil.textContent += `\n#ar-seite.a4{min-height:${seiten * T - A4.luecke}px}`;
     const nr = $("#ar-nummern");
     if (nr && nr.childElementCount !== seiten) nr.innerHTML = Array.from({ length: seiten }, (_, k) => `<span style="top:${k * T + A4.h - 46}px">${k + 1}</span>`).join("");
     if (S.seiten !== seiten) { S.seiten = seiten; const d = S.doks[ed.dataset.did]; if (d) woerterZeigen(d); }
@@ -800,10 +805,14 @@ window.ArbeitenModul = function (c) {
     $(".ar-zoomleiste").addEventListener("click", (ev) => { const b = ev.target.closest("[data-z]"); if (b) zoomSchritt(+b.dataset.z); });
     DokDiagramm.binden(ed);
     spaltenZiehen(p, d, ed);
+    Tinte.binden({ d, ed, stapel: $("#ar-stapel"), ebene: $("#ar-tinte"), leiste: $(".ar-zeichnen"),
+      geaendert: () => dokSpeichernBald(p, d, 400), seiten: () => seitenBald(ed), reiter: () => bandWaehlen("zeichnen"),
+      feldEinfuegen: (art) => schreibfeldEinfuegen(p, d, ed, art), feldGeaendert: () => geaendert(p, d, ed) });
     zoomSetzen();
     seitenUmbrechen(ed);
     woerterZeigen(d);
     ed.addEventListener("input", () => {
+      Tinte.blockIds(ed);
       nummerieren(p, ed);
       d.html = ed.innerHTML;
       woerterZeigen(d);
@@ -876,16 +885,19 @@ window.ArbeitenModul = function (c) {
     $(".ar-band-reiter").addEventListener("mousedown", (ev) => { if (ev.target.closest("[data-band]")) ev.preventDefault(); });
     $(".ar-band-reiter").addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-band]");
-      if (!b) return;
-      S.band = b.dataset.band;
-      $$(".ar-band-reiter [data-band]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-      $$("[data-band-inhalt]").forEach((x) => { x.hidden = x.dataset.bandInhalt !== S.band; });
+      if (b) bandWaehlen(b.dataset.band);
     });
     leiste.addEventListener("change", (ev) => {
       const el = ev.target, art = el.dataset.ar;
       if (!art) return;
       if (art === "tabstil" || art === "tabausr" || art === "zellfarbe") { tabelleAendern(p, d, ed, art, el.value); if (art !== "zellfarbe") el.value = ""; return; }
-      if (art === "absatz") { auswahlZurueck(ed); document.execCommand("formatBlock", false, `<${el.value}>`); }
+      if (art === "absatz") {
+        auswahlZurueck(ed);
+        const vor = obersterBlock(ed), id = vor?.dataset.b;
+        document.execCommand("formatBlock", false, `<${el.value}>`);
+        const nach = obersterBlock(ed);                    // Handschrift bleibt am Absatz, auch wenn Chrome ihn ersetzt
+        if (id && nach && nach !== vor && !ed.querySelector(`:scope > [data-b="${CSS.escape(id)}"]`)) nach.dataset.b = id;
+      }
       else if (art === "schrift") stilSetzen(ed, "fontFamily", el.value);
       else if (art === "groesse" && el.value) stilSetzen(ed, "fontSize", el.value + "pt");
       else if (art === "abstand" && el.value) { for (const b of bloeckeInAuswahl(ed)) b.style.lineHeight = el.value; el.value = ""; }
@@ -907,11 +919,34 @@ window.ArbeitenModul = function (c) {
 
   const $$ = (sel, wurzel = document) => [...wurzel.querySelectorAll(sel)];
   function geaendert(p, d, ed) {
+    Tinte.blockIds(ed);
     nummerieren(p, ed);
     ziehbar(ed);
     d.html = ed.innerHTML;
     woerterZeigen(d);
     dokSpeichernBald(p, d, 300);
+  }
+
+  function bandWaehlen(name) {
+    S.band = name;
+    $$(".ar-band-reiter [data-band]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.band === name)));
+    $$("[data-band-inhalt]").forEach((x) => { x.hidden = x.dataset.bandInhalt !== name; });
+  }
+  /* Oberster Block (direktes Kind von #ar-seite) an der Cursorstelle */
+  function obersterBlock(ed) {
+    const sel = document.getSelection();
+    let n = sel?.rangeCount ? sel.getRangeAt(0).startContainer : null;
+    if (n && n.nodeType !== 1) n = n.parentElement;
+    while (n && n.parentElement !== ed) n = n.parentElement;
+    return n && ed.contains(n) ? n : null;
+  }
+  /* Schreibfeld: freier Platz im Text für Handschrift (kariert, liniert oder leer). Ohne Cursor im Text kommt es ans Ende. */
+  function schreibfeldEinfuegen(p, d, ed, art = "kariert") {
+    const html = `<div class="ar-schreibfeld ${["kariert", "liniert", "leer"].includes(art) ? art : "kariert"}" contenteditable="false" style="height:300px"></div><p><br></p>`;
+    if (S.bereich && ed.contains(S.bereich.startContainer)) { auswahlZurueck(ed); document.execCommand("insertHTML", false, html); }
+    else ed.insertAdjacentHTML("beforeend", html);
+    geaendert(p, d, ed);
+    meldung("Schreibfeld eingefügt. Mit dem Stift hineinschreiben; schreibst du unten weiter, wird es größer.");
   }
 
   /* Blöcke (Absätze, Überschriften, Listenpunkte), die die Auswahl berührt; ohne Auswahl der Block am Cursor. */
@@ -1070,6 +1105,7 @@ window.ArbeitenModul = function (c) {
     if (art === "bild") { $("#ar-bilddatei").click(); return; }
     if (art === "link") { linkDialog(p, d, ed); return; }
     if (art === "zeichen") { zeichenDialog(p, d, ed); return; }
+    if (art === "schreibfeld") { schreibfeldEinfuegen(p, d, ed, "kariert"); return; }
     if (art === "umbruch") { auswahlZurueck(ed); document.execCommand("insertHTML", false, '<div class="ar-umbruch" contenteditable="false"></div><p><br></p>'); geaendert(p, d, ed); return; }
     if (art === "ivz") {
       if (!ed.querySelector(".ar-ivz")) { auswahlZurueck(ed); document.execCommand("insertHTML", false, '<div class="ar-ivz" contenteditable="false"></div><p><br></p>'); }
@@ -1450,7 +1486,7 @@ window.ArbeitenModul = function (c) {
         const sel = r.selectorText;
         if (!temml && !/\.ar-|\.dd-|^math/.test(sel)) continue;
         if (EXPORT_AUSLASSEN.test(sel)) continue;
-        if (/\.ar-(seite|formel|formel-block|formel-inhalt|formel-nr|molekuel|bild|zit|litverz|ivz|ivz-liste|tabelle|tab|tab-nr|tab-griff|diagramm|umbruch|abb-nr)\b|^math/.test(sel) || temml)
+        if (/\.ar-(seite|formel|formel-block|formel-inhalt|formel-nr|molekuel|bild|zit|litverz|ivz|ivz-liste|tabelle|tab|tab-nr|tab-griff|diagramm|umbruch|abb-nr|schreibfeld)\b|^math/.test(sel) || temml)
           regeln.push(ersetzen(r.cssText.replace(/\.ar-seite(?![\w-])/g, "body")));
       }
     }
@@ -1462,8 +1498,9 @@ window.ArbeitenModul = function (c) {
     const kopie = (ed || html2dom(d.html || "")).cloneNode(true);
     if (ed) ed.querySelectorAll("[data-ns]").forEach((el) => el.removeAttribute("data-ns"));
     kopie.querySelectorAll(".ar-tab-griff").forEach((x) => x.remove());
+    if (ed && !fuerWord) Tinte.exportieren(kopie, ed);                     // Handschrift (nicht in Word)
     kopie.querySelectorAll(".ar-diagramm").forEach((f) => { const g = DokDiagramm.lesen(f), alt = f.querySelector("svg"); if (g && alt) alt.outerHTML = DokDiagramm.svg(g); });
-    const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "");
+    const inhalt = kopie.innerHTML.replace(/\u200b/g, "").replace(/ contenteditable="(false|true)"/g, "").replace(/ draggable="true"/g, "").replace(/ data-b="[^"]*"/g, "");
     const seite = `@page{size:A4;margin:2.5cm 2cm 2cm 2.5cm}
       html{background:#fff}
       body{margin:0 auto;padding:2.5cm 2cm 2cm 2.5cm;max-width:21cm;width:auto;min-height:0;border:0;box-shadow:none;background:#fff;color:#1b1b1d;font:16px/1.65 "Source Serif 4",Georgia,"Times New Roman",serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow-wrap:break-word;word-wrap:break-word}
@@ -1472,7 +1509,7 @@ window.ArbeitenModul = function (c) {
       .ar-umbruch{break-after:page;page-break-after:always}.ar-tab-griff{display:none}
       /* Seitenumbrüche genau wie in der A4-Ansicht des Editors: dort beginnt ein Block auf einer neuen Seite (data-ns), sonst wird kein Block geteilt */
       [data-ns]{break-before:page;page-break-before:always;margin-top:0!important}
-      p,li,h1,h2,h3,blockquote,figure,table,tr,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tabelle{break-inside:avoid;page-break-inside:avoid}
+      p,li,h1,h2,h3,blockquote,figure,table,tr,.ar-formel-block,.ar-molekuel,.ar-bild,.ar-diagramm,.ar-tabelle,.ar-schreibfeld{break-inside:avoid;page-break-inside:avoid}
       .ar-umbruch + *{margin-top:0!important}`;
     const stil = (fuerWord ? `body{font-family:"Times New Roman",serif;font-size:12pt;line-height:1.5}h1{font-size:18pt}h2{font-size:14pt}h3{font-size:12pt}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}` : "")
       + dokCss() + "\n" + seite;
@@ -1482,7 +1519,8 @@ window.ArbeitenModul = function (c) {
   function exportieren(p, d) {
     dialog(`<h2>Dokument ausgeben</h2>
       <p class="leise klein">${Netz?.kann() ? "„Als PDF speichern“ erzeugt die PDF über Microsoft Edge bzw. Chrome auf deinem Rechner (A4, ohne Kopfzeile) und öffnet sie." : "Hier im Browser kann die App keine PDF-Datei schreiben. Speichere als HTML, öffne die Datei im Browser und wähle dort Drucken → „Als PDF speichern“. In der installierten App geht es mit einem Klick."}
-        Die Word-Datei ist ein HTML-Dokument mit .doc-Endung, das Word öffnet (Formatierung einfach gehalten, Formeln und Moleküle eventuell nicht).</p>
+        Die Word-Datei ist ein HTML-Dokument mit .doc-Endung, das Word öffnet (Formatierung einfach gehalten, Formeln und Moleküle eventuell nicht).
+        Handschrift erscheint in PDF, Druck und HTML, nicht in der Word-Datei.</p>
       <div class="unten" style="justify-content:flex-start;flex-wrap:wrap">
         ${Netz?.kann() ? '<button class="knopf haupt" data-a="ar-pdf">Als PDF speichern</button>' : ""}
         <button class="knopf ${Netz?.kann() ? "" : "haupt"}" data-a="ar-drucken">Drucken</button>
@@ -1723,6 +1761,7 @@ window.ArbeitenModul = function (c) {
   }
 
   function tasten(ev) {
+    if (Tinte.tasten(ev)) return true;
     const el = ev.target;
     if (el.id === "ar-eingabe" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); el.form.requestSubmit(); return true; }
     if (el.dataset?.a === "ar-name" && ev.key === "Enter") { ev.preventDefault(); el.blur(); return true; }
@@ -1734,6 +1773,7 @@ window.ArbeitenModul = function (c) {
   function verlassen() {
     const { p, d } = aktuell();
     if (p && d && timer[d.id]) dokSpeichern(p, d);
+    Tinte.verlassen();
     if (window.CSS?.highlights) { CSS.highlights.delete("ar-warn"); CSS.highlights.delete("ar-fokus"); }
   }
 

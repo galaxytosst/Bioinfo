@@ -943,7 +943,7 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .ar-menue{position:sticky;top:var(--rh);z-index:8;background:var(--bg);border-bottom:1px solid var(--linie)}
 .ar-menue .ar-werkzeuge{position:static;border-bottom:0;padding:4px 12px 8px}
 .ar-band-reiter{display:flex;align-items:center;gap:2px;padding:4px 12px 0;border-bottom:1px solid var(--linie)}
-.ar-band-reiter [data-band]{border:0;background:none;color:var(--leise);font:600 13px var(--sans);padding:7px 12px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.ar-band-reiter [data-band]{white-space:nowrap;border:0;background:none;color:var(--leise);font:600 13px var(--sans);padding:7px 12px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
 .ar-band-reiter [data-band][aria-selected=true]{color:var(--ink);border-bottom-color:var(--akzent)}
 .ar-band-reiter .ar-rechts{padding-bottom:4px}
 .ar-gruppe{display:flex;flex-wrap:wrap;align-items:center;gap:3px;width:100%}
@@ -1009,6 +1009,36 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .ar-zoomleiste{display:inline-flex;align-items:center;gap:2px;margin-right:4px}
 .ar-zoomwert{border:0;background:none;color:var(--leise);min-width:46px;cursor:pointer;font-variant-numeric:tabular-nums;font-family:var(--sans)}
 .ar-zoomwert:hover{color:var(--ink)}
+/* Handschrift (tinte.js): Ebene über dem Blatt, Menüband „Zeichnen“, Schreibfelder */
+.ar-tinte{position:absolute;left:0;top:0;width:794px;height:100%;overflow:visible;pointer-events:none;mix-blend-mode:multiply;z-index:2}
+.ar-stapel.zeichnen .ar-tinte{pointer-events:auto;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none}
+.ar-stapel.zeichnen .ar-seite{caret-color:transparent}
+.ar-stapel.tinte-aus .ar-tinte{display:none}
+.ar-tl-lasso{fill:rgba(37,125,224,.06);stroke:#257de0;stroke-width:1.2;stroke-dasharray:5 4}
+.ar-tl-rahmen{fill:rgba(37,125,224,.04);stroke:#257de0;stroke-width:1.2;stroke-dasharray:6 4}
+.ar-tl-rad{fill:rgba(0,0,0,.05);stroke:#8a8a8e;stroke-width:1}
+.ar-tl-menue{position:absolute;z-index:3;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:5px 6px;background:var(--bg);color:var(--ink);border:1px solid var(--linie);border-radius:10px;box-shadow:var(--schatten);font:13px var(--sans)}
+.ar-tl-menue .klein{padding:0 4px}
+.ar-tw[aria-pressed=true],.ar-ts[aria-pressed=true]{background:var(--hover);border-color:var(--linie);box-shadow:inset 0 -2px 0 var(--akzent)}
+.ar-tw span{font-weight:400}
+.ar-tf{width:24px;height:24px;flex:none;border-radius:50%;background:var(--f);border:2px solid var(--bg);box-shadow:0 0 0 1px var(--linie);cursor:pointer;padding:0;margin:0 1px}
+.ar-tf.an{box-shadow:0 0 0 2px var(--ink)}
+.ar-tfarben{display:inline-flex;align-items:center;gap:2px}.ar-tfarben[hidden]{display:none}
+.ar-ts i{display:block;width:var(--d);height:var(--d);border-radius:50%;background:currentColor}
+.ar-zeichnen select.feld{min-height:30px;padding:4px 6px}
+.ar-topt{position:relative;display:inline-flex}
+.ar-tpop{position:absolute;left:0;top:calc(100% + 6px);z-index:20;display:grid;gap:12px;width:max-content;max-width:min(330px,80vw);padding:12px 14px;background:var(--bg);color:var(--ink);
+  border:1px solid var(--linie);border-radius:10px;box-shadow:var(--schatten);font-weight:400}
+.ar-tpop[hidden]{display:none}
+.ar-tpop .schalter{align-items:flex-start;line-height:1.35}.ar-tpop .knopf{justify-self:start}
+.ar-wz:disabled{opacity:.35;cursor:default}
+@media (pointer:coarse){.ar-zeichnen .ar-wz{min-width:40px;height:40px}.ar-tf{width:30px;height:30px}.ar-tl-menue .ar-wz{height:40px}}
+.ar-seite .ar-schreibfeld{position:relative;box-sizing:border-box;margin:.4em 0 .9em;min-height:60px;border:1px solid #d9d6cf;border-radius:4px;background-color:#fff;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact;cursor:default;-webkit-user-select:none;user-select:none}
+.ar-seite .ar-schreibfeld.kariert{background-image:linear-gradient(#dde5ee 1px,transparent 1px),linear-gradient(90deg,#dde5ee 1px,transparent 1px);background-size:18.9px 18.9px;background-position:-1px -1px}
+.ar-seite .ar-schreibfeld.liniert{background-image:linear-gradient(transparent 33px,#d3dbe5 33px);background-size:100% 34px}
+.ar-seite.a4 .ar-schreibfeld::after{content:"";position:absolute;left:50%;bottom:4px;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:#c9c6bf;cursor:ns-resize}
+.ar-seite.a4 .ar-schreibfeld:hover::after{background:#e2572c}
 /* Diagramme im Dokument (dokdiagramm.js) */
 .ar-diagramm{margin:.8em auto 1em;text-align:center;cursor:grab;border-radius:6px;padding:4px 0}
 .ar-diagramm:hover{background:#fbf6f2}
@@ -1048,6 +1078,7 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 <script src="formeln.js"></script>
 <script src="molekuel.js"></script>
 <script src="dokdiagramm.js"></script>
+<script src="tinte.js"></script>
 <script src="arbeiten.js"></script>
 <script src="app.js"></script>
 </body>
