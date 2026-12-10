@@ -741,7 +741,7 @@ window.ArbeitenModul = function (c) {
         <p class="ar-speicherzeile klein leise">${ICON.ordner} <span class="mono">${esc(ortText(p))}</span>
           ${desktop() && p.datei ? `<button class="knopf mini" data-a="ar-im-ordner">Im Ordner zeigen</button>` : ""}
           <button class="knopf mini" data-a="ar-speichern-unter">${desktop() ? "Speichern unter …" : "Als Datei herunterladen"}</button>
-          ${desktop() ? `<button class="knopf mini" data-a="ar-herunterladen" title="Kopie als Sicherung herunterladen">Kopie herunterladen</button>` : ""}</p></div>
+          ${desktop() ? `<button class="knopf mini" data-a="ar-herunterladen" title="Eine Kopie als Sicherung an einem anderen Ort speichern">Kopie speichern …</button>` : ""}</p></div>
         <div class="aktionen">
           <button class="knopf" data-a="ar-bearbeiten">${ICON.regler} Angaben</button>
           <button class="knopf" data-a="ar-projekt-weg">${ICON.muell} Löschen</button>
@@ -1181,7 +1181,9 @@ window.ArbeitenModul = function (c) {
     const zoom = parseFloat(stapel.style.zoom) || 1, hr = haupt.getBoundingClientRect();
     const oben = Math.max(hr.top, $(".ar-menue")?.getBoundingClientRect().bottom || hr.top);
     const mitte = oben + (hr.bottom - oben) * 0.3 - stapel.getBoundingClientRect().top;
-    const k = Math.max(0, Math.min((S.seiten || 1) - 1, Math.floor(mitte / zoom / (A4.h + A4.luecke))));
+    const amEnde = haupt.scrollTop + haupt.clientHeight >= haupt.scrollHeight - 4;      // ganz unten: die letzte sichtbare Seite
+    const bezug = amEnde ? hr.bottom - 80 - stapel.getBoundingClientRect().top : mitte;
+    const k = Math.max(0, Math.min((S.seiten || 1) - 1, Math.floor(bezug / zoom / (A4.h + A4.luecke))));
     strip.querySelectorAll(".ar-sl-seite").forEach((b) => b.classList.toggle("an", +b.dataset.k === k));
     const b = strip.querySelector(`.ar-sl-seite[data-k="${k}"]`), l = $("#ar-seitenleiste");
     if (b && l && l.dataset.k !== String(k)) {
@@ -2148,7 +2150,7 @@ window.ArbeitenModul = function (c) {
   // ---------------------------------------------------------------- Projektdateien: Speichern unter, Öffnen, Import/Export
   async function speichernUnter(p) {
     if (!p) return;
-    if (!desktop()) { herunterladen(p); return; }
+    if (!desktop()) { await herunterladen(p); return; }
     const ziel = await c.Dateiwahl.waehlen({ modus: "speichern", titel: "Projekt speichern unter", endung: ENDUNG,
       start: p.datei ? c.Dateiwahl.ueber(p.datei) : standardOrdner(), name: p.datei ? p.datei.split("/").pop() : dateiname(p.name) });
     if (!ziel) return;
@@ -2195,12 +2197,26 @@ window.ArbeitenModul = function (c) {
   }
 
   /* Sicherung als Download (geht auch im Browser) und Import einer heruntergeladenen Datei. */
-  function herunterladen(p) {
+  /* Installiert: Kopie über den Dateidialog an einen beliebigen Ort. Im Browser: Download über die downloads-Fähigkeit. */
+  async function herunterladen(p) {
     if (!p) return;
+    let text;
+    try { text = dateiInhalt(p); } catch (f) { meldung(f.message, "fehler"); return; }
+    const name = p.datei ? p.datei.split("/").pop() : dateiname(p.name);
+    if (desktop()) {
+      const ziel = await c.Dateiwahl.waehlen({ modus: "speichern", titel: "Kopie speichern", endung: ENDUNG, start: standardOrdner(), name: name.replace(ENDUNG, " (Kopie)" + ENDUNG) });
+      if (!ziel) return;
+      if (S.liste.some((x) => gleich(x.datei, ziel))) { meldung("Dort liegt ein geöffnetes Projekt. Bitte einen anderen Namen wählen.", "fehler"); return; }
+      if (await Ablage.absExistiert(ziel) && !(await bestaetigen("Datei ersetzen?", `${Ablage.nativ(ziel)} gibt es schon.`, "Ersetzen"))) return;
+      try { await Ablage.absSchreiben(ziel, text); meldung("Kopie gespeichert: " + Ablage.nativ(ziel)); } catch (f) { meldung("Kopie ging nicht: " + f.message, "fehler"); }
+      return;
+    }
     try {
-      const url = URL.createObjectURL(new Blob([dateiInhalt(p)], { type: "application/json" }));
+      const dl = await window.claude?.use?.("downloads").catch(() => null);
+      if (dl?.save) { await dl.save({ filename: name, data: text }); return; }
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
       const a = document.createElement("a");
-      a.href = url; a.download = p.datei ? p.datei.split("/").pop() : dateiname(p.name);
+      a.href = url; a.download = name;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (f) { meldung("Herunterladen ging nicht: " + f.message, "fehler"); }
@@ -2263,7 +2279,7 @@ window.ArbeitenModul = function (c) {
       case "ar-speichern-unter": await speichernUnter(p); return true;
       case "ar-im-ordner": if (p?.datei) await Z.desktop.shell.showItemInFolder(Ablage.nativ(p.datei)).catch((f) => meldung(f.message, "fehler")); return true;
       case "ar-oeffnen": await projektOeffnen(); return true;
-      case "ar-herunterladen": herunterladen(p); return true;
+      case "ar-herunterladen": await herunterladen(p); return true;
       case "ar-import": $("#ar-importdatei")?.click(); return true;
       case "ar-standardordner": await standardOrdnerWaehlen(); return true;
       case "ar-fehlt-suchen": await projektOeffnen(projekt(el.dataset.jid)); return true;
