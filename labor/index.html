@@ -1166,19 +1166,37 @@ kbd{font:500 10.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--linie);
 .dd-zwei{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .dd-vorschau{background:#fff;color:#1b1b1d;border:1px dashed var(--linie);border-radius:8px;padding:8px}.dd-vorschau svg{width:100%;height:auto}
 @media (max-width:760px){.dd-raster{grid-template-columns:1fr}}
-/* Bilder: Layouts wie in Word */
-.ar-bild.lay-oben{display:block;margin:1em auto}
-.ar-bild.lay-oben.aus-links{margin-left:0;margin-right:auto}.ar-bild.lay-oben.aus-rechts{margin-left:auto;margin-right:0}
-.ar-bild.lay-links{float:left;margin:.25em 1.3em .6em 0;clear:left}
-.ar-bild.lay-rechts{float:right;margin:.25em 0 .6em 1.3em;clear:right}
+/* Bilder und Diagramme: Layouts wie in Word */
+.ar-seite img{max-width:100%;height:auto}
+.ar-bild.lay-oben,.ar-diagramm.lay-oben{display:block;margin:1em auto}
+.ar-bild.lay-oben.aus-links,.ar-diagramm.lay-oben.aus-links{margin-left:0;margin-right:auto}.ar-bild.lay-oben.aus-rechts,.ar-diagramm.lay-oben.aus-rechts{margin-left:auto;margin-right:0}
+.ar-bild.lay-links,.ar-diagramm.lay-links{float:left;margin:.25em 1.3em .6em 0;clear:left}
+.ar-bild.lay-rechts,.ar-diagramm.lay-rechts{float:right;margin:.25em 0 .6em 1.3em;clear:right}
 .ar-bild.lay-zeile{display:inline-block;vertical-align:text-bottom;margin:0 .15em;line-height:0}
 .ar-bild.lay-zeile img{display:inline-block}
-.ar-bild.ohne-titel figcaption{display:none}
-.ar-bild.rahmen img{border:1px solid #bdbbb6;padding:3px;background:#fff}
+.ar-bild.ohne-titel figcaption,.ar-diagramm.ohne-titel figcaption{display:none}
+.ar-bild.rahmen img,.ar-diagramm.rahmen svg{border:1px solid #bdbbb6;padding:3px;background:#fff}
 .ar-seite h1,.ar-seite h2,.ar-seite h3,.ar-seite .ar-tabelle,.ar-seite .ar-diagramm,.ar-seite .ar-formel-block{clear:both}
-.ar-bild.ar-gewaehlt img{outline:2px solid #e2572c;outline-offset:2px}
-.ar-bildgriff{position:absolute;width:12px;height:12px;background:#fff;border:2px solid #e2572c;border-radius:3px;pointer-events:none;z-index:3}
-.ar-bildecke,.ar-bildecke *{cursor:nwse-resize!important}
+.ar-seite .ar-diagramm.lay-links{clear:left}.ar-seite .ar-diagramm.lay-rechts{clear:right}
+.ar-bild.ar-gewaehlt img,.ar-diagramm.ar-gewaehlt svg{outline:2px solid #e2572c;outline-offset:2px}
+/* Frei platziert („Vor dem Text“): eigene Ebene über den Seiten, außerhalb des Textes (arbeiten.js: freiLage) */
+.ar-stapel>.ar-frei-ebene{position:absolute;left:0;top:0;width:794px;height:0;pointer-events:none;z-index:1;color:#1b1b1d;font:16px/1.65 var(--serif)}
+.ar-frei-ebene>.ar-bild,.ar-frei-ebene>.ar-diagramm{position:absolute;margin:0;pointer-events:auto;cursor:move;box-sizing:border-box;text-align:center}
+.ar-frei-ebene>.ar-bild img,.ar-frei-ebene>.ar-diagramm svg{-webkit-user-drag:none;-webkit-user-select:none;user-select:none}
+.ar-frei-ebene>.ar-gewaehlt{touch-action:none}
+.ar-frei-ebene>.ar-frei-zieht{opacity:.85;filter:drop-shadow(0 6px 14px rgba(0,0,0,.18))}
+.ar-frei-ebene figcaption{cursor:text}
+/* Auswahlrahmen mit vier Griffen zum Ändern der Größe */
+.ar-bildgriff{position:absolute;pointer-events:none;z-index:3}
+.ar-bildgriff>span{position:absolute;width:12px;height:12px;background:#fff;border:2px solid #e2572c;border-radius:3px;box-sizing:border-box;pointer-events:auto;touch-action:none}
+.ar-bildgriff>[data-g="nw"]{left:-7px;top:-7px;cursor:nwse-resize}.ar-bildgriff>[data-g="ne"]{right:-7px;top:-7px;cursor:nesw-resize}
+.ar-bildgriff>[data-g="sw"]{left:-7px;bottom:-7px;cursor:nesw-resize}.ar-bildgriff>[data-g="se"]{right:-7px;bottom:-7px;cursor:nwse-resize}
+.ar-bildgriff>span:hover{background:#e2572c}
+.ar-bildgriff>.ar-masse{left:50%;top:auto;bottom:-30px;width:auto;height:auto;transform:translateX(-50%);padding:2px 7px;border:0;border-radius:5px;background:#1b1b1d;color:#fff;
+  font:600 11px/1.4 var(--sans);white-space:nowrap;pointer-events:none}
+.ar-bildgriff>.ar-masse:hover{background:#1b1b1d}
+@media (pointer:coarse){.ar-bildgriff>[data-g]{width:22px;height:22px}.ar-bildgriff>[data-g="nw"],.ar-bildgriff>[data-g="sw"]{left:-12px}
+  .ar-bildgriff>[data-g="ne"],.ar-bildgriff>[data-g="se"]{right:-12px}.ar-bildgriff>[data-g="nw"],.ar-bildgriff>[data-g="ne"]{top:-12px}.ar-bildgriff>[data-g="sw"],.ar-bildgriff>[data-g="se"]{bottom:-12px}}
 .ar-werkzeuge [aria-pressed="true"]{background:color-mix(in srgb,var(--akzent) 16%,transparent);color:var(--akzent)}
 #ar-woerter,#ar-zustand{white-space:nowrap}
 /* Menüband mit beschrifteten Gruppen und Aktiv-Markierung */
